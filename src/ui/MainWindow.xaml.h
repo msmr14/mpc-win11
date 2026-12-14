@@ -17,7 +17,11 @@ namespace winrt::MpcWin11::implementation
         void RootGrid_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
         void RootGrid_DragOver(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::DragEventArgs const& e);
         void RootGrid_Drop(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::DragEventArgs const& e);
+        void RootGrid_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void RootGrid_KeyDown(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);
         void VideoViewportGrid_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
+        void VideoViewportGrid_DoubleTapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
+        void VideoViewportGrid_PointerWheelChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
 
         // File menu
@@ -73,6 +77,11 @@ namespace winrt::MpcWin11::implementation
         void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);
         void InitializeNativeMediaPlayer();
         void StartPositionTimer();
+        void StartAutoHideTimer();
+        void ResetAutoHideTimer();
+        void SetPlaybackRate(double rate);
+        void SeekByDelta(double deltaSeconds);
+        void AdjustVolume(double delta);
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
         void ShowInfoBar(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
@@ -85,6 +94,8 @@ namespace winrt::MpcWin11::implementation
         winrt::Microsoft::UI::Xaml::Window m_settingsWindow{ nullptr };
         winrt::Windows::Media::Playback::MediaPlayer m_mediaPlayer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_positionTimer{ nullptr };
+        winrt::Microsoft::UI::Xaml::DispatcherTimer m_autoHideTimer{ nullptr };
+        double m_playbackRate{ 1.0 };
         bool m_useNativeMediaPlayer{ true };
 
         ::MpcWin11::Config::SettingsStore m_settingsStore;

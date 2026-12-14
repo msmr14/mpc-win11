@@ -48,6 +48,7 @@ namespace winrt::MpcWin11::implementation
         auto const& s = m_settingsStore.Data();
 
         RememberPositionToggle().IsOn(s.RememberPosition);
+        LegacyMenuBarToggle().IsOn(s.ShowLegacyMenuBar);
         BackendComboBox().SelectedIndex(s.PreferredBackend == L"mf" ? 1 : 0);
         HwDecToggle().IsOn(s.HardwareDecoding != L"no");
     }
@@ -57,6 +58,7 @@ namespace winrt::MpcWin11::implementation
         auto& s = m_settingsStore.Data();
 
         s.RememberPosition = RememberPositionToggle().IsOn();
+        s.ShowLegacyMenuBar = LegacyMenuBarToggle().IsOn();
         s.PreferredBackend = (BackendComboBox().SelectedIndex() == 1) ? L"mf" : L"mpv";
         s.HardwareDecoding = HwDecToggle().IsOn() ? L"auto-safe" : L"no";
 

@@ -8,7 +8,7 @@
         <MicaBackdrop Kind="BaseAlt" />
     </Window.SystemBackdrop>
 
-    <Grid x:Name="RootGrid" AllowDrop="True" DragOver="RootGrid_DragOver" Drop="RootGrid_Drop" SizeChanged="RootGrid_SizeChanged">
+    <Grid x:Name="RootGrid" AllowDrop="True" DragOver="RootGrid_DragOver" Drop="RootGrid_Drop" SizeChanged="RootGrid_SizeChanged" PointerMoved="RootGrid_PointerMoved" KeyDown="RootGrid_KeyDown">
         <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView -->
         <SplitView
             x:Name="ContentSplitView"
@@ -19,7 +19,7 @@
             PaneBackground="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
 
             <SplitView.Content>
-                <Grid x:Name="VideoViewportGrid" Background="Transparent" SizeChanged="VideoViewportGrid_SizeChanged">
+                <Grid x:Name="VideoViewportGrid" Background="Transparent" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged">
                     <Grid.ContextFlyout>
                         <MenuFlyout>
                             <MenuFlyoutItem Text="Play / Pause" Click="PlayPause_Click">
@@ -375,8 +375,9 @@
                 Margin="12,4,12,0" />
         </StackPanel>
 
-        <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport bar (pure Button/ToggleButton, zero CommandBar template drift) -->
+        <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport bar (auto-hides during playback) -->
         <Border
+            x:Name="TransportDock"
             VerticalAlignment="Bottom"
             HorizontalAlignment="Stretch"
             Margin="12,0,12,12"
@@ -493,10 +494,36 @@
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     VerticalAlignment="Center"
-                    Margin="0,0,8,0" />
+                    Margin="0,0,6,0" />
 
-                <!-- Right: Pure native 32x32 ToggleButton/Button controls (zero clipping, exact alignment) -->
+                <!-- Right: Speed selector + Mute + compact Volume + Playlist + Fullscreen + Overflow Menu -->
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+                    <Button
+                        x:Name="SpeedButton"
+                        Height="32"
+                        MinWidth="40"
+                        Padding="6,0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        Content="1.0x"
+                        FontSize="12"
+                        ToolTipService.ToolTip="Playback speed (Ctrl+Up / Ctrl+Down)"
+                        AutomationProperties.Name="Playback speed">
+                        <Button.Flyout>
+                            <MenuFlyout Placement="TopEdgeAlignedRight">
+                                <RadioMenuFlyoutItem Text="0.25x" GroupName="DockRate" Tag="0.25" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem Text="0.5x" GroupName="DockRate" Tag="0.5" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem Text="0.75x" GroupName="DockRate" Tag="0.75" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem Text="1.0x" GroupName="DockRate" Tag="1.0" IsChecked="True" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem Text="1.25x" GroupName="DockRate" Tag="1.25" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem Text="1.5x" GroupName="DockRate" Tag="1.5" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem Text="2.0x" GroupName="DockRate" Tag="2.0" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem Text="3.0x" GroupName="DockRate" Tag="3.0" Click="PlaybackRate_Click" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <ToggleButton
                         x:Name="MuteToggle"
                         Width="32" Height="32"

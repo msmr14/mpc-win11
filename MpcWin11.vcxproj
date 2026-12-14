@@ -172,7 +172,10 @@
 
   <ItemGroup>
     <Manifest Include="app.manifest" />
+    <ResourceCompile Include="app.rc" />
+    <ClInclude Include="resource.h" />
     <None Include="Directory.Build.props" />
+    <None Include="Assets\app.ico" />
   </ItemGroup>
 
   <ItemGroup>

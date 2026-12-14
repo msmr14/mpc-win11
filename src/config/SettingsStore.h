@@ -24,6 +24,7 @@ namespace MpcWin11::Config
         bool ShowSeekBar = true;
         bool ShowControls = true;
         bool ShowPlaylistPanel = false;
+        bool ShowLegacyMenuBar = false;
         int32_t WindowWidth = 960;
         int32_t WindowHeight = 540;
 

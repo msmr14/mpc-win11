@@ -7,6 +7,7 @@
 #include "SettingsWindow.xaml.h"
 #include "../playback/MpvBackend.h"
 #include "../playback/MfFallbackBackend.h"
+#include "../../resource.h"
 
 #include <algorithm>
 #include <cmath>
@@ -74,6 +75,18 @@ namespace winrt::MpcWin11::implementation
                     titleBar.ExtendsContentIntoTitleBar(true);
                     titleBar.ButtonBackgroundColor(Colors::Transparent());
                     titleBar.ButtonInactiveBackgroundColor(Colors::Transparent());
+
+                    HICON hIcon = static_cast<HICON>(::LoadImageW(
+                        GetModuleHandleW(nullptr),
+                        MAKEINTRESOURCEW(IDI_APP_ICON),
+                        IMAGE_ICON,
+                        GetSystemMetrics(SM_CXICON),
+                        GetSystemMetrics(SM_CYICON),
+                        LR_DEFAULTCOLOR));
+                    if (hIcon)
+                    {
+                        m_appWindow.SetIcon(GetIconIdFromIcon(hIcon));
+                    }
                 }
             }
         }
@@ -285,6 +298,101 @@ namespace winrt::MpcWin11::implementation
 
         NativeMediaPlayerElement().SetMediaPlayer(m_mediaPlayer);
         StartPositionTimer();
+        StartAutoHideTimer();
+    }
+
+    void MainWindow::StartAutoHideTimer()
+    {
+        if (m_autoHideTimer)
+        {
+            return;
+        }
+        m_autoHideTimer = DispatcherTimer{};
+        m_autoHideTimer.Interval(std::chrono::seconds(3));
+        m_autoHideTimer.Tick([this](IInspectable const&, IInspectable const&)
+        {
+            if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing && !ContentSplitView().IsPaneOpen())
+            {
+                TransportDock().Visibility(Visibility::Collapsed);
+            }
+            if (m_autoHideTimer)
+            {
+                m_autoHideTimer.Stop();
+            }
+        });
+    }
+
+    void MainWindow::ResetAutoHideTimer()
+    {
+        TransportDock().Visibility(Visibility::Visible);
+        if (m_autoHideTimer)
+        {
+            m_autoHideTimer.Stop();
+            if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing)
+            {
+                m_autoHideTimer.Start();
+            }
+        }
+    }
+
+    void MainWindow::SetPlaybackRate(double rate)
+    {
+        if (rate < 0.25) rate = 0.25;
+        if (rate > 4.0) rate = 4.0;
+        m_playbackRate = rate;
+
+        wchar_t label[32] = {};
+        std::swprintf(label, 32, L"%.2gx", rate);
+        SpeedButton().Content(box_value(hstring{ label }));
+
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.PlaybackSession().PlaybackRate(rate);
+        }
+        else if (m_backend)
+        {
+            m_backend->SetRate(rate);
+        }
+    }
+
+    void MainWindow::SeekByDelta(double deltaSeconds)
+    {
+        double target = m_lastPositionSeconds + deltaSeconds;
+        if (target < 0.0) target = 0.0;
+        if (m_durationSeconds > 0.0 && target > m_durationSeconds) target = m_durationSeconds;
+        m_lastPositionSeconds = target;
+
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.PlaybackSession().Position(
+                winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(target * 10000000.0) });
+            UpdatePositionUi(target, m_durationSeconds);
+        }
+        else if (m_backend)
+        {
+            m_backend->Seek(target, false);
+        }
+        ResetAutoHideTimer();
+    }
+
+    void MainWindow::AdjustVolume(double delta)
+    {
+        double next = VolumeSlider().Value() + delta;
+        if (next < 0.0) next = 0.0;
+        if (next > 100.0) next = 100.0;
+        m_isUpdatingVolumeSlider = true;
+        VolumeSlider().Value(next);
+        m_isUpdatingVolumeSlider = false;
+        m_settingsStore.Data().DefaultVolume = next;
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.Volume(next / 100.0);
+        }
+        else if (m_backend)
+        {
+            m_backend->SetVolume(next);
+        }
+        ResetAutoHideTimer();
     }
 
     void MainWindow::StartPositionTimer()
@@ -351,6 +459,9 @@ namespace winrt::MpcWin11::implementation
             }
         }
 
+        ToggleCaptionMenuItem().IsChecked(settings.ShowLegacyMenuBar);
+        MainMenuBar().Visibility(settings.ShowLegacyMenuBar ? Visibility::Visible : Visibility::Collapsed);
+
         ToggleOnTopItem().IsChecked(settings.AlwaysOnTop);
         ToggleSeekBarItem().IsChecked(settings.ShowSeekBar);
         SeekBarContainer().Visibility(settings.ShowSeekBar ? Visibility::Visible : Visibility::Collapsed);
@@ -387,6 +498,7 @@ namespace winrt::MpcWin11::implementation
         settings.ShowSeekBar = ToggleSeekBarItem().IsChecked();
         settings.ShowControls = ToggleControlsItem().IsChecked();
         settings.ShowPlaylistPanel = ContentSplitView().IsPaneOpen();
+        settings.ShowLegacyMenuBar = (MainMenuBar().Visibility() == Visibility::Visible);
 
         if (m_appWindow && !m_isFullscreen)
         {
@@ -681,6 +793,119 @@ namespace winrt::MpcWin11::implementation
                 });
             }
         });
+    }
+
+    void MainWindow::RootGrid_PointerMoved(IInspectable const&, PointerRoutedEventArgs const&)
+    {
+        ResetAutoHideTimer();
+    }
+
+    void MainWindow::RootGrid_KeyDown(IInspectable const&, KeyRoutedEventArgs const& e)
+    {
+        using winrt::Windows::System::VirtualKey;
+        const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+        const bool shift = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+
+        switch (e.Key())
+        {
+        case VirtualKey::Space:
+            PlayPause_Click(nullptr, nullptr);
+            ResetAutoHideTimer();
+            e.Handled(true);
+            break;
+        case VirtualKey::F:
+            ToggleFullscreen_Click(nullptr, nullptr);
+            e.Handled(true);
+            break;
+        case VirtualKey::Escape:
+            if (m_isFullscreen)
+            {
+                ToggleFullscreen_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::M:
+            Mute_Click(nullptr, nullptr);
+            ResetAutoHideTimer();
+            e.Handled(true);
+            break;
+        case VirtualKey::O:
+            if (ctrl) OpenFile_Click(nullptr, nullptr);
+            else OpenSettings_Click(nullptr, nullptr);
+            e.Handled(true);
+            break;
+        case VirtualKey::Left:
+            SeekByDelta(ctrl ? -1.0 / 30.0 : (shift ? -1.0 : -5.0));
+            e.Handled(true);
+            break;
+        case VirtualKey::Right:
+            SeekByDelta(ctrl ? 1.0 / 30.0 : (shift ? 1.0 : 5.0));
+            e.Handled(true);
+            break;
+        case VirtualKey::Up:
+            if (ctrl) SetPlaybackRate(m_playbackRate + 0.25);
+            else AdjustVolume(5.0);
+            e.Handled(true);
+            break;
+        case VirtualKey::Down:
+            if (ctrl) SetPlaybackRate(m_playbackRate - 0.25);
+            else AdjustVolume(-5.0);
+            e.Handled(true);
+            break;
+        case VirtualKey::PageUp:
+            Previous_Click(nullptr, nullptr);
+            e.Handled(true);
+            break;
+        case VirtualKey::PageDown:
+            Next_Click(nullptr, nullptr);
+            e.Handled(true);
+            break;
+        case VirtualKey::Number0:
+            if (ctrl)
+            {
+                bool next = (MainMenuBar().Visibility() != Visibility::Visible);
+                ToggleCaptionMenuItem().IsChecked(next);
+                MainMenuBar().Visibility(next ? Visibility::Visible : Visibility::Collapsed);
+                m_settingsStore.Data().ShowLegacyMenuBar = next;
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::Number7:
+            if (ctrl)
+            {
+                TogglePlaylist_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        default:
+            break;
+        }
+    }
+
+    void MainWindow::VideoViewportGrid_DoubleTapped(IInspectable const&, DoubleTappedRoutedEventArgs const& e)
+    {
+        ToggleFullscreen_Click(nullptr, nullptr);
+        e.Handled(true);
+    }
+
+    void MainWindow::VideoViewportGrid_PointerWheelChanged(IInspectable const&, PointerRoutedEventArgs const& e)
+    {
+        auto props = e.GetCurrentPoint(VideoViewportGrid()).Properties();
+        int32_t delta = props.MouseWheelDelta();
+        if (delta == 0) return;
+
+        using winrt::Windows::System::VirtualKey;
+        const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+
+        if (ctrl)
+        {
+            SeekByDelta(delta > 0 ? 5.0 : -5.0);
+        }
+        else
+        {
+            AdjustVolume(delta > 0 ? 5.0 : -5.0);
+        }
+        e.Handled(true);
     }
 
     void MainWindow::VideoViewportGrid_SizeChanged(IInspectable const&, SizeChangedEventArgs const& e)
@@ -1012,9 +1237,9 @@ namespace winrt::MpcWin11::implementation
             if (auto tag = item.Tag().try_as<hstring>())
             {
                 double rate = std::wcstod(tag->c_str(), nullptr);
-                if (rate > 0.0 && m_backend)
+                if (rate > 0.0)
                 {
-                    m_backend->SetRate(rate);
+                    SetPlaybackRate(rate);
                 }
             }
         }

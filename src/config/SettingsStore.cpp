@@ -250,6 +250,7 @@ namespace MpcWin11::Config
         getBool("showSeekBar", m_settings.ShowSeekBar);
         getBool("showControls", m_settings.ShowControls);
         getBool("showPlaylistPanel", m_settings.ShowPlaylistPanel);
+        getBool("showLegacyMenuBar", m_settings.ShowLegacyMenuBar);
         getInt("windowWidth", m_settings.WindowWidth);
         getInt("windowHeight", m_settings.WindowHeight);
         getString("lastOpenDirectory", m_settings.LastOpenDirectory);
@@ -279,6 +280,7 @@ namespace MpcWin11::Config
         out << "  \"showSeekBar\": " << (m_settings.ShowSeekBar ? "true" : "false") << ",\n";
         out << "  \"showControls\": " << (m_settings.ShowControls ? "true" : "false") << ",\n";
         out << "  \"showPlaylistPanel\": " << (m_settings.ShowPlaylistPanel ? "true" : "false") << ",\n";
+        out << "  \"showLegacyMenuBar\": " << (m_settings.ShowLegacyMenuBar ? "true" : "false") << ",\n";
         out << "  \"windowWidth\": " << m_settings.WindowWidth << ",\n";
         out << "  \"windowHeight\": " << m_settings.WindowHeight << ",\n";
         out << "  \"lastOpenDirectory\": \"" << EscapeJson(WideToUtf8(m_settings.LastOpenDirectory)) << "\"\n";
