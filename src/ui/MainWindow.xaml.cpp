@@ -180,6 +180,140 @@ namespace winrt::MpcWin11::implementation
         {
             m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks);
         }
+
+        // Real hardware-accelerated playback via Windows 11 native MediaPlayerElement
+#ifdef MPC_HAS_LIBMPV
+        m_useNativeMediaPlayer = (m_settingsStore.Data().PreferredBackend == L"mf");
+#else
+        m_useNativeMediaPlayer = true;
+#endif
+        if (m_useNativeMediaPlayer)
+        {
+            NativeMediaPlayerElement().Visibility(Visibility::Visible);
+            VideoSwapChainPanel().Visibility(Visibility::Collapsed);
+            InitializeNativeMediaPlayer();
+        }
+        else
+        {
+            NativeMediaPlayerElement().Visibility(Visibility::Collapsed);
+            VideoSwapChainPanel().Visibility(Visibility::Visible);
+        }
+    }
+
+    void MainWindow::InitializeNativeMediaPlayer()
+    {
+        if (m_mediaPlayer)
+        {
+            return;
+        }
+
+        m_mediaPlayer = winrt::Windows::Media::Playback::MediaPlayer{};
+        m_mediaPlayer.AutoPlay(m_settingsStore.Data().AutoPlayOnOpen);
+        m_mediaPlayer.Volume(m_settingsStore.Data().DefaultVolume / 100.0);
+        m_mediaPlayer.IsMuted(m_settingsStore.Data().Muted);
+
+        auto dispatcher = DispatcherQueue();
+
+        m_mediaPlayer.MediaOpened([this, dispatcher](auto const&, auto const&)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([this]()
+                {
+                    if (m_mediaPlayer)
+                    {
+                        auto session = m_mediaPlayer.PlaybackSession();
+                        double dur = session.NaturalDuration().count() / 10000000.0;
+                        m_durationSeconds = dur > 0.0 ? dur : 0.0;
+                        UpdatePositionUi(0.0, m_durationSeconds);
+                        UpdatePlaybackStateUi(m_settingsStore.Data().AutoPlayOnOpen
+                            ? ::MpcWin11::Playback::PlaybackState::Playing
+                            : ::MpcWin11::Playback::PlaybackState::Paused);
+                    }
+                });
+            }
+        });
+
+        m_mediaPlayer.MediaFailed([this, dispatcher](auto const&, auto const& args)
+        {
+            if (dispatcher)
+            {
+                std::wstring errMsg{ args.ErrorMessage().c_str() };
+                dispatcher.TryEnqueue([this, errMsg]()
+                {
+                    UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Error);
+                    ShowInfoBar(InfoBarSeverity::Error, L"Playback error",
+                        errMsg.empty() ? hstring{ L"Unsupported format or unreadable file." } : hstring{ errMsg });
+                });
+            }
+        });
+
+        m_mediaPlayer.MediaEnded([this, dispatcher](auto const&, auto const&)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([this]()
+                {
+                    if (auto* next = m_playlistManager.Next())
+                    {
+                        PlayPlaylistItem(next);
+                    }
+                    else
+                    {
+                        UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+                    }
+                });
+            }
+        });
+
+        m_mediaPlayer.PlaybackSession().PlaybackStateChanged([this, dispatcher](auto const& session, auto const&)
+        {
+            if (!dispatcher)
+            {
+                return;
+            }
+            using MpState = winrt::Windows::Media::Playback::MediaPlaybackState;
+            auto st = session.PlaybackState();
+            ::MpcWin11::Playback::PlaybackState mapped = ::MpcWin11::Playback::PlaybackState::Idle;
+            if (st == MpState::Playing) mapped = ::MpcWin11::Playback::PlaybackState::Playing;
+            else if (st == MpState::Paused) mapped = ::MpcWin11::Playback::PlaybackState::Paused;
+            else if (st == MpState::Opening || st == MpState::Buffering) mapped = ::MpcWin11::Playback::PlaybackState::Loading;
+            else mapped = ::MpcWin11::Playback::PlaybackState::Stopped;
+
+            dispatcher.TryEnqueue([this, mapped]() { UpdatePlaybackStateUi(mapped); });
+        });
+
+        NativeMediaPlayerElement().SetMediaPlayer(m_mediaPlayer);
+        StartPositionTimer();
+    }
+
+    void MainWindow::StartPositionTimer()
+    {
+        if (m_positionTimer)
+        {
+            return;
+        }
+        m_positionTimer = DispatcherTimer{};
+        m_positionTimer.Interval(std::chrono::milliseconds(250));
+        m_positionTimer.Tick([this](IInspectable const&, IInspectable const&)
+        {
+            if (!m_mediaPlayer)
+            {
+                return;
+            }
+            auto session = m_mediaPlayer.PlaybackSession();
+            if (session.PlaybackState() == winrt::Windows::Media::Playback::MediaPlaybackState::Playing)
+            {
+                double pos = session.Position().count() / 10000000.0;
+                double dur = session.NaturalDuration().count() / 10000000.0;
+                if (dur > 0.0)
+                {
+                    m_durationSeconds = dur;
+                }
+                UpdatePositionUi(pos, m_durationSeconds);
+            }
+        });
+        m_positionTimer.Start();
     }
 
     void MainWindow::ApplySettings()
@@ -328,7 +462,35 @@ namespace winrt::MpcWin11::implementation
         std::wstring title = p.has_filename() ? p.filename().wstring() : uriOrPath;
         AppTitleBar().Title(hstring{ title });
 
-        if (m_backend)
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            try
+            {
+                winrt::Windows::Foundation::Uri uri{ nullptr };
+                if (uriOrPath.find(L"://") != std::wstring::npos)
+                {
+                    uri = winrt::Windows::Foundation::Uri{ hstring{ uriOrPath } };
+                }
+                else
+                {
+                    std::wstring full = std::filesystem::absolute(uriOrPath).wstring();
+                    std::replace(full.begin(), full.end(), L'\\', L'/');
+                    uri = winrt::Windows::Foundation::Uri{ hstring{ L"file:///" + full } };
+                }
+                auto source = winrt::Windows::Media::Core::MediaSource::CreateFromUri(uri);
+                m_mediaPlayer.Source(source);
+                if (m_settingsStore.Data().AutoPlayOnOpen)
+                {
+                    m_mediaPlayer.Play();
+                }
+                NotificationInfoBar().IsOpen(false);
+            }
+            catch (winrt::hresult_error const& ex)
+            {
+                ShowInfoBar(InfoBarSeverity::Error, L"Cannot open media", ex.message());
+            }
+        }
+        else if (m_backend)
         {
             m_backend->Open(uriOrPath, m_settingsStore.Data().AutoPlayOnOpen);
         }
@@ -469,6 +631,56 @@ namespace winrt::MpcWin11::implementation
         {
             ContentSplitView().DisplayMode(SplitViewDisplayMode::Overlay);
         }
+    }
+
+    void MainWindow::RootGrid_DragOver(IInspectable const&, DragEventArgs const& e)
+    {
+        if (e.DataView().Contains(winrt::Windows::ApplicationModel::DataTransfer::StandardDataFormats::StorageItems()))
+        {
+            e.AcceptedOperation(winrt::Windows::ApplicationModel::DataTransfer::DataPackageOperation::Copy);
+        }
+    }
+
+    void MainWindow::RootGrid_Drop(IInspectable const&, DragEventArgs const& e)
+    {
+        if (!e.DataView().Contains(winrt::Windows::ApplicationModel::DataTransfer::StandardDataFormats::StorageItems()))
+        {
+            return;
+        }
+        auto op = e.DataView().GetStorageItemsAsync();
+        op.Completed([this, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
+        {
+            if (status != winrt::Windows::Foundation::AsyncStatus::Completed)
+            {
+                return;
+            }
+            auto items = asyncOp.GetResults();
+            std::vector<std::wstring> paths;
+            for (auto const& item : items)
+            {
+                if (auto file = item.try_as<winrt::Windows::Storage::StorageFile>())
+                {
+                    paths.emplace_back(file.Path().c_str());
+                }
+            }
+            if (!paths.empty() && dispatcher)
+            {
+                dispatcher.TryEnqueue([this, paths = std::move(paths)]()
+                {
+                    for (size_t i = 0; i < paths.size(); ++i)
+                    {
+                        if (i == 0)
+                        {
+                            OpenMediaUri(paths[i], true);
+                        }
+                        else
+                        {
+                            m_playlistManager.Add(paths[i]);
+                        }
+                    }
+                });
+            }
+        });
     }
 
     void MainWindow::VideoViewportGrid_SizeChanged(IInspectable const&, SizeChangedEventArgs const& e)
@@ -725,6 +937,18 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::PlayPause_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing)
+            {
+                m_mediaPlayer.Pause();
+            }
+            else
+            {
+                m_mediaPlayer.Play();
+            }
+            return;
+        }
         if (!m_backend)
         {
             return;
@@ -741,6 +965,14 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::Stop_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.Pause();
+            m_mediaPlayer.PlaybackSession().Position(winrt::Windows::Foundation::TimeSpan{ 0 });
+            UpdatePositionUi(0.0, m_durationSeconds);
+            UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+            return;
+        }
         if (m_backend)
         {
             m_backend->Stop();
@@ -838,7 +1070,11 @@ namespace winrt::MpcWin11::implementation
         MuteToggle().IsChecked(m_isMuted);
         VolumeIcon().Glyph(m_isMuted ? L"\uE74F" : L"\uE767");
         m_settingsStore.Data().Muted = m_isMuted;
-        if (m_backend)
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.IsMuted(m_isMuted);
+        }
+        else if (m_backend)
         {
             m_backend->SetMuted(m_isMuted);
         }
@@ -914,7 +1150,17 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::SeekSlider_ValueChanged(IInspectable const&, RangeBaseValueChangedEventArgs const& e)
     {
-        if (!m_isUpdatingSeekSlider && m_backend)
+        if (m_isUpdatingSeekSlider)
+        {
+            return;
+        }
+        if (m_useNativeMediaPlayer && m_mediaPlayer && m_durationSeconds > 0.0)
+        {
+            auto ticks = static_cast<int64_t>(e.NewValue() * 10000000.0);
+            m_mediaPlayer.PlaybackSession().Position(winrt::Windows::Foundation::TimeSpan{ ticks });
+            return;
+        }
+        if (m_backend)
         {
             m_backend->Seek(e.NewValue(), false);
         }
@@ -922,9 +1168,18 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::VolumeSlider_ValueChanged(IInspectable const&, RangeBaseValueChangedEventArgs const& e)
     {
-        if (!m_isUpdatingVolumeSlider && m_backend)
+        if (m_isUpdatingVolumeSlider)
         {
-            m_settingsStore.Data().DefaultVolume = e.NewValue();
+            return;
+        }
+        m_settingsStore.Data().DefaultVolume = e.NewValue();
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.Volume(e.NewValue() / 100.0);
+            return;
+        }
+        if (m_backend)
+        {
             m_backend->SetVolume(e.NewValue());
         }
     }

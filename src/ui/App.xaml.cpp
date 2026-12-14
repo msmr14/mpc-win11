@@ -23,7 +23,22 @@ namespace winrt::MpcWin11::implementation
 
     void App::OnLaunched(LaunchActivatedEventArgs const&)
     {
-        m_window = make<MainWindow>();
+        auto mainWindow = make_self<MainWindow>();
+        m_window = *mainWindow;
         m_window.Activate();
+
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        if (argv)
+        {
+            for (int i = 1; i < argc; ++i)
+            {
+                if (argv[i] && argv[i][0] != L'\0')
+                {
+                    mainWindow->OpenMediaUri(std::wstring{ argv[i] }, true);
+                }
+            }
+            LocalFree(argv);
+        }
     }
 }
