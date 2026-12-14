@@ -105,6 +105,18 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Show legacy menu bar" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Display classic File / View / Play / Navigate / Help bar (Ctrl+0)" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="LegacyMenuBarToggle" Grid.Column="1" IsOn="False" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
                                         <TextBlock Text="Theme" Style="{StaticResource BodyTextBlockStyle}" />
                                         <TextBlock Text="Follow Windows 11 system theme or force Dark/Light" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
