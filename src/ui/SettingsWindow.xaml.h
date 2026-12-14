@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SettingsWindow.g.h"
+#include "../config/SettingsStore.h"
 
 namespace winrt::MpcWin11::implementation
 {
@@ -14,6 +15,11 @@ namespace winrt::MpcWin11::implementation
 
     private:
         void ConfigureWindowChrome();
+        void LoadSettingsIntoUi();
+        void SaveSettingsFromUi();
+        void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
+
+        ::MpcWin11::Config::SettingsStore m_settingsStore;
     };
 }
 

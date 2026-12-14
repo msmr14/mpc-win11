@@ -1,5 +1,6 @@
 # Build outputs
 build/
+dist/
 bin/
 obj/
 x64/
@@ -18,7 +19,9 @@ BundleArtifacts/
 *.VC.opendb
 packages/
 
-# Third-party binaries (keep directory structure only)
+# Third-party binaries and fetched SDKs
+third_party/
+third_party/libmpv/
 third_party/mpv/*.dll
 third_party/mpv/*.lib
 third_party/mediainfo/*.dll

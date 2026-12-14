@@ -2,6 +2,7 @@
 
 #include "MainWindow.g.h"
 #include "../playback/IPlaybackBackend.h"
+#include "../core/CommandDispatcher.h"
 #include "../core/PlaylistManager.h"
 #include "../config/SettingsStore.h"
 
@@ -62,6 +63,14 @@ namespace winrt::MpcWin11::implementation
     private:
         void ConfigureWindowChrome();
         void InitializeBackend();
+        void RegisterCommandHandlers();
+        void ApplySettings();
+        void SaveCurrentSettings();
+        void RefreshPlaylistView();
+        void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
+        void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);
+        void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
+
         void ShowInfoBar(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
         void UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state);
         void UpdatePositionUi(double seconds, double duration);
@@ -71,12 +80,18 @@ namespace winrt::MpcWin11::implementation
         winrt::Microsoft::UI::Windowing::AppWindow m_appWindow{ nullptr };
         winrt::Microsoft::UI::Xaml::Window m_settingsWindow{ nullptr };
 
+        ::MpcWin11::Config::SettingsStore m_settingsStore;
+        ::MpcWin11::Core::PlaylistManager m_playlistManager;
+        ::MpcWin11::Core::CommandDispatcher m_commandDispatcher;
         std::unique_ptr<::MpcWin11::Playback::IPlaybackBackend> m_backend;
+
         ::MpcWin11::Playback::PlaybackState m_playbackState{ ::MpcWin11::Playback::PlaybackState::Idle };
         bool m_isUpdatingSeekSlider{ false };
+        bool m_isUpdatingVolumeSlider{ false };
         bool m_isFullscreen{ false };
         bool m_isMuted{ false };
         std::wstring m_currentMediaPath;
+        double m_lastPositionSeconds{ 0.0 };
         double m_durationSeconds{ 0.0 };
     };
 }

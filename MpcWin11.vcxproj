@@ -92,6 +92,19 @@
     </Link>
   </ItemDefinitionGroup>
 
+  <!-- Optional libmpv integration (enabled via msbuild -p:MPC_HAS_LIBMPV=1 or scripts\build-release.ps1 -WithLibMpv).
+       Note: MSVC links against mpv.lib (if only MinGW libmpv.dll.a is present, generate mpv.lib with lib.exe /def:mpv.def /machine:x64 /out:mpv.lib). -->
+  <ItemDefinitionGroup Condition="'$(MPC_HAS_LIBMPV)'=='1'">
+    <ClCompile>
+      <PreprocessorDefinitions>MPC_HAS_LIBMPV=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)third_party\libmpv\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(ProjectDir)third_party\libmpv\lib;$(ProjectDir)third_party\libmpv;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>mpv.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
   <!-- Core, Config, and Playback sources -->
   <ItemGroup>
     <ClInclude Include="src\core\CommandDispatcher.h" />

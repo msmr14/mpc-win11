@@ -1,0 +1,60 @@
+name: Build x64 Release
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-x64:
+    runs-on: windows-2022
+
+    env:
+      CONFIGURATION: Release
+      PLATFORM: x64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: msbuild MpcWin11.sln -t:Restore -p:Configuration=${{ env.CONFIGURATION }} -p:Platform=${{ env.PLATFORM }}
+
+      - name: Build unpackaged self-contained x64 Release
+        run: >
+          msbuild MpcWin11.sln
+          -p:Configuration=${{ env.CONFIGURATION }}
+          -p:Platform=${{ env.PLATFORM }}
+          -p:WindowsPackageType=None
+          -p:WindowsAppSDKSelfContained=true
+          -m
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
+          $stage = "dist/staging"
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item -Path "$outDir/*" -Destination $stage -Recurse -Force
+          Set-Content -Path "$stage/portable.flag" -Value "MPC-Win11 portable mode enabled." -Encoding ASCII
+          $zip = "dist/MpcWin11-${{ env.PLATFORM }}-${{ env.CONFIGURATION }}-portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -CompressionLevel Optimal
+          Remove-Item -Path $stage -Recurse -Force
+          (Get-FileHash -Path $zip -Algorithm SHA256).Hash | Tee-Object -FilePath "$zip.sha256"
+
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MpcWin11-x64-Release-portable
+          path: |
+            dist/MpcWin11-x64-Release-portable.zip
+            dist/MpcWin11-x64-Release-portable.zip.sha256
+          if-no-files-found: error
