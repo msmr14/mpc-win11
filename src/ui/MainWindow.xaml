@@ -145,7 +145,7 @@
                         <FontIcon Glyph="&#xE71A;" />
                     </MenuFlyoutItem.Icon>
                     <MenuFlyoutItem.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="Period" />
+                        <KeyboardAccelerator Modifiers="Control" Key="S" />
                     </MenuFlyoutItem.KeyboardAccelerators>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
