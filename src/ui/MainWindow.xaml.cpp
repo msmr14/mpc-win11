@@ -5,6 +5,8 @@
 #endif
 
 #include "SettingsWindow.xaml.h"
+#include "../playback/MpvBackend.h"
+#include "../playback/MfFallbackBackend.h"
 
 #include <cmath>
 #include <cstdio>
@@ -24,7 +26,23 @@ namespace winrt::MpcWin11::implementation
     {
         InitializeComponent();
         ConfigureWindowChrome();
+
+        m_settingsStore.Load();
+
+        auto dispatcher = DispatcherQueue();
+        m_playlistManager.SetOnChanged([this, dispatcher]()
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([this]() { RefreshPlaylistView(); });
+            }
+        });
+
+        RegisterCommandHandlers();
         InitializeBackend();
+        ApplySettings();
+
+        Closed({ this, &MainWindow::OnWindowClosed });
     }
 
     MainWindow::~MainWindow()
@@ -59,40 +77,242 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
+    void MainWindow::RegisterCommandHandlers()
+    {
+        using ::MpcWin11::Core::CommandId;
+
+        m_commandDispatcher.RegisterHandler(CommandId::OpenFile, [this]() { OpenFile_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::OpenUrl, [this]() { OpenUrl_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::SaveImage, [this]() { SaveImage_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ShowMediaInfo, [this]() { MediaInfo_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::OpenOptions, [this]() { OpenSettings_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ExitApp, [this]() { Exit_Click(nullptr, nullptr); });
+
+        m_commandDispatcher.RegisterHandler(CommandId::PlayPause, [this]() { PlayPause_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::Play, [this]()
+        {
+            if (m_backend) { m_backend->Play(); }
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::Pause, [this]()
+        {
+            if (m_backend) { m_backend->Pause(); }
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::Stop, [this]() { Stop_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::FrameStepForward, [this]() { StepForward_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::FrameStepBackward, [this]() { StepBackward_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleMute, [this]() { Mute_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::LoadSubtitle, [this]() { LoadSubtitle_Click(nullptr, nullptr); });
+
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleFullscreen, [this]() { ToggleFullscreen_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleAlwaysOnTop, [this]()
+        {
+            ToggleOnTopItem().IsChecked(!ToggleOnTopItem().IsChecked());
+            ToggleOnTop_Click(nullptr, nullptr);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleSeekBar, [this]()
+        {
+            ToggleSeekBarItem().IsChecked(!ToggleSeekBarItem().IsChecked());
+            ToggleSeekBar_Click(nullptr, nullptr);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleControls, [this]()
+        {
+            ToggleControlsItem().IsChecked(!ToggleControlsItem().IsChecked());
+            ToggleControls_Click(nullptr, nullptr);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::TogglePlaylist, [this]() { TogglePlaylist_Click(nullptr, nullptr); });
+    }
+
     void MainWindow::InitializeBackend()
     {
-        // Hook point for MpvBackend (libmpv + ISwapChainPanelNative) or MfFallbackBackend.
-        // Call m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks) on UI thread.
+        auto const& settings = m_settingsStore.Data();
+
+        auto mpv = std::make_unique<::MpcWin11::Playback::MpvBackend>();
+        if (settings.PreferredBackend != L"mf" && mpv->IsAvailable())
+        {
+            m_backend = std::move(mpv);
+        }
+        else
+        {
+            m_backend = std::make_unique<::MpcWin11::Playback::MfFallbackBackend>();
+        }
+
         ::MpcWin11::Playback::PlaybackCallbacks callbacks{};
         auto dispatcher = DispatcherQueue();
 
         callbacks.OnStateChanged = [this, dispatcher](::MpcWin11::Playback::PlaybackState state)
         {
-            dispatcher.TryEnqueue([this, state]() { UpdatePlaybackStateUi(state); });
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([this, state]() { UpdatePlaybackStateUi(state); });
+            }
         };
 
         callbacks.OnPositionChanged = [this, dispatcher](double seconds, double duration)
         {
-            dispatcher.TryEnqueue([this, seconds, duration]() { UpdatePositionUi(seconds, duration); });
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([this, seconds, duration]() { UpdatePositionUi(seconds, duration); });
+            }
         };
 
         callbacks.OnTracksChanged = [this, dispatcher](std::vector<::MpcWin11::Playback::TrackInfo> const& tracks)
         {
-            dispatcher.TryEnqueue([this, tracks]() { UpdateTracksUi(tracks); });
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([this, tracks]() { UpdateTracksUi(tracks); });
+            }
         };
 
         callbacks.OnError = [this, dispatcher](std::wstring const& message)
         {
-            dispatcher.TryEnqueue([this, message]()
+            if (dispatcher)
             {
-                ShowInfoBar(InfoBarSeverity::Error, L"Playback error", hstring{ message });
-            });
+                dispatcher.TryEnqueue([this, message]()
+                {
+                    ShowInfoBar(InfoBarSeverity::Error, L"Playback error", hstring{ message });
+                });
+            }
         };
 
         if (m_backend)
         {
             m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks);
         }
+    }
+
+    void MainWindow::ApplySettings()
+    {
+        auto const& settings = m_settingsStore.Data();
+
+        if (m_appWindow && settings.WindowWidth >= 320 && settings.WindowHeight >= 240)
+        {
+            m_appWindow.Resize({ settings.WindowWidth, settings.WindowHeight });
+            if (auto presenter = m_appWindow.Presenter().try_as<OverlappedPresenter>())
+            {
+                presenter.IsAlwaysOnTop(settings.AlwaysOnTop);
+            }
+        }
+
+        ToggleOnTopItem().IsChecked(settings.AlwaysOnTop);
+        ToggleSeekBarItem().IsChecked(settings.ShowSeekBar);
+        SeekBarContainer().Visibility(settings.ShowSeekBar ? Visibility::Visible : Visibility::Collapsed);
+
+        ToggleControlsItem().IsChecked(settings.ShowControls);
+        ControlsContainer().Visibility(settings.ShowControls ? Visibility::Visible : Visibility::Collapsed);
+
+        ContentSplitView().IsPaneOpen(settings.ShowPlaylistPanel);
+        TogglePlaylistItem().IsChecked(settings.ShowPlaylistPanel);
+        PlaylistToggle().IsChecked(settings.ShowPlaylistPanel);
+
+        m_isMuted = settings.Muted;
+        MenuMuteItem().IsChecked(m_isMuted);
+        MuteToggle().IsChecked(m_isMuted);
+        VolumeIcon().Glyph(m_isMuted ? L"\uE74F" : L"\uE767");
+
+        m_isUpdatingVolumeSlider = true;
+        VolumeSlider().Value(settings.DefaultVolume);
+        m_isUpdatingVolumeSlider = false;
+
+        if (m_backend)
+        {
+            m_backend->SetVolume(settings.DefaultVolume);
+            m_backend->SetMuted(m_isMuted);
+        }
+    }
+
+    void MainWindow::SaveCurrentSettings()
+    {
+        auto& settings = m_settingsStore.Data();
+        settings.DefaultVolume = VolumeSlider().Value();
+        settings.Muted = m_isMuted;
+        settings.AlwaysOnTop = ToggleOnTopItem().IsChecked();
+        settings.ShowSeekBar = ToggleSeekBarItem().IsChecked();
+        settings.ShowControls = ToggleControlsItem().IsChecked();
+        settings.ShowPlaylistPanel = ContentSplitView().IsPaneOpen();
+
+        if (m_appWindow && !m_isFullscreen)
+        {
+            auto size = m_appWindow.Size();
+            if (size.Width >= 320 && size.Height >= 240)
+            {
+                settings.WindowWidth = size.Width;
+                settings.WindowHeight = size.Height;
+            }
+        }
+
+        m_settingsStore.Save();
+    }
+
+    void MainWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)
+    {
+        SaveCurrentSettings();
+        if (m_settingsWindow)
+        {
+            m_settingsWindow.Close();
+            m_settingsWindow = nullptr;
+        }
+        if (m_backend)
+        {
+            m_backend->Shutdown();
+            m_backend.reset();
+        }
+    }
+
+    void MainWindow::RefreshPlaylistView()
+    {
+        auto items = PlaylistListView().Items();
+        items.Clear();
+        for (auto const& entry : m_playlistManager.Items())
+        {
+            items.Append(box_value(hstring{ entry.DisplayTitle }));
+        }
+
+        if (auto current = m_playlistManager.CurrentIndex())
+        {
+            if (*current < items.Size())
+            {
+                PlaylistListView().SelectedIndex(static_cast<int32_t>(*current));
+            }
+        }
+    }
+
+    void MainWindow::OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist)
+    {
+        if (uriOrPath.empty())
+        {
+            return;
+        }
+
+        m_currentMediaPath = uriOrPath;
+        m_lastPositionSeconds = 0.0;
+
+        if (addToPlaylist)
+        {
+            m_playlistManager.Add(uriOrPath);
+            if (m_playlistManager.Count() > 0)
+            {
+                m_playlistManager.SelectAt(m_playlistManager.Count() - 1);
+            }
+        }
+
+        std::filesystem::path p(uriOrPath);
+        std::wstring title = p.has_filename() ? p.filename().wstring() : uriOrPath;
+        AppTitleBar().Title(hstring{ title });
+
+        if (m_backend)
+        {
+            m_backend->Open(uriOrPath, m_settingsStore.Data().AutoPlayOnOpen);
+        }
+    }
+
+    void MainWindow::PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item)
+    {
+        if (!item)
+        {
+            return;
+        }
+        OpenMediaUri(item->PathOrUri, false);
+        RefreshPlaylistView();
     }
 
     void MainWindow::ShowInfoBar(InfoBarSeverity severity, hstring const& title, hstring const& message)
@@ -144,6 +364,7 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::UpdatePositionUi(double seconds, double duration)
     {
+        m_lastPositionSeconds = seconds;
         m_durationSeconds = duration;
         m_isUpdatingSeekSlider = true;
         SeekSlider().Maximum(duration > 0.0 ? duration : 100.0);
@@ -238,7 +459,50 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::OpenFile_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        ShowInfoBar(InfoBarSeverity::Informational, L"Open File", L"Connect FileOpenPicker + IPlaybackBackend::Open.");
+        auto windowNative{ try_as<::IWindowNative>() };
+        if (!windowNative)
+        {
+            return;
+        }
+        HWND hwnd{ nullptr };
+        if (FAILED(windowNative->get_WindowHandle(&hwnd)) || !hwnd)
+        {
+            return;
+        }
+
+        FileOpenPicker picker;
+        if (auto init = picker.try_as<::IInitializeWithWindow>())
+        {
+            init->Initialize(hwnd);
+        }
+        picker.ViewMode(PickerViewMode::List);
+        picker.SuggestedStartLocation(PickerLocationId::VideosLibrary);
+        picker.FileTypeFilter().Append(L".mkv");
+        picker.FileTypeFilter().Append(L".mp4");
+        picker.FileTypeFilter().Append(L".avi");
+        picker.FileTypeFilter().Append(L".webm");
+        picker.FileTypeFilter().Append(L".mov");
+        picker.FileTypeFilter().Append(L".mp3");
+        picker.FileTypeFilter().Append(L".flac");
+        picker.FileTypeFilter().Append(L"*");
+
+        auto op = picker.PickSingleFileAsync();
+        op.Completed([this, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
+        {
+            if (status == winrt::Windows::Foundation::AsyncStatus::Completed)
+            {
+                if (auto file = asyncOp.GetResults())
+                {
+                    std::wstring path{ file.Path().c_str() };
+                    std::filesystem::path p(path);
+                    m_settingsStore.Data().LastOpenDirectory = p.parent_path().wstring();
+                    dispatcher.TryEnqueue([this, path]()
+                    {
+                        OpenMediaUri(path, true);
+                    });
+                }
+            }
+        });
     }
 
     void MainWindow::OpenUrl_Click(IInspectable const&, RoutedEventArgs const&)
@@ -260,11 +524,7 @@ namespace winrt::MpcWin11::implementation
             std::wstring url{ urlBox.Text().c_str() };
             if (!url.empty())
             {
-                m_currentMediaPath = url;
-                if (m_backend)
-                {
-                    m_backend->Open(url, true);
-                }
+                OpenMediaUri(url, true);
             }
         });
 
@@ -273,12 +533,63 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::OpenFolder_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        ShowInfoBar(InfoBarSeverity::Informational, L"Open Directory", L"Connect FolderPicker to PlaylistManager.");
+        auto windowNative{ try_as<::IWindowNative>() };
+        if (!windowNative)
+        {
+            return;
+        }
+        HWND hwnd{ nullptr };
+        if (FAILED(windowNative->get_WindowHandle(&hwnd)) || !hwnd)
+        {
+            return;
+        }
+
+        FolderPicker picker;
+        if (auto init = picker.try_as<::IInitializeWithWindow>())
+        {
+            init->Initialize(hwnd);
+        }
+        picker.SuggestedStartLocation(PickerLocationId::VideosLibrary);
+        picker.FileTypeFilter().Append(L"*");
+
+        auto op = picker.PickSingleFolderAsync();
+        op.Completed([this, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
+        {
+            if (status == winrt::Windows::Foundation::AsyncStatus::Completed)
+            {
+                if (auto folder = asyncOp.GetResults())
+                {
+                    std::wstring folderPath{ folder.Path().c_str() };
+                    m_settingsStore.Data().LastOpenDirectory = folderPath;
+                    dispatcher.TryEnqueue([this, folderPath]()
+                    {
+                        std::error_code ec;
+                        for (auto const& entry : std::filesystem::directory_iterator(folderPath, ec))
+                        {
+                            if (!entry.is_regular_file())
+                            {
+                                continue;
+                            }
+                            auto ext = entry.path().extension().wstring();
+                            if (ext == L".mkv" || ext == L".mp4" || ext == L".avi" || ext == L".webm" || ext == L".mov" || ext == L".mp3" || ext == L".flac")
+                            {
+                                m_playlistManager.Add(entry.path().wstring());
+                            }
+                        }
+                        if (!ContentSplitView().IsPaneOpen())
+                        {
+                            TogglePlaylist_Click(nullptr, nullptr);
+                        }
+                    });
+                }
+            }
+        });
     }
 
     void MainWindow::CloseMedia_Click(IInspectable const&, RoutedEventArgs const&)
     {
         m_currentMediaPath.clear();
+        m_lastPositionSeconds = 0.0;
         if (m_backend)
         {
             m_backend->Stop();
@@ -302,9 +613,10 @@ namespace winrt::MpcWin11::implementation
         infoBox.MinWidth(420);
         infoBox.MinHeight(240);
         ScrollViewer::SetVerticalScrollBarVisibility(infoBox, ScrollBarVisibility::Auto);
+        std::wstring backendName = m_backend ? m_backend->Name() : L"None";
         infoBox.Text(m_currentMediaPath.empty()
-            ? hstring{ L"No media loaded.\nConnect MediaInfo.dll worker thread for stream inspection." }
-            : hstring{ L"Path: " + m_currentMediaPath + L"\nDuration: " + FormatTime(m_durationSeconds) });
+            ? hstring{ L"No media loaded.\nActive backend: " + backendName + L"\nConnect MediaInfo.dll worker thread for stream inspection." }
+            : hstring{ L"Path: " + m_currentMediaPath + L"\nBackend: " + backendName + L"\nDuration: " + FormatTime(m_durationSeconds) });
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
@@ -362,6 +674,7 @@ namespace winrt::MpcWin11::implementation
             {
                 bool onTop = ToggleOnTopItem().IsChecked();
                 presenter.IsAlwaysOnTop(onTop);
+                m_settingsStore.Data().AlwaysOnTop = onTop;
             }
         }
     }
@@ -374,6 +687,8 @@ namespace winrt::MpcWin11::implementation
             m_settingsWindow.Closed([this](IInspectable const&, WindowEventArgs const&)
             {
                 m_settingsWindow = nullptr;
+                m_settingsStore.Load();
+                ApplySettings();
             });
         }
         m_settingsWindow.Activate();
@@ -405,12 +720,12 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::Previous_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        // Hook to PlaylistManager::Previous()
+        PlayPlaylistItem(m_playlistManager.Previous());
     }
 
     void MainWindow::Next_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        // Hook to PlaylistManager::Next()
+        PlayPlaylistItem(m_playlistManager.Next());
     }
 
     void MainWindow::StepBackward_Click(IInspectable const&, RoutedEventArgs const&)
@@ -444,14 +759,47 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
-    void MainWindow::RepeatMode_Click(IInspectable const&, RoutedEventArgs const&)
+    void MainWindow::RepeatMode_Click(IInspectable const& sender, RoutedEventArgs const&)
     {
-        // Hook to PlaylistManager::SetRepeatMode(...)
+        using ::MpcWin11::Core::RepeatMode;
+        if (auto item = sender.try_as<RadioMenuFlyoutItem>())
+        {
+            if (auto tag = item.Tag().try_as<hstring>())
+            {
+                if (*tag == L"one")
+                {
+                    m_playlistManager.SetRepeatMode(RepeatMode::One);
+                    RepeatToggle().IsChecked(true);
+                }
+                else if (*tag == L"all")
+                {
+                    m_playlistManager.SetRepeatMode(RepeatMode::All);
+                    RepeatToggle().IsChecked(true);
+                }
+                else
+                {
+                    m_playlistManager.SetRepeatMode(RepeatMode::None);
+                    RepeatToggle().IsChecked(false);
+                }
+            }
+        }
     }
 
     void MainWindow::RepeatToggle_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        // Hook to PlaylistManager cycle repeat mode
+        using ::MpcWin11::Core::RepeatMode;
+        RepeatMode current = m_playlistManager.GetRepeatMode();
+        RepeatMode next = RepeatMode::None;
+        if (current == RepeatMode::None)
+        {
+            next = RepeatMode::All;
+        }
+        else if (current == RepeatMode::All)
+        {
+            next = RepeatMode::One;
+        }
+        m_playlistManager.SetRepeatMode(next);
+        RepeatToggle().IsChecked(next != RepeatMode::None);
     }
 
     void MainWindow::Mute_Click(IInspectable const&, RoutedEventArgs const&)
@@ -460,6 +808,7 @@ namespace winrt::MpcWin11::implementation
         MenuMuteItem().IsChecked(m_isMuted);
         MuteToggle().IsChecked(m_isMuted);
         VolumeIcon().Glyph(m_isMuted ? L"\uE74F" : L"\uE767");
+        m_settingsStore.Data().Muted = m_isMuted;
         if (m_backend)
         {
             m_backend->SetMuted(m_isMuted);
@@ -468,7 +817,46 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::LoadSubtitle_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        ShowInfoBar(InfoBarSeverity::Informational, L"Load Subtitle", L"Connect FileOpenPicker to IPlaybackBackend::LoadExternalSubtitle.");
+        auto windowNative{ try_as<::IWindowNative>() };
+        if (!windowNative)
+        {
+            return;
+        }
+        HWND hwnd{ nullptr };
+        if (FAILED(windowNative->get_WindowHandle(&hwnd)) || !hwnd)
+        {
+            return;
+        }
+
+        FileOpenPicker picker;
+        if (auto init = picker.try_as<::IInitializeWithWindow>())
+        {
+            init->Initialize(hwnd);
+        }
+        picker.FileTypeFilter().Append(L".ass");
+        picker.FileTypeFilter().Append(L".ssa");
+        picker.FileTypeFilter().Append(L".srt");
+        picker.FileTypeFilter().Append(L".vtt");
+        picker.FileTypeFilter().Append(L".sub");
+
+        auto op = picker.PickSingleFileAsync();
+        op.Completed([this, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
+        {
+            if (status == winrt::Windows::Foundation::AsyncStatus::Completed)
+            {
+                if (auto file = asyncOp.GetResults())
+                {
+                    std::wstring subPath{ file.Path().c_str() };
+                    dispatcher.TryEnqueue([this, subPath]()
+                    {
+                        if (m_backend)
+                        {
+                            m_backend->LoadExternalSubtitle(subPath);
+                        }
+                    });
+                }
+            }
+        });
     }
 
     void MainWindow::About_Click(IInspectable const&, RoutedEventArgs const&)
@@ -481,8 +869,9 @@ namespace winrt::MpcWin11::implementation
         title.Style(Application::Current().Resources().Lookup(box_value(L"SubtitleTextBlockStyle")).try_as<Style>());
         panel.Children().Append(title);
 
+        std::wstring backendName = m_backend ? m_backend->Name() : L"None";
         TextBlock details;
-        details.Text(L"100% Native WinUI 3 shell (Windows App SDK)\nLicense: GPL-3.0\nPlayback: IPlaybackBackend (libmpv / MF fallback)");
+        details.Text(hstring{ L"100% Native WinUI 3 shell (Windows App SDK)\nLicense: GPL-3.0\nActive backend: " + backendName });
         details.TextWrapping(TextWrapping::Wrap);
         panel.Children().Append(details);
 
@@ -504,34 +893,50 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::VolumeSlider_ValueChanged(IInspectable const&, RangeBaseValueChangedEventArgs const& e)
     {
-        if (m_backend)
+        if (!m_isUpdatingVolumeSlider && m_backend)
         {
+            m_settingsStore.Data().DefaultVolume = e.NewValue();
             m_backend->SetVolume(e.NewValue());
         }
     }
 
     void MainWindow::PlaylistShuffle_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        // Hook to PlaylistManager::SetShuffleEnabled(bool)
+        bool shuffle = !m_playlistManager.IsShuffleEnabled();
+        m_playlistManager.SetShuffleEnabled(shuffle);
+        PlaylistShuffleButton().IsChecked(shuffle);
+        ShuffleToggle().IsChecked(shuffle);
     }
 
     void MainWindow::PlaylistRemove_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        // Hook to PlaylistManager::RemoveAt(size_t)
+        int32_t selected = PlaylistListView().SelectedIndex();
+        if (selected >= 0)
+        {
+            m_playlistManager.RemoveAt(static_cast<size_t>(selected));
+        }
     }
 
     void MainWindow::PlaylistClear_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        PlaylistListView().Items().Clear();
+        m_playlistManager.Clear();
     }
 
     void MainWindow::PlaylistPlaySelected_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        // Hook to PlaylistManager::SelectAt(size_t)
+        int32_t selected = PlaylistListView().SelectedIndex();
+        if (selected >= 0)
+        {
+            PlayPlaylistItem(m_playlistManager.SelectAt(static_cast<size_t>(selected)));
+        }
     }
 
     void MainWindow::PlaylistListView_DoubleTapped(IInspectable const&, DoubleTappedRoutedEventArgs const&)
     {
-        // Hook to PlaylistManager::SelectAt(size_t)
+        int32_t selected = PlaylistListView().SelectedIndex();
+        if (selected >= 0)
+        {
+            PlayPlaylistItem(m_playlistManager.SelectAt(static_cast<size_t>(selected)));
+        }
     }
 }

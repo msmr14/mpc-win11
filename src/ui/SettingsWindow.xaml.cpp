@@ -16,6 +16,8 @@ namespace winrt::MpcWin11::implementation
     {
         InitializeComponent();
         ConfigureWindowChrome();
+        LoadSettingsIntoUi();
+        Closed({ this, &SettingsWindow::OnWindowClosed });
     }
 
     void SettingsWindow::ConfigureWindowChrome()
@@ -38,6 +40,32 @@ namespace winrt::MpcWin11::implementation
                 }
             }
         }
+    }
+
+    void SettingsWindow::LoadSettingsIntoUi()
+    {
+        m_settingsStore.Load();
+        auto const& s = m_settingsStore.Data();
+
+        RememberPositionToggle().IsOn(s.RememberPosition);
+        BackendComboBox().SelectedIndex(s.PreferredBackend == L"mf" ? 1 : 0);
+        HwDecToggle().IsOn(s.HardwareDecoding != L"no");
+    }
+
+    void SettingsWindow::SaveSettingsFromUi()
+    {
+        auto& s = m_settingsStore.Data();
+
+        s.RememberPosition = RememberPositionToggle().IsOn();
+        s.PreferredBackend = (BackendComboBox().SelectedIndex() == 1) ? L"mf" : L"mpv";
+        s.HardwareDecoding = HwDecToggle().IsOn() ? L"auto-safe" : L"no";
+
+        m_settingsStore.Save();
+    }
+
+    void SettingsWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)
+    {
+        SaveSettingsFromUi();
     }
 
     void SettingsWindow::SettingsNavView_SelectionChanged(NavigationView const&, NavigationViewSelectionChangedEventArgs const& args)
