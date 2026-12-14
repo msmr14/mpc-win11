@@ -1383,6 +1383,8 @@ namespace winrt::MpcWin11::implementation
         {
             auto ticks = static_cast<int64_t>(e.NewValue() * 10000000.0);
             m_mediaPlayer.PlaybackSession().Position(winrt::Windows::Foundation::TimeSpan{ ticks });
+            m_lastPositionSeconds = e.NewValue();
+            TimeTextBlock().Text(hstring{ FormatTime(e.NewValue()) + L" / " + FormatTime(m_durationSeconds) });
             return;
         }
         if (m_backend)

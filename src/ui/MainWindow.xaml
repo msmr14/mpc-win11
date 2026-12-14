@@ -479,7 +479,7 @@
                         LargeChange="30"
                         Padding="0"
                         Margin="0"
-                        IsThumbToolTipEnabled="True"
+                        IsThumbToolTipEnabled="False"
                         VerticalAlignment="Center"
                         HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Seek position"
