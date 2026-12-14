@@ -1,0 +1,66 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace MpcWin11::Playback
+{
+    enum class PlaybackState
+    {
+        Idle,
+        Loading,
+        Playing,
+        Paused,
+        Stopped,
+        Error
+    };
+
+    struct TrackInfo
+    {
+        int64_t Id = 0;
+        std::wstring Kind;     // L"video", L"audio", L"sub"
+        std::wstring Title;
+        std::wstring Language;
+        std::wstring Codec;
+        bool IsSelected = false;
+    };
+
+    struct PlaybackCallbacks
+    {
+        std::function<void(PlaybackState)> OnStateChanged;
+        std::function<void(double seconds, double duration)> OnPositionChanged;
+        std::function<void(const std::vector<TrackInfo>&)> OnTracksChanged;
+        std::function<void(const std::wstring& message)> OnError;
+    };
+
+    struct IPlaybackBackend
+    {
+        virtual ~IPlaybackBackend() = default;
+
+        virtual std::wstring Name() const = 0;
+        virtual bool IsAvailable() const = 0;
+
+        // Must be called on the UI thread when passing a WinUI 3 SwapChainPanel IInspectable*.
+        virtual bool Initialize(void* swapChainPanelInspectable, const PlaybackCallbacks& callbacks) = 0;
+        virtual void Resize(uint32_t pixelWidth, uint32_t pixelHeight, float dpiScale) = 0;
+
+        virtual void Open(const std::wstring& uriOrPath, bool autoPlay) = 0;
+        virtual void Play() = 0;
+        virtual void Pause() = 0;
+        virtual void Stop() = 0;
+        virtual void Seek(double seconds, bool exact) = 0;
+        virtual void FrameStep(int delta) = 0; // +1 forward, -1 backward
+
+        virtual void SetVolume(double percent) = 0; // 0.0 to 100.0+
+        virtual void SetMuted(bool muted) = 0;
+        virtual void SetRate(double rate) = 0;
+
+        virtual void SelectTrack(const std::wstring& kind, int64_t trackId) = 0;
+        virtual void LoadExternalSubtitle(const std::wstring& path) = 0;
+        virtual void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) = 0;
+
+        virtual void Shutdown() = 0;
+    };
+}

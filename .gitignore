@@ -1,0 +1,30 @@
+# Build outputs
+build/
+bin/
+obj/
+x64/
+Debug/
+Release/
+Generated Files/
+AppPackages/
+BundleArtifacts/
+
+# Visual Studio / NuGet
+.vs/
+*.user
+*.suo
+*.db
+*.VC.db
+*.VC.opendb
+packages/
+
+# Third-party binaries (keep directory structure only)
+third_party/mpv/*.dll
+third_party/mpv/*.lib
+third_party/mediainfo/*.dll
+third_party/mediainfo/*.lib
+
+# Local runtime config
+settings.json
+settings.json.tmp
+portable.flag

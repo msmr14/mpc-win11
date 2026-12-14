@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Core">
+      <UniqueIdentifier>{A1E67C10-0001-4000-8000-000000000001}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Config">
+      <UniqueIdentifier>{A1E67C10-0002-4000-8000-000000000002}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Playback">
+      <UniqueIdentifier>{A1E67C10-0003-4000-8000-000000000003}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="UI">
+      <UniqueIdentifier>{A1E67C10-0004-4000-8000-000000000004}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\core\CommandDispatcher.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="src\core\PlaylistManager.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="src\config\SettingsStore.h"><Filter>Config</Filter></ClInclude>
+    <ClInclude Include="src\playback\IPlaybackBackend.h"><Filter>Playback</Filter></ClInclude>
+    <ClInclude Include="src\playback\MpvBackend.h"><Filter>Playback</Filter></ClInclude>
+    <ClInclude Include="src\playback\MfFallbackBackend.h"><Filter>Playback</Filter></ClInclude>
+    <ClInclude Include="src\ui\pch.h"><Filter>UI</Filter></ClInclude>
+    <ClInclude Include="src\ui\App.xaml.h"><Filter>UI</Filter></ClInclude>
+    <ClInclude Include="src\ui\MainWindow.xaml.h"><Filter>UI</Filter></ClInclude>
+    <ClInclude Include="src\ui\SettingsWindow.xaml.h"><Filter>UI</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\core\CommandDispatcher.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="src\core\PlaylistManager.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="src\config\SettingsStore.cpp"><Filter>Config</Filter></ClCompile>
+    <ClCompile Include="src\playback\MpvBackend.cpp"><Filter>Playback</Filter></ClCompile>
+    <ClCompile Include="src\playback\MfFallbackBackend.cpp"><Filter>Playback</Filter></ClCompile>
+    <ClCompile Include="src\ui\pch.cpp"><Filter>UI</Filter></ClCompile>
+    <ClCompile Include="src\ui\App.xaml.cpp"><Filter>UI</Filter></ClCompile>
+    <ClCompile Include="src\ui\MainWindow.xaml.cpp"><Filter>UI</Filter></ClCompile>
+    <ClCompile Include="src\ui\SettingsWindow.xaml.cpp"><Filter>UI</Filter></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="src\ui\App.xaml"><Filter>UI</Filter></ApplicationDefinition>
+    <Page Include="src\ui\MainWindow.xaml"><Filter>UI</Filter></Page>
+    <Page Include="src\ui\SettingsWindow.xaml"><Filter>UI</Filter></Page>
+  </ItemGroup>
+  <ItemGroup>
+    <Midl Include="src\ui\MainWindow.idl"><Filter>UI</Filter></Midl>
+    <Midl Include="src\ui\SettingsWindow.idl"><Filter>UI</Filter></Midl>
+  </ItemGroup>
+</Project>

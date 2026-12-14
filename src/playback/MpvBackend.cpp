@@ -1,0 +1,501 @@
+#include "MpvBackend.h"
+
+#include <Windows.h>
+#include <algorithm>
+#include <sstream>
+
+#ifdef MPC_HAS_LIBMPV
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <microsoft.ui.xaml.media.dxinterop.h>
+#include <mpv/client.h>
+#endif
+
+namespace MpcWin11::Playback
+{
+    MpvBackend::MpvBackend() = default;
+
+    MpvBackend::~MpvBackend()
+    {
+        Shutdown();
+    }
+
+    std::wstring MpvBackend::Name() const
+    {
+        return L"libmpv (gpu-next D3D11)";
+    }
+
+    bool MpvBackend::IsAvailable() const
+    {
+#ifdef MPC_HAS_LIBMPV
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    std::string MpvBackend::WideToUtf8(const std::wstring& wide)
+    {
+        if (wide.empty())
+        {
+            return {};
+        }
+        int required = WideCharToMultiByte(
+            CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),
+            nullptr, 0, nullptr, nullptr);
+        if (required <= 0)
+        {
+            return {};
+        }
+        std::string utf8(static_cast<size_t>(required), '\0');
+        WideCharToMultiByte(
+            CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),
+            utf8.data(), required, nullptr, nullptr);
+        return utf8;
+    }
+
+    std::wstring MpvBackend::Utf8ToWide(const std::string& utf8)
+    {
+        if (utf8.empty())
+        {
+            return {};
+        }
+        int required = MultiByteToWideChar(
+            CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()),
+            nullptr, 0);
+        if (required <= 0)
+        {
+            return {};
+        }
+        std::wstring wide(static_cast<size_t>(required), L'\0');
+        MultiByteToWideChar(
+            CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()),
+            wide.data(), required);
+        return wide;
+    }
+
+    void MpvBackend::SetState(PlaybackState state)
+    {
+        PlaybackCallbacks cb;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (m_state == state)
+            {
+                return;
+            }
+            m_state = state;
+            cb = m_callbacks;
+        }
+        if (cb.OnStateChanged)
+        {
+            cb.OnStateChanged(state);
+        }
+    }
+
+    bool MpvBackend::Initialize(void* swapChainPanelInspectable, const PlaybackCallbacks& callbacks)
+    {
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_callbacks = callbacks;
+        }
+
+#ifdef MPC_HAS_LIBMPV
+        if (m_initialized.load())
+        {
+            return true;
+        }
+
+        if (swapChainPanelInspectable != nullptr)
+        {
+            auto* unknown = static_cast<IUnknown*>(swapChainPanelInspectable);
+            ISwapChainPanelNative* panelNative = nullptr;
+            if (SUCCEEDED(unknown->QueryInterface(IID_PPV_ARGS(&panelNative))))
+            {
+                m_swapChainPanelNative = panelNative;
+            }
+        }
+
+        m_mpv = mpv_create();
+        if (!m_mpv)
+        {
+            SetState(PlaybackState::Error);
+            if (callbacks.OnError)
+            {
+                callbacks.OnError(L"mpv_create() failed.");
+            }
+            return false;
+        }
+
+        // Configure gpu-next (libplacebo) D3D11 composition swapchain mode.
+        mpv_set_option_string(m_mpv, "vo", "gpu-next");
+        mpv_set_option_string(m_mpv, "gpu-context", "d3d11");
+        mpv_set_option_string(m_mpv, "d3d11-output-mode", "composition");
+        mpv_set_option_string(m_mpv, "d3d11-composition-size", "1280x720");
+        mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
+        mpv_set_option_string(m_mpv, "keep-open", "yes");
+        mpv_set_option_string(m_mpv, "idle", "yes");
+
+        if (mpv_initialize(m_mpv) < 0)
+        {
+            mpv_terminate_destroy(m_mpv);
+            m_mpv = nullptr;
+            DetachSwapChain();
+            SetState(PlaybackState::Error);
+            if (callbacks.OnError)
+            {
+                callbacks.OnError(L"mpv_initialize() failed.");
+            }
+            return false;
+        }
+
+        mpv_observe_property(m_mpv, 1, "time-pos", MPV_FORMAT_DOUBLE);
+        mpv_observe_property(m_mpv, 2, "duration", MPV_FORMAT_DOUBLE);
+        mpv_observe_property(m_mpv, 3, "pause", MPV_FORMAT_FLAG);
+
+        AttachSwapChainFromMpv();
+
+        m_running.store(true);
+        m_initialized.store(true);
+        m_eventThread = std::thread(&MpvBackend::EventLoop, this);
+        SetState(PlaybackState::Idle);
+        return true;
+#else
+        (void)swapChainPanelInspectable;
+        SetState(PlaybackState::Error);
+        if (callbacks.OnError)
+        {
+            callbacks.OnError(
+                L"libmpv backend is not compiled in this build (define MPC_HAS_LIBMPV and link libmpv-2.dll).");
+        }
+        return false;
+#endif
+    }
+
+#ifdef MPC_HAS_LIBMPV
+    bool MpvBackend::AttachSwapChainFromMpv()
+    {
+        if (!m_mpv || !m_swapChainPanelNative)
+        {
+            return false;
+        }
+
+        int64_t swapChainPtr = 0;
+        if (mpv_get_property(m_mpv, "display-swapchain", MPV_FORMAT_INT64, &swapChainPtr) < 0 || swapChainPtr == 0)
+        {
+            return false;
+        }
+
+        auto* swapChain = reinterpret_cast<IDXGISwapChain*>(swapChainPtr);
+        auto* panelNative = static_cast<ISwapChainPanelNative*>(m_swapChainPanelNative);
+        return SUCCEEDED(panelNative->SetSwapChain(swapChain));
+    }
+
+    void MpvBackend::DetachSwapChain()
+    {
+        if (m_swapChainPanelNative)
+        {
+            auto* panelNative = static_cast<ISwapChainPanelNative*>(m_swapChainPanelNative);
+            panelNative->SetSwapChain(nullptr);
+            panelNative->Release();
+            m_swapChainPanelNative = nullptr;
+        }
+    }
+
+    void MpvBackend::EventLoop()
+    {
+        double lastPos = 0.0;
+        double lastDuration = 0.0;
+
+        while (m_running.load() && m_mpv)
+        {
+            mpv_event* event = mpv_wait_event(m_mpv, 0.1);
+            if (!event || event->event_id == MPV_EVENT_NONE)
+            {
+                continue;
+            }
+
+            if (event->event_id == MPV_EVENT_SHUTDOWN)
+            {
+                break;
+            }
+
+            if (event->event_id == MPV_EVENT_START_FILE)
+            {
+                SetState(PlaybackState::Loading);
+            }
+            else if (event->event_id == MPV_EVENT_FILE_LOADED)
+            {
+                SetState(PlaybackState::Playing);
+            }
+            else if (event->event_id == MPV_EVENT_END_FILE)
+            {
+                SetState(PlaybackState::Stopped);
+            }
+            else if (event->event_id == MPV_EVENT_PROPERTY_CHANGE && event->data)
+            {
+                auto* prop = static_cast<mpv_event_property*>(event->data);
+                if (prop->name && prop->format == MPV_FORMAT_DOUBLE && prop->data)
+                {
+                    double value = *static_cast<double*>(prop->data);
+                    if (std::string_view(prop->name) == "time-pos")
+                    {
+                        lastPos = value;
+                    }
+                    else if (std::string_view(prop->name) == "duration")
+                    {
+                        lastDuration = value;
+                    }
+
+                    PlaybackCallbacks cb;
+                    {
+                        std::lock_guard<std::mutex> lock(m_mutex);
+                        cb = m_callbacks;
+                    }
+                    if (cb.OnPositionChanged)
+                    {
+                        cb.OnPositionChanged(lastPos, lastDuration);
+                    }
+                }
+                else if (prop->name && prop->format == MPV_FORMAT_FLAG && prop->data &&
+                         std::string_view(prop->name) == "pause")
+                {
+                    int paused = *static_cast<int*>(prop->data);
+                    SetState(paused ? PlaybackState::Paused : PlaybackState::Playing);
+                }
+            }
+        }
+    }
+#endif
+
+    void MpvBackend::Resize(uint32_t pixelWidth, uint32_t pixelHeight, float dpiScale)
+    {
+        (void)dpiScale;
+        if (pixelWidth == 0 || pixelHeight == 0)
+        {
+            return;
+        }
+#ifdef MPC_HAS_LIBMPV
+        if (m_mpv)
+        {
+            std::string sizeStr = std::to_string(pixelWidth) + "x" + std::to_string(pixelHeight);
+            mpv_set_option_string(m_mpv, "d3d11-composition-size", sizeStr.c_str());
+        }
+#endif
+    }
+
+    void MpvBackend::Open(const std::wstring& uriOrPath, bool autoPlay)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv)
+        {
+            return;
+        }
+        std::string utf8 = WideToUtf8(uriOrPath);
+        const char* args[] = { "loadfile", utf8.c_str(), "replace", nullptr };
+        mpv_command_async(m_mpv, 0, args);
+        int pauseFlag = autoPlay ? 0 : 1;
+        mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
+#else
+        (void)uriOrPath;
+        (void)autoPlay;
+#endif
+    }
+
+    void MpvBackend::Play()
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv)
+        {
+            return;
+        }
+        int pauseFlag = 0;
+        mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
+#endif
+    }
+
+    void MpvBackend::Pause()
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv)
+        {
+            return;
+        }
+        int pauseFlag = 1;
+        mpv_set_property_async(m_mpv, 0, "pause", MPV_FORMAT_FLAG, &pauseFlag);
+#endif
+    }
+
+    void MpvBackend::Stop()
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv)
+        {
+            return;
+        }
+        const char* args[] = { "stop", nullptr };
+        mpv_command_async(m_mpv, 0, args);
+#endif
+        SetState(PlaybackState::Stopped);
+    }
+
+    void MpvBackend::Seek(double seconds, bool exact)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv)
+        {
+            return;
+        }
+        std::string sec = std::to_string(seconds);
+        const char* mode = exact ? "absolute+exact" : "absolute+keyframes";
+        const char* args[] = { "seek", sec.c_str(), mode, nullptr };
+        mpv_command_async(m_mpv, 0, args);
+#else
+        (void)seconds;
+        (void)exact;
+#endif
+    }
+
+    void MpvBackend::FrameStep(int delta)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv || delta == 0)
+        {
+            return;
+        }
+        const char* cmd = delta > 0 ? "frame-step" : "frame-back-step";
+        const char* args[] = { cmd, nullptr };
+        mpv_command_async(m_mpv, 0, args);
+#else
+        (void)delta;
+#endif
+    }
+
+    void MpvBackend::SetVolume(double percent)
+    {
+        m_volume = std::clamp(percent, 0.0, 200.0);
+#ifdef MPC_HAS_LIBMPV
+        if (m_mpv)
+        {
+            double vol = m_volume;
+            mpv_set_property_async(m_mpv, 0, "volume", MPV_FORMAT_DOUBLE, &vol);
+        }
+#endif
+    }
+
+    void MpvBackend::SetMuted(bool muted)
+    {
+        m_muted = muted;
+#ifdef MPC_HAS_LIBMPV
+        if (m_mpv)
+        {
+            int flag = muted ? 1 : 0;
+            mpv_set_property_async(m_mpv, 0, "mute", MPV_FORMAT_FLAG, &flag);
+        }
+#endif
+    }
+
+    void MpvBackend::SetRate(double rate)
+    {
+        m_rate = std::clamp(rate, 0.1, 8.0);
+#ifdef MPC_HAS_LIBMPV
+        if (m_mpv)
+        {
+            double r = m_rate;
+            mpv_set_property_async(m_mpv, 0, "speed", MPV_FORMAT_DOUBLE, &r);
+        }
+#endif
+    }
+
+    void MpvBackend::SelectTrack(const std::wstring& kind, int64_t trackId)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv)
+        {
+            return;
+        }
+        std::string prop;
+        if (kind == L"video")
+        {
+            prop = "vid";
+        }
+        else if (kind == L"audio")
+        {
+            prop = "aid";
+        }
+        else if (kind == L"sub")
+        {
+            prop = "sid";
+        }
+        else
+        {
+            return;
+        }
+        int64_t id = trackId;
+        mpv_set_property_async(m_mpv, 0, prop.c_str(), MPV_FORMAT_INT64, &id);
+#else
+        (void)kind;
+        (void)trackId;
+#endif
+    }
+
+    void MpvBackend::LoadExternalSubtitle(const std::wstring& path)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv || path.empty())
+        {
+            return;
+        }
+        std::string utf8 = WideToUtf8(path);
+        const char* args[] = { "sub-add", utf8.c_str(), "select", nullptr };
+        mpv_command_async(m_mpv, 0, args);
+#else
+        (void)path;
+#endif
+    }
+
+    void MpvBackend::SetGlslShaders(const std::vector<std::wstring>& shaderPaths)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv)
+        {
+            return;
+        }
+        std::ostringstream joined;
+        for (size_t i = 0; i < shaderPaths.size(); ++i)
+        {
+            if (i > 0)
+            {
+                joined << ';';
+            }
+            joined << WideToUtf8(shaderPaths[i]);
+        }
+        std::string value = joined.str();
+        mpv_set_option_string(m_mpv, "glsl-shaders", value.c_str());
+#else
+        (void)shaderPaths;
+#endif
+    }
+
+    void MpvBackend::Shutdown()
+    {
+        m_running.store(false);
+#ifdef MPC_HAS_LIBMPV
+        if (m_mpv)
+        {
+            mpv_wakeup(m_mpv);
+        }
+        if (m_eventThread.joinable())
+        {
+            m_eventThread.join();
+        }
+        DetachSwapChain();
+        if (m_mpv)
+        {
+            mpv_terminate_destroy(m_mpv);
+            m_mpv = nullptr;
+        }
+#endif
+        m_initialized.store(false);
+        SetState(PlaybackState::Idle);
+    }
+}

@@ -1,0 +1,77 @@
+#pragma once
+
+#include "IPlaybackBackend.h"
+
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#ifdef MPC_HAS_LIBMPV
+struct mpv_handle;
+#endif
+
+namespace MpcWin11::Playback
+{
+    // Primary playback engine: libmpv + libplacebo (gpu-next) over D3D11 DXGI composition
+    // attached to a WinUI 3 SwapChainPanel via ISwapChainPanelNative.
+    // Guarded with MPC_HAS_LIBMPV so the solution compiles cleanly before dropping in
+    // third_party/mpv headers and libmpv-2.dll.
+    class MpvBackend final : public IPlaybackBackend
+    {
+    public:
+        MpvBackend();
+        ~MpvBackend() override;
+
+        MpvBackend(const MpvBackend&) = delete;
+        MpvBackend& operator=(const MpvBackend&) = delete;
+
+        std::wstring Name() const override;
+        bool IsAvailable() const override;
+
+        bool Initialize(void* swapChainPanelInspectable, const PlaybackCallbacks& callbacks) override;
+        void Resize(uint32_t pixelWidth, uint32_t pixelHeight, float dpiScale) override;
+
+        void Open(const std::wstring& uriOrPath, bool autoPlay) override;
+        void Play() override;
+        void Pause() override;
+        void Stop() override;
+        void Seek(double seconds, bool exact) override;
+        void FrameStep(int delta) override;
+
+        void SetVolume(double percent) override;
+        void SetMuted(bool muted) override;
+        void SetRate(double rate) override;
+
+        void SelectTrack(const std::wstring& kind, int64_t trackId) override;
+        void LoadExternalSubtitle(const std::wstring& path) override;
+        void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) override;
+
+        void Shutdown() override;
+
+    private:
+        void SetState(PlaybackState state);
+        static std::string WideToUtf8(const std::wstring& wide);
+        static std::wstring Utf8ToWide(const std::string& utf8);
+
+#ifdef MPC_HAS_LIBMPV
+        void EventLoop();
+        bool AttachSwapChainFromMpv();
+        void DetachSwapChain();
+
+        mpv_handle* m_mpv = nullptr;
+        std::thread m_eventThread;
+#endif
+        void* m_swapChainPanelNative = nullptr;
+        PlaybackCallbacks m_callbacks{};
+        mutable std::mutex m_mutex;
+        std::atomic<bool> m_initialized{ false };
+        std::atomic<bool> m_running{ false };
+        PlaybackState m_state = PlaybackState::Idle;
+        double m_volume = 100.0;
+        bool m_muted = false;
+        double m_rate = 1.0;
+    };
+}
