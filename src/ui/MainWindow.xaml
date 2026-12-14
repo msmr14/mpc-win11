@@ -366,23 +366,102 @@
                 Margin="12,4,12,0" />
         </StackPanel>
 
-        <!-- Layer 2: Floating compact native Windows 11 Acrylic transport bar -->
+        <!-- Layer 2: Ultra-compact single-row native Windows 11 floating Acrylic transport bar -->
         <Border
             VerticalAlignment="Bottom"
-            Margin="12,0,12,12"
-            Padding="10,2,10,4"
+            HorizontalAlignment="Stretch"
+            Margin="10,0,10,10"
+            Padding="6,2"
             CornerRadius="{ThemeResource OverlayCornerRadius}"
             Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
             BorderThickness="1">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <Grid x:Name="ControlsContainer" Height="36">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-                <!-- Row 0: Thin Seek Slider directly integrated into dock -->
-                <Grid x:Name="SeekBarContainer" Grid.Row="0" Margin="2,0,2,-4">
+                <!-- Left: Compact native AppBarButton/ToggleButton transport group (32x32, IsCompact, LabelPosition=Collapsed) -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+                    <AppBarButton
+                        x:Name="PrevButton"
+                        Width="32" Height="32"
+                        IsCompact="True"
+                        Label="Previous"
+                        LabelPosition="Collapsed"
+                        ToolTipService.ToolTip="Previous (Page Up)"
+                        AutomationProperties.Name="Previous"
+                        Click="Previous_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE892;" FontSize="14" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton
+                        x:Name="PlayPauseButton"
+                        Width="32" Height="32"
+                        IsCompact="True"
+                        Label="Play"
+                        LabelPosition="Collapsed"
+                        ToolTipService.ToolTip="Play / Pause (Space)"
+                        AutomationProperties.Name="Play or Pause"
+                        Click="PlayPause_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="14" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton
+                        x:Name="StopButton"
+                        IsCompact="True"
+                        Label="Stop"
+                        LabelPosition="Collapsed"
+                        Visibility="Collapsed"
+                        Click="Stop_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE71A;" FontSize="14" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton
+                        x:Name="NextButton"
+                        Width="32" Height="32"
+                        IsCompact="True"
+                        Label="Next"
+                        LabelPosition="Collapsed"
+                        ToolTipService.ToolTip="Next (Page Down)"
+                        AutomationProperties.Name="Next"
+                        Click="Next_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE893;" FontSize="14" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarToggleButton
+                        x:Name="ShuffleToggle"
+                        IsCompact="True"
+                        Label="Shuffle"
+                        LabelPosition="Collapsed"
+                        Visibility="Collapsed"
+                        Click="PlaylistShuffle_Click">
+                        <AppBarToggleButton.Icon>
+                            <FontIcon Glyph="&#xE8B1;" FontSize="14" />
+                        </AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
+                    <AppBarToggleButton
+                        x:Name="RepeatToggle"
+                        IsCompact="True"
+                        Label="Repeat"
+                        LabelPosition="Collapsed"
+                        Visibility="Collapsed"
+                        Click="RepeatToggle_Click">
+                        <AppBarToggleButton.Icon>
+                            <FontIcon Glyph="&#xE8EE;" FontSize="14" />
+                        </AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
+                </StackPanel>
+
+                <!-- Center: Inline Seek Slider (zero negative margins, zero wasted vertical band) -->
+                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
                     <Slider
                         x:Name="SeekSlider"
                         Minimum="0"
@@ -392,145 +471,123 @@
                         SmallChange="5"
                         LargeChange="30"
                         IsThumbToolTipEnabled="True"
+                        VerticalAlignment="Center"
                         AutomationProperties.Name="Seek position"
                         ValueChanged="SeekSlider_ValueChanged" />
                 </Grid>
 
-                <!-- Row 1: Single ultra-compact consistent icon-only native controls row -->
-                <Grid x:Name="ControlsContainer" Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <!-- Inline compact timestamp -->
+                <TextBlock
+                    x:Name="TimeTextBlock"
+                    Grid.Column="2"
+                    Text="00:00 / 00:00"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    VerticalAlignment="Center"
+                    Margin="0,0,8,0" />
 
-                    <!-- Left: Transport buttons (all icon-only, zero orphan labels) -->
-                    <CommandBar
-                        Grid.Column="0"
-                        DefaultLabelPosition="Collapsed"
-                        OverflowButtonVisibility="Auto"
-                        Background="Transparent"
-                        VerticalAlignment="Center">
-                        <AppBarButton x:Name="PrevButton" Label="Previous" ToolTipService.ToolTip="Previous (Page Up)" AutomationProperties.Name="Previous" Click="Previous_Click">
-                            <AppBarButton.Icon>
-                                <FontIcon Glyph="&#xE892;" />
-                            </AppBarButton.Icon>
-                        </AppBarButton>
-                        <AppBarButton x:Name="PlayPauseButton" Label="Play" ToolTipService.ToolTip="Play / Pause (Space)" AutomationProperties.Name="Play or Pause" Click="PlayPause_Click">
-                            <AppBarButton.Icon>
-                                <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" />
-                            </AppBarButton.Icon>
-                        </AppBarButton>
-                        <AppBarButton x:Name="StopButton" Label="Stop" ToolTipService.ToolTip="Stop (Ctrl+S)" AutomationProperties.Name="Stop" Visibility="Collapsed" Click="Stop_Click">
-                            <AppBarButton.Icon>
-                                <FontIcon Glyph="&#xE71A;" />
-                            </AppBarButton.Icon>
-                        </AppBarButton>
-                        <AppBarButton x:Name="NextButton" Label="Next" ToolTipService.ToolTip="Next (Page Down)" AutomationProperties.Name="Next" Click="Next_Click">
-                            <AppBarButton.Icon>
-                                <FontIcon Glyph="&#xE893;" />
-                            </AppBarButton.Icon>
-                        </AppBarButton>
-                        <AppBarToggleButton x:Name="ShuffleToggle" Label="Shuffle" ToolTipService.ToolTip="Shuffle" AutomationProperties.Name="Shuffle" Visibility="Collapsed" Click="PlaylistShuffle_Click">
-                            <AppBarToggleButton.Icon>
-                                <FontIcon Glyph="&#xE8B1;" />
-                            </AppBarToggleButton.Icon>
-                        </AppBarToggleButton>
-                        <AppBarToggleButton x:Name="RepeatToggle" Label="Repeat" ToolTipService.ToolTip="Repeat" AutomationProperties.Name="Repeat" Visibility="Collapsed" Click="RepeatToggle_Click">
-                            <AppBarToggleButton.Icon>
-                                <FontIcon Glyph="&#xE8EE;" />
-                            </AppBarToggleButton.Icon>
-                        </AppBarToggleButton>
-
-                        <CommandBar.SecondaryCommands>
-                            <AppBarButton Label="Open File" Click="OpenFile_Click">
-                                <AppBarButton.Icon>
-                                    <FontIcon Glyph="&#xE8E5;" />
-                                </AppBarButton.Icon>
-                            </AppBarButton>
-                            <AppBarButton Label="Open URL" Click="OpenUrl_Click">
-                                <AppBarButton.Icon>
-                                    <FontIcon Glyph="&#xE8A7;" />
-                                </AppBarButton.Icon>
-                            </AppBarButton>
-                            <AppBarButton Label="Menu Bar (Ctrl+0)" Click="ToggleMenuBar_Click" />
-                            <AppBarButton Label="MediaInfo / Properties" Click="MediaInfo_Click">
-                                <AppBarButton.Icon>
-                                    <FontIcon Glyph="&#xE946;" />
-                                </AppBarButton.Icon>
-                            </AppBarButton>
-                            <AppBarButton Label="Snapshot" Click="SaveImage_Click">
-                                <AppBarButton.Icon>
-                                    <FontIcon Glyph="&#xE722;" />
-                                </AppBarButton.Icon>
-                            </AppBarButton>
-                            <AppBarButton Label="Options" Click="OpenSettings_Click">
-                                <AppBarButton.Icon>
-                                    <FontIcon Glyph="&#xE713;" />
-                                </AppBarButton.Icon>
-                            </AppBarButton>
-                        </CommandBar.SecondaryCommands>
-                    </CommandBar>
-
-                    <!-- Center: Compact inline time -->
-                    <TextBlock
-                        x:Name="TimeTextBlock"
-                        Grid.Column="1"
-                        Text="00:00 / 00:00"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                <!-- Right: Mute + compact Volume + Playlist + Fullscreen + Overflow Menu -->
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+                    <AppBarToggleButton
+                        x:Name="MuteToggle"
+                        Width="32" Height="32"
+                        IsCompact="True"
+                        Label="Mute"
+                        LabelPosition="Collapsed"
+                        ToolTipService.ToolTip="Mute (Ctrl+M)"
+                        AutomationProperties.Name="Mute"
+                        Click="Mute_Click">
+                        <AppBarToggleButton.Icon>
+                            <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="14" />
+                        </AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
+                    <Slider
+                        x:Name="VolumeSlider"
+                        Width="64"
+                        Minimum="0"
+                        Maximum="100"
+                        Value="100"
+                        StepFrequency="1"
+                        IsThumbToolTipEnabled="True"
                         VerticalAlignment="Center"
-                        Margin="8,0" />
-
-                    <!-- Right: Mute (LabelPosition=Collapsed) + compact Volume + Playlist + Fullscreen -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
-                        <AppBarToggleButton
-                            x:Name="MuteToggle"
-                            Label="Mute"
-                            LabelPosition="Collapsed"
-                            ToolTipService.ToolTip="Mute (Ctrl+M)"
-                            AutomationProperties.Name="Mute"
-                            Click="Mute_Click">
-                            <AppBarToggleButton.Icon>
-                                <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" />
-                            </AppBarToggleButton.Icon>
-                        </AppBarToggleButton>
-                        <Slider
-                            x:Name="VolumeSlider"
-                            Width="72"
-                            Minimum="0"
-                            Maximum="100"
-                            Value="100"
-                            StepFrequency="1"
-                            IsThumbToolTipEnabled="True"
-                            VerticalAlignment="Center"
-                            Margin="0,0,6,0"
-                            AutomationProperties.Name="Volume"
-                            ValueChanged="VolumeSlider_ValueChanged" />
-                        <AppBarToggleButton
-                            x:Name="PlaylistToggle"
-                            Label="Playlist"
-                            LabelPosition="Collapsed"
-                            ToolTipService.ToolTip="Playlist (Ctrl+7)"
-                            AutomationProperties.Name="Playlist"
-                            Click="TogglePlaylist_Click">
-                            <AppBarToggleButton.Icon>
-                                <FontIcon Glyph="&#xE8FD;" />
-                            </AppBarToggleButton.Icon>
-                        </AppBarToggleButton>
-                        <AppBarToggleButton
-                            x:Name="FullscreenToggle"
-                            Label="Fullscreen"
-                            LabelPosition="Collapsed"
-                            ToolTipService.ToolTip="Fullscreen (Alt+Enter)"
-                            AutomationProperties.Name="Fullscreen"
-                            Click="ToggleFullscreen_Click">
-                            <AppBarToggleButton.Icon>
-                                <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" />
-                            </AppBarToggleButton.Icon>
-                        </AppBarToggleButton>
-                    </StackPanel>
-                </Grid>
+                        Margin="2,0,4,0"
+                        AutomationProperties.Name="Volume"
+                        ValueChanged="VolumeSlider_ValueChanged" />
+                    <AppBarToggleButton
+                        x:Name="PlaylistToggle"
+                        Width="32" Height="32"
+                        IsCompact="True"
+                        Label="Playlist"
+                        LabelPosition="Collapsed"
+                        ToolTipService.ToolTip="Playlist (Ctrl+7)"
+                        AutomationProperties.Name="Playlist"
+                        Click="TogglePlaylist_Click">
+                        <AppBarToggleButton.Icon>
+                            <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                        </AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
+                    <AppBarToggleButton
+                        x:Name="FullscreenToggle"
+                        Width="32" Height="32"
+                        IsCompact="True"
+                        Label="Fullscreen"
+                        LabelPosition="Collapsed"
+                        ToolTipService.ToolTip="Fullscreen (Alt+Enter)"
+                        AutomationProperties.Name="Fullscreen"
+                        Click="ToggleFullscreen_Click">
+                        <AppBarToggleButton.Icon>
+                            <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="14" />
+                        </AppBarToggleButton.Icon>
+                    </AppBarToggleButton>
+                    <AppBarButton
+                        Width="32" Height="32"
+                        IsCompact="True"
+                        Label="More"
+                        LabelPosition="Collapsed"
+                        ToolTipService.ToolTip="More options"
+                        AutomationProperties.Name="More options">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE712;" FontSize="14" />
+                        </AppBarButton.Icon>
+                        <AppBarButton.Flyout>
+                            <MenuFlyout Placement="TopEdgeAlignedRight">
+                                <MenuFlyoutItem Text="Open File..." Click="OpenFile_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE8E5;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Open URL..." Click="OpenUrl_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE8A7;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="Stop" Click="Stop_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE71A;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Menu Bar (Ctrl+0)" Click="ToggleMenuBar_Click" />
+                                <MenuFlyoutItem Text="MediaInfo / Properties..." Click="MediaInfo_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE946;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Snapshot" Click="SaveImage_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE722;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="Options..." Click="OpenSettings_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE713;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
+                </StackPanel>
             </Grid>
         </Border>
 
