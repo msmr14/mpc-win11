@@ -19,17 +19,16 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Row 0: Native Windows 11 TitleBar -->
+        <!-- Row 0: Native Windows 11 TitleBar (minimal) -->
         <TitleBar
             x:Name="AppTitleBar"
             Grid.Row="0"
             Title="MPC-HC"
-            Subtitle="Stopped"
             IsBackButtonVisible="False"
             IsPaneToggleButtonVisible="False" />
 
-        <!-- Row 1: Native MenuBar -->
-        <MenuBar x:Name="MainMenuBar" Grid.Row="1">
+        <!-- Row 1: Native MenuBar (collapsed by default for minimal mode; toggle with Ctrl+0) -->
+        <MenuBar x:Name="MainMenuBar" Grid.Row="1" Visibility="Collapsed">
             <MenuBarItem Title="File">
                 <MenuFlyoutItem Text="Quick Open File..." Click="OpenFile_Click">
                     <MenuFlyoutItem.Icon>
@@ -89,7 +88,7 @@
             </MenuBarItem>
 
             <MenuBarItem Title="View">
-                <ToggleMenuFlyoutItem x:Name="ToggleCaptionMenuItem" Text="Caption &amp; Menu" IsChecked="True" Click="ToggleMenuBar_Click">
+                <ToggleMenuFlyoutItem x:Name="ToggleCaptionMenuItem" Text="Caption &amp; Menu" IsChecked="False" Click="ToggleMenuBar_Click">
                     <ToggleMenuFlyoutItem.KeyboardAccelerators>
                         <KeyboardAccelerator Modifiers="Control" Key="Number0" />
                     </ToggleMenuFlyoutItem.KeyboardAccelerators>
@@ -241,7 +240,7 @@
             Grid.Row="3"
             PanePlacement="Right"
             DisplayMode="Inline"
-            OpenPaneLength="300"
+            OpenPaneLength="260"
             IsPaneOpen="False"
             PaneBackground="{ThemeResource LayerFillColorDefaultBrush}">
 
@@ -369,10 +368,7 @@
                         </ListView.ContextFlyout>
                         <ListView.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Padding="0,4">
-                                    <TextBlock Text="{Binding}" Style="{StaticResource BodyTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="Media item" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
+                                <TextBlock Text="{Binding}" Style="{StaticResource BodyTextBlockStyle}" TextTrimming="CharacterEllipsis" Padding="0,4" />
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
@@ -380,8 +376,8 @@
             </SplitView.Pane>
         </SplitView>
 
-        <!-- Row 4: Native Seek Bar -->
-        <Grid x:Name="SeekBarContainer" Grid.Row="4" Padding="12,4,12,0">
+        <!-- Row 4: Native Seek Bar (minimal) -->
+        <Grid x:Name="SeekBarContainer" Grid.Row="4" Padding="12,2,12,0">
             <Slider
                 x:Name="SeekSlider"
                 Minimum="0"
@@ -395,8 +391,8 @@
                 ValueChanged="SeekSlider_ValueChanged" />
         </Grid>
 
-        <!-- Row 5: Native CommandBar Transport Controls + Volume Slider -->
-        <Grid x:Name="ControlsContainer" Grid.Row="5" Padding="8,0,12,0">
+        <!-- Row 5: Minimal Native CommandBar Transport Controls + Inline Time + Compact Volume -->
+        <Grid x:Name="ControlsContainer" Grid.Row="5" Padding="4,0,10,2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -406,6 +402,7 @@
                 Grid.Column="0"
                 DefaultLabelPosition="Collapsed"
                 OverflowButtonVisibility="Auto"
+                Background="Transparent"
                 HorizontalAlignment="Left">
                 <AppBarButton x:Name="PrevButton" Label="Previous" ToolTipService.ToolTip="Previous (Page Up)" AutomationProperties.Name="Previous" Click="Previous_Click">
                     <AppBarButton.Icon>
@@ -417,7 +414,7 @@
                         <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" />
                     </AppBarButton.Icon>
                 </AppBarButton>
-                <AppBarButton x:Name="StopButton" Label="Stop" ToolTipService.ToolTip="Stop (.)" AutomationProperties.Name="Stop" Click="Stop_Click">
+                <AppBarButton x:Name="StopButton" Label="Stop" ToolTipService.ToolTip="Stop (Ctrl+S)" AutomationProperties.Name="Stop" Visibility="Collapsed" Click="Stop_Click">
                     <AppBarButton.Icon>
                         <FontIcon Glyph="&#xE71A;" />
                     </AppBarButton.Icon>
@@ -427,18 +424,16 @@
                         <FontIcon Glyph="&#xE893;" />
                     </AppBarButton.Icon>
                 </AppBarButton>
-                <AppBarSeparator />
-                <AppBarToggleButton x:Name="ShuffleToggle" Label="Shuffle" ToolTipService.ToolTip="Shuffle" AutomationProperties.Name="Shuffle" Click="PlaylistShuffle_Click">
+                <AppBarToggleButton x:Name="ShuffleToggle" Label="Shuffle" ToolTipService.ToolTip="Shuffle" AutomationProperties.Name="Shuffle" Visibility="Collapsed" Click="PlaylistShuffle_Click">
                     <AppBarToggleButton.Icon>
                         <FontIcon Glyph="&#xE8B1;" />
                     </AppBarToggleButton.Icon>
                 </AppBarToggleButton>
-                <AppBarToggleButton x:Name="RepeatToggle" Label="Repeat" ToolTipService.ToolTip="Repeat" AutomationProperties.Name="Repeat" Click="RepeatToggle_Click">
+                <AppBarToggleButton x:Name="RepeatToggle" Label="Repeat" ToolTipService.ToolTip="Repeat" AutomationProperties.Name="Repeat" Visibility="Collapsed" Click="RepeatToggle_Click">
                     <AppBarToggleButton.Icon>
                         <FontIcon Glyph="&#xE8EE;" />
                     </AppBarToggleButton.Icon>
                 </AppBarToggleButton>
-                <AppBarSeparator />
                 <AppBarToggleButton x:Name="PlaylistToggle" Label="Playlist" ToolTipService.ToolTip="Playlist (Ctrl+7)" AutomationProperties.Name="Playlist" Click="TogglePlaylist_Click">
                     <AppBarToggleButton.Icon>
                         <FontIcon Glyph="&#xE8FD;" />
@@ -451,6 +446,17 @@
                 </AppBarToggleButton>
 
                 <CommandBar.SecondaryCommands>
+                    <AppBarButton Label="Open File" Click="OpenFile_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE8E5;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton Label="Open URL" Click="OpenUrl_Click">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE8A7;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton Label="Menu Bar (Ctrl+0)" Click="ToggleMenuBar_Click" />
                     <AppBarButton Label="MediaInfo / Properties" Click="MediaInfo_Click">
                         <AppBarButton.Icon>
                             <FontIcon Glyph="&#xE946;" />
@@ -469,8 +475,15 @@
                 </CommandBar.SecondaryCommands>
             </CommandBar>
 
-            <!-- Volume mute toggle + native Slider -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+            <!-- Compact mute toggle + 80px volume Slider + inline time -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                <TextBlock
+                    x:Name="TimeTextBlock"
+                    Text="00:00"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    VerticalAlignment="Center"
+                    Margin="0,0,4,0" />
                 <AppBarToggleButton
                     x:Name="MuteToggle"
                     Label="Mute"
@@ -483,7 +496,7 @@
                 </AppBarToggleButton>
                 <Slider
                     x:Name="VolumeSlider"
-                    Width="110"
+                    Width="80"
                     Minimum="0"
                     Maximum="100"
                     Value="100"
@@ -495,22 +508,22 @@
             </StackPanel>
         </Grid>
 
-        <!-- Row 6: Native Status Bar -->
+        <!-- Row 6: Hidden by default for ultra-minimal chrome; kept for status/buffering hooks -->
         <Grid
             x:Name="StatusBarGrid"
             Grid.Row="6"
-            Padding="12,4"
+            Padding="12,2"
+            Visibility="Collapsed"
             Background="{ThemeResource LayerFillColorDefaultBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <TextBlock
                 x:Name="StatusTextBlock"
                 Grid.Column="0"
-                Text="Stopped"
+                Text=""
                 Style="{StaticResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 VerticalAlignment="Center" />
@@ -518,18 +531,9 @@
             <ProgressBar
                 x:Name="BufferingProgressBar"
                 Grid.Column="1"
-                Width="120"
+                Width="100"
                 IsIndeterminate="True"
                 Visibility="Collapsed"
-                Margin="12,0"
-                VerticalAlignment="Center" />
-
-            <TextBlock
-                x:Name="TimeTextBlock"
-                Grid.Column="2"
-                Text="00:00:00 / 00:00:00"
-                Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 VerticalAlignment="Center" />
         </Grid>
     </Grid>

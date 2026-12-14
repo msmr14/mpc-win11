@@ -330,18 +330,18 @@ namespace winrt::MpcWin11::implementation
         {
         case ::MpcWin11::Playback::PlaybackState::Loading:
             StatusTextBlock().Text(L"Loading...");
-            AppTitleBar().Subtitle(L"Loading...");
+            AppTitleBar().Subtitle(L"");
             BufferingProgressBar().Visibility(Visibility::Visible);
             break;
         case ::MpcWin11::Playback::PlaybackState::Playing:
             StatusTextBlock().Text(L"Playing");
-            AppTitleBar().Subtitle(L"Playing");
+            AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE769");
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Paused:
             StatusTextBlock().Text(L"Paused");
-            AppTitleBar().Subtitle(L"Paused");
+            AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
@@ -355,7 +355,7 @@ namespace winrt::MpcWin11::implementation
         case ::MpcWin11::Playback::PlaybackState::Stopped:
         default:
             StatusTextBlock().Text(L"Stopped");
-            AppTitleBar().Subtitle(L"Stopped");
+            AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
