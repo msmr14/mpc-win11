@@ -1,0 +1,66 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+namespace MpcWin11::Config
+{
+    struct AppSettings
+    {
+        int SchemaVersion = 1;
+
+        // Playback
+        std::wstring PreferredBackend = L"mpv"; // L"mpv" or L"mf"
+        double DefaultVolume = 100.0;
+        bool Muted = false;
+        bool RememberPosition = true;
+        bool AutoPlayOnOpen = true;
+        std::wstring HardwareDecoding = L"auto-safe";
+        std::wstring ActiveShaderPreset;
+
+        // Window & UI
+        bool AlwaysOnTop = false;
+        bool UseMicaBackdrop = true;
+        bool ShowSeekBar = true;
+        bool ShowControls = true;
+        bool ShowPlaylistPanel = false;
+        int32_t WindowWidth = 1280;
+        int32_t WindowHeight = 720;
+
+        // Paths
+        std::wstring LastOpenDirectory;
+    };
+
+    // Portable-aware atomic JSON settings store.
+    // If portable.flag exists next to the executable (or forcePortable is true),
+    // reads/writes settings.json beside the executable; otherwise uses
+    // %LOCALAPPDATA%\MpcWin11\settings.json.
+    class SettingsStore
+    {
+    public:
+        explicit SettingsStore(bool forcePortable = false);
+
+        bool IsPortable() const;
+        std::wstring GetSettingsFilePath() const;
+        std::wstring GetDataDirectory() const;
+
+        bool Load();
+        bool Save() const;
+
+        AppSettings& Data();
+        const AppSettings& Data() const;
+
+    private:
+        static std::wstring GetExecutableDirectory();
+        static std::wstring GetLocalAppDataDirectory();
+        static bool FileExists(const std::wstring& path);
+        static std::string EscapeJson(const std::string& raw);
+        static std::string WideToUtf8(const std::wstring& wide);
+        static std::wstring Utf8ToWide(const std::string& utf8);
+
+        bool m_portable = false;
+        std::wstring m_dataDir;
+        std::wstring m_settingsPath;
+        AppSettings m_settings;
+    };
+}

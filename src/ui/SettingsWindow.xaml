@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="MpcWin11.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Window.SystemBackdrop>
+        <MicaBackdrop Kind="Base" />
+    </Window.SystemBackdrop>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TitleBar
+            x:Name="SettingsTitleBar"
+            Grid.Row="0"
+            Title="Options"
+            Subtitle="MPC-HC Win11"
+            IsBackButtonVisible="False"
+            IsPaneToggleButtonVisible="False" />
+
+        <NavigationView
+            x:Name="SettingsNavView"
+            Grid.Row="1"
+            PaneDisplayMode="Left"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            SelectionChanged="SettingsNavView_SelectionChanged">
+
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Player" Tag="player" IsSelected="True">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE768;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Playback" Tag="playback">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xEC4A;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Output" Tag="output">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7F4;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Subtitles" Tag="subtitles">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xED1E;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Audio" Tag="audio">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE767;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Advanced" Tag="advanced">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE713;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <ScrollViewer Padding="24,16">
+                <StackPanel Spacing="12" MaxWidth="760" HorizontalAlignment="Stretch">
+                    <TextBlock
+                        x:Name="SectionTitleText"
+                        Text="Player"
+                        Style="{StaticResource TitleTextBlockStyle}"
+                        Margin="0,0,0,8" />
+
+                    <!-- Player Section (100% first-party WinUI 3 Expander + ToggleSwitch + ComboBox + NumberBox) -->
+                    <StackPanel x:Name="PlayerSection" Spacing="8">
+                        <Expander Header="General" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="12" Padding="8,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Remember playback position" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Resume files from last saved timestamp" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="RememberPositionToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Single instance mode" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Reuse existing player window when opening files" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="SingleInstanceToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Theme" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Follow Windows 11 system theme or force Dark/Light" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ComboBox x:Name="ThemeComboBox" Grid.Column="1" Width="180" SelectedIndex="0">
+                                        <ComboBoxItem Content="System default" />
+                                        <ComboBoxItem Content="Dark" />
+                                        <ComboBoxItem Content="Light" />
+                                    </ComboBox>
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <!-- Playback Section -->
+                    <StackPanel x:Name="PlaybackSection" Spacing="8" Visibility="Collapsed">
+                        <Expander Header="Seeking &amp; Repeat" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="12" Padding="8,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Seek step (seconds)" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Jump interval for Left/Right arrow keys" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <NumberBox
+                                        x:Name="SeekStepNumberBox"
+                                        Grid.Column="1"
+                                        Width="140"
+                                        Value="5"
+                                        Minimum="1"
+                                        Maximum="120"
+                                        SpinButtonPlacementMode="Compact" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Default repeat mode" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Behavior when reaching end of file or playlist" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ComboBox x:Name="RepeatModeComboBox" Grid.Column="1" Width="180" SelectedIndex="0">
+                                        <ComboBoxItem Content="Off" />
+                                        <ComboBoxItem Content="Repeat One" />
+                                        <ComboBoxItem Content="Repeat All" />
+                                    </ComboBox>
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <!-- Output Section -->
+                    <StackPanel x:Name="OutputSection" Spacing="8" Visibility="Collapsed">
+                        <Expander Header="Video Renderer" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="12" Padding="8,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Playback backend" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Select libmpv (gpu-next D3D11) or Media Foundation fallback" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ComboBox x:Name="BackendComboBox" Grid.Column="1" Width="220" SelectedIndex="0">
+                                        <ComboBoxItem Content="libmpv + libplacebo (D3D11)" />
+                                        <ComboBoxItem Content="Media Foundation (Fallback)" />
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Hardware decoding (D3D11VA)" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Use GPU video acceleration when available" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="HwDecToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <!-- Subtitles Section -->
+                    <StackPanel x:Name="SubtitlesSection" Spacing="8" Visibility="Collapsed">
+                        <Expander Header="Timing &amp; Rendering" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="12" Padding="8,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Subtitle delay (ms)" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Positive delays subtitles; negative advances them" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <NumberBox
+                                        x:Name="SubtitleDelayNumberBox"
+                                        Grid.Column="1"
+                                        Width="140"
+                                        Value="0"
+                                        Minimum="-60000"
+                                        Maximum="60000"
+                                        SmallChange="100"
+                                        SpinButtonPlacementMode="Compact" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Auto-load external subtitles" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Load matching .ass/.srt/.vtt files automatically" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="AutoLoadSubsToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <!-- Audio Section -->
+                    <StackPanel x:Name="AudioSection" Spacing="8" Visibility="Collapsed">
+                        <Expander Header="Audio Sync &amp; Output" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="12" Padding="8,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Audio delay (ms)" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Adjust audio synchronization offset" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <NumberBox
+                                        x:Name="AudioDelayNumberBox"
+                                        Grid.Column="1"
+                                        Width="140"
+                                        Value="0"
+                                        Minimum="-60000"
+                                        Maximum="60000"
+                                        SmallChange="50"
+                                        SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+
+                    <!-- Advanced Section -->
+                    <StackPanel x:Name="AdvancedSection" Spacing="8" Visibility="Collapsed">
+                        <Expander Header="Demuxer &amp; Cache" IsExpanded="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="12" Padding="8,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Demuxer cache (MB)" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Memory buffer for network streams and seeking" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <NumberBox
+                                        x:Name="CacheMbNumberBox"
+                                        Grid.Column="1"
+                                        Width="140"
+                                        Value="150"
+                                        Minimum="16"
+                                        Maximum="2048"
+                                        SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+        </NavigationView>
+    </Grid>
+</Window>
