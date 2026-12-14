@@ -24,8 +24,8 @@ namespace MpcWin11::Config
         bool ShowSeekBar = true;
         bool ShowControls = true;
         bool ShowPlaylistPanel = false;
-        int32_t WindowWidth = 1280;
-        int32_t WindowHeight = 720;
+        int32_t WindowWidth = 960;
+        int32_t WindowHeight = 540;
 
         // Paths
         std::wstring LastOpenDirectory;

@@ -366,17 +366,17 @@
                 Margin="12,4,12,0" />
         </StackPanel>
 
-        <!-- Layer 2: Ultra-compact single-row native Windows 11 floating Acrylic transport bar -->
+        <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport bar (pure Button/ToggleButton, zero CommandBar template drift) -->
         <Border
             VerticalAlignment="Bottom"
             HorizontalAlignment="Stretch"
-            Margin="10,0,10,10"
-            Padding="6,2"
+            Margin="12,0,12,12"
+            Padding="8,4"
             CornerRadius="{ThemeResource OverlayCornerRadius}"
             Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
             BorderThickness="1">
-            <Grid x:Name="ControlsContainer" Height="36">
+            <Grid x:Name="ControlsContainer" MinHeight="36">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -384,84 +384,81 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left: Compact native AppBarButton/ToggleButton transport group (32x32, IsCompact, LabelPosition=Collapsed) -->
+                <!-- Left: Pure native 32x32 Button transport group (mathematically centered icons) -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
-                    <AppBarButton
+                    <Button
                         x:Name="PrevButton"
                         Width="32" Height="32"
-                        IsCompact="True"
-                        Label="Previous"
-                        LabelPosition="Collapsed"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Previous (Page Up)"
                         AutomationProperties.Name="Previous"
                         Click="Previous_Click">
-                        <AppBarButton.Icon>
-                            <FontIcon Glyph="&#xE892;" FontSize="14" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
+                        <FontIcon Glyph="&#xE892;" FontSize="14" />
+                    </Button>
+                    <Button
                         x:Name="PlayPauseButton"
                         Width="32" Height="32"
-                        IsCompact="True"
-                        Label="Play"
-                        LabelPosition="Collapsed"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Play / Pause (Space)"
                         AutomationProperties.Name="Play or Pause"
                         Click="PlayPause_Click">
-                        <AppBarButton.Icon>
-                            <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="14" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
+                        <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="14" />
+                    </Button>
+                    <Button
                         x:Name="StopButton"
-                        IsCompact="True"
-                        Label="Stop"
-                        LabelPosition="Collapsed"
+                        Width="32" Height="32"
+                        Padding="0"
                         Visibility="Collapsed"
                         Click="Stop_Click">
-                        <AppBarButton.Icon>
-                            <FontIcon Glyph="&#xE71A;" FontSize="14" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton
+                        <FontIcon Glyph="&#xE71A;" FontSize="14" />
+                    </Button>
+                    <Button
                         x:Name="NextButton"
                         Width="32" Height="32"
-                        IsCompact="True"
-                        Label="Next"
-                        LabelPosition="Collapsed"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Next (Page Down)"
                         AutomationProperties.Name="Next"
                         Click="Next_Click">
-                        <AppBarButton.Icon>
-                            <FontIcon Glyph="&#xE893;" FontSize="14" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarToggleButton
+                        <FontIcon Glyph="&#xE893;" FontSize="14" />
+                    </Button>
+                    <ToggleButton
                         x:Name="ShuffleToggle"
-                        IsCompact="True"
-                        Label="Shuffle"
-                        LabelPosition="Collapsed"
+                        Width="32" Height="32"
+                        Padding="0"
                         Visibility="Collapsed"
                         Click="PlaylistShuffle_Click">
-                        <AppBarToggleButton.Icon>
-                            <FontIcon Glyph="&#xE8B1;" FontSize="14" />
-                        </AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
-                    <AppBarToggleButton
+                        <FontIcon Glyph="&#xE8B1;" FontSize="14" />
+                    </ToggleButton>
+                    <ToggleButton
                         x:Name="RepeatToggle"
-                        IsCompact="True"
-                        Label="Repeat"
-                        LabelPosition="Collapsed"
+                        Width="32" Height="32"
+                        Padding="0"
                         Visibility="Collapsed"
                         Click="RepeatToggle_Click">
-                        <AppBarToggleButton.Icon>
-                            <FontIcon Glyph="&#xE8EE;" FontSize="14" />
-                        </AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
+                        <FontIcon Glyph="&#xE8EE;" FontSize="14" />
+                    </ToggleButton>
                 </StackPanel>
 
-                <!-- Center: Inline Seek Slider (zero negative margins, zero wasted vertical band) -->
-                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="8,0" VerticalAlignment="Center">
+                <!-- Center: Inline native Seek Slider (exact vertical center) -->
+                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
                     <Slider
                         x:Name="SeekSlider"
                         Minimum="0"
@@ -470,8 +467,11 @@
                         StepFrequency="1"
                         SmallChange="5"
                         LargeChange="30"
+                        Padding="0"
+                        Margin="0"
                         IsThumbToolTipEnabled="True"
                         VerticalAlignment="Center"
+                        HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Seek position"
                         ValueChanged="SeekSlider_ValueChanged" />
                 </Grid>
@@ -486,70 +486,79 @@
                     VerticalAlignment="Center"
                     Margin="0,0,8,0" />
 
-                <!-- Right: Mute + compact Volume + Playlist + Fullscreen + Overflow Menu -->
+                <!-- Right: Pure native 32x32 ToggleButton/Button controls (zero clipping, exact alignment) -->
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
-                    <AppBarToggleButton
+                    <ToggleButton
                         x:Name="MuteToggle"
                         Width="32" Height="32"
-                        IsCompact="True"
-                        Label="Mute"
-                        LabelPosition="Collapsed"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Mute (Ctrl+M)"
                         AutomationProperties.Name="Mute"
                         Click="Mute_Click">
-                        <AppBarToggleButton.Icon>
-                            <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="14" />
-                        </AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
+                        <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="14" />
+                    </ToggleButton>
                     <Slider
                         x:Name="VolumeSlider"
-                        Width="64"
+                        Width="68"
                         Minimum="0"
                         Maximum="100"
                         Value="100"
                         StepFrequency="1"
+                        Padding="0"
+                        Margin="2,0,4,0"
                         IsThumbToolTipEnabled="True"
                         VerticalAlignment="Center"
-                        Margin="2,0,4,0"
                         AutomationProperties.Name="Volume"
                         ValueChanged="VolumeSlider_ValueChanged" />
-                    <AppBarToggleButton
+                    <ToggleButton
                         x:Name="PlaylistToggle"
                         Width="32" Height="32"
-                        IsCompact="True"
-                        Label="Playlist"
-                        LabelPosition="Collapsed"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Playlist (Ctrl+7)"
                         AutomationProperties.Name="Playlist"
                         Click="TogglePlaylist_Click">
-                        <AppBarToggleButton.Icon>
-                            <FontIcon Glyph="&#xE8FD;" FontSize="14" />
-                        </AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
-                    <AppBarToggleButton
+                        <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                    </ToggleButton>
+                    <ToggleButton
                         x:Name="FullscreenToggle"
                         Width="32" Height="32"
-                        IsCompact="True"
-                        Label="Fullscreen"
-                        LabelPosition="Collapsed"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Fullscreen (Alt+Enter)"
                         AutomationProperties.Name="Fullscreen"
                         Click="ToggleFullscreen_Click">
-                        <AppBarToggleButton.Icon>
-                            <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="14" />
-                        </AppBarToggleButton.Icon>
-                    </AppBarToggleButton>
-                    <AppBarButton
+                        <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="14" />
+                    </ToggleButton>
+                    <Button
                         Width="32" Height="32"
-                        IsCompact="True"
-                        Label="More"
-                        LabelPosition="Collapsed"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="More options"
                         AutomationProperties.Name="More options">
-                        <AppBarButton.Icon>
-                            <FontIcon Glyph="&#xE712;" FontSize="14" />
-                        </AppBarButton.Icon>
-                        <AppBarButton.Flyout>
+                        <FontIcon Glyph="&#xE712;" FontSize="14" />
+                        <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
                                 <MenuFlyoutItem Text="Open File..." Click="OpenFile_Click">
                                     <MenuFlyoutItem.Icon>
@@ -585,8 +594,8 @@
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                             </MenuFlyout>
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

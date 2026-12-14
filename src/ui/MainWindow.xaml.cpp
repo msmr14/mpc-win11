@@ -8,6 +8,7 @@
 #include "../playback/MpvBackend.h"
 #include "../playback/MfFallbackBackend.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -72,6 +73,7 @@ namespace winrt::MpcWin11::implementation
                     auto titleBar = m_appWindow.TitleBar();
                     titleBar.ExtendsContentIntoTitleBar(true);
                     titleBar.ButtonBackgroundColor(Colors::Transparent());
+                    titleBar.ButtonInactiveBackgroundColor(Colors::Transparent());
                 }
             }
         }
@@ -184,9 +186,31 @@ namespace winrt::MpcWin11::implementation
     {
         auto const& settings = m_settingsStore.Data();
 
-        if (m_appWindow && settings.WindowWidth >= 320 && settings.WindowHeight >= 240)
+        if (m_appWindow)
         {
-            m_appWindow.Resize({ settings.WindowWidth, settings.WindowHeight });
+            HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
+            const double rawScale = hwnd ? static_cast<double>(GetDpiForWindow(hwnd)) / 96.0 : 1.0;
+            const double dpiScale = rawScale > 1.0 ? rawScale : 1.0;
+            const int32_t logicalW = std::clamp(settings.WindowWidth, 480, 3840);
+            const int32_t logicalH = std::clamp(settings.WindowHeight, 300, 2160);
+            int32_t physW = static_cast<int32_t>(logicalW * dpiScale);
+            int32_t physH = static_cast<int32_t>(logicalH * dpiScale);
+
+            auto displayArea = DisplayArea::GetFromWindowId(m_appWindow.Id(), DisplayAreaFallback::Primary);
+            if (displayArea)
+            {
+                auto work = displayArea.WorkArea();
+                if (physW > work.Width - 40) physW = work.Width - 40;
+                if (physH > work.Height - 40) physH = work.Height - 40;
+                const int32_t posX = work.X + (work.Width - physW) / 2;
+                const int32_t posY = work.Y + (work.Height - physH) / 2;
+                m_appWindow.MoveAndResize({ posX, posY, physW, physH });
+            }
+            else
+            {
+                m_appWindow.Resize({ physW, physH });
+            }
+
             if (auto presenter = m_appWindow.Presenter().try_as<OverlappedPresenter>())
             {
                 presenter.IsAlwaysOnTop(settings.AlwaysOnTop);
@@ -232,11 +256,16 @@ namespace winrt::MpcWin11::implementation
 
         if (m_appWindow && !m_isFullscreen)
         {
+            HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
+            const double rawScale = hwnd ? static_cast<double>(GetDpiForWindow(hwnd)) / 96.0 : 1.0;
+            const double dpiScale = rawScale > 1.0 ? rawScale : 1.0;
             auto size = m_appWindow.Size();
-            if (size.Width >= 320 && size.Height >= 240)
+            const int32_t logicalW = static_cast<int32_t>(std::lround(size.Width / dpiScale));
+            const int32_t logicalH = static_cast<int32_t>(std::lround(size.Height / dpiScale));
+            if (logicalW >= 480 && logicalH >= 300)
             {
-                settings.WindowWidth = size.Width;
-                settings.WindowHeight = size.Height;
+                settings.WindowWidth = logicalW;
+                settings.WindowHeight = logicalH;
             }
         }
 
