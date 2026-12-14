@@ -15,7 +15,10 @@ namespace winrt::MpcWin11::implementation
 
         // Layout & window events
         void RootGrid_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
+        void RootGrid_DragOver(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::DragEventArgs const& e);
+        void RootGrid_Drop(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::DragEventArgs const& e);
         void VideoViewportGrid_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
+        void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
 
         // File menu
         void OpenFile_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
@@ -67,8 +70,9 @@ namespace winrt::MpcWin11::implementation
         void ApplySettings();
         void SaveCurrentSettings();
         void RefreshPlaylistView();
-        void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
         void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);
+        void InitializeNativeMediaPlayer();
+        void StartPositionTimer();
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
         void ShowInfoBar(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
@@ -79,6 +83,9 @@ namespace winrt::MpcWin11::implementation
 
         winrt::Microsoft::UI::Windowing::AppWindow m_appWindow{ nullptr };
         winrt::Microsoft::UI::Xaml::Window m_settingsWindow{ nullptr };
+        winrt::Windows::Media::Playback::MediaPlayer m_mediaPlayer{ nullptr };
+        winrt::Microsoft::UI::Xaml::DispatcherTimer m_positionTimer{ nullptr };
+        bool m_useNativeMediaPlayer{ true };
 
         ::MpcWin11::Config::SettingsStore m_settingsStore;
         ::MpcWin11::Core::PlaylistManager m_playlistManager;

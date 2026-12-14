@@ -8,7 +8,7 @@
         <MicaBackdrop Kind="BaseAlt" />
     </Window.SystemBackdrop>
 
-    <Grid x:Name="RootGrid" SizeChanged="RootGrid_SizeChanged">
+    <Grid x:Name="RootGrid" AllowDrop="True" DragOver="RootGrid_DragOver" Drop="RootGrid_Drop" SizeChanged="RootGrid_SizeChanged">
         <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView -->
         <SplitView
             x:Name="ContentSplitView"
@@ -69,8 +69,17 @@
                         </MenuFlyout>
                     </Grid.ContextFlyout>
 
-                    <!-- Native DirectX SwapChainPanel hosting libmpv / DXGI presenter -->
-                    <SwapChainPanel x:Name="VideoSwapChainPanel" />
+                    <!-- Real native Windows 11 Media Foundation hardware-accelerated video surface -->
+                    <MediaPlayerElement
+                        x:Name="NativeMediaPlayerElement"
+                        AreTransportControlsEnabled="False"
+                        AutoPlay="True"
+                        Stretch="Uniform"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch" />
+
+                    <!-- Native DirectX SwapChainPanel hosting libmpv / DXGI presenter (when MPC_HAS_LIBMPV=1) -->
+                    <SwapChainPanel x:Name="VideoSwapChainPanel" Visibility="Collapsed" />
                 </Grid>
             </SplitView.Content>
 
