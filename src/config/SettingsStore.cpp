@@ -25,6 +25,7 @@ namespace MpcWin11::Config
         }
 
         m_settingsPath = m_dataDir + L"\\settings.json";
+        m_positionsPath = m_dataDir + L"\\positions.json";
     }
 
     bool SettingsStore::IsPortable() const
@@ -303,5 +304,123 @@ namespace MpcWin11::Config
         }
 
         return MoveFileExW(tmpPath.c_str(), m_settingsPath.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+    }
+
+    bool SettingsStore::LoadPositions()
+    {
+        m_positions.clear();
+        std::ifstream file(m_positionsPath, std::ios::binary);
+        if (!file.is_open())
+        {
+            return false;
+        }
+        std::string line;
+        while (std::getline(file, line))
+        {
+            size_t firstQuote = line.find('\"');
+            if (firstQuote == std::string::npos) continue;
+            size_t pos = firstQuote + 1;
+            std::string key;
+            while (pos < line.size())
+            {
+                if (line[pos] == '\\' && pos + 1 < line.size())
+                {
+                    char n = line[++pos];
+                    switch (n)
+                    {
+                    case '\"': key.push_back('\"'); break;
+                    case '\\': key.push_back('\\'); break;
+                    case 'n': key.push_back('\n'); break;
+                    case 'r': key.push_back('\r'); break;
+                    case 't': key.push_back('\t'); break;
+                    default: key.push_back(n); break;
+                    }
+                }
+                else if (line[pos] == '\"')
+                {
+                    break;
+                }
+                else
+                {
+                    key.push_back(line[pos]);
+                }
+                ++pos;
+            }
+            size_t colon = line.find(':', pos);
+            if (colon == std::string::npos) continue;
+            std::string val = line.substr(colon + 1);
+            if (!val.empty() && val.back() == '\r') val.pop_back();
+            if (!val.empty() && val.back() == ',') val.pop_back();
+            try
+            {
+                double secs = std::stod(val);
+                if (!key.empty() && secs >= 3.0)
+                {
+                    m_positions[Utf8ToWide(key)] = secs;
+                }
+            }
+            catch (...) {}
+        }
+        return true;
+    }
+
+    bool SettingsStore::SavePositions() const
+    {
+        if (!m_portable)
+        {
+            CreateDirectoryW(m_dataDir.c_str(), nullptr);
+        }
+
+        std::ostringstream out;
+        out << "{\n";
+        size_t i = 0;
+        const size_t total = m_positions.size();
+        for (auto const& [path, secs] : m_positions)
+        {
+            out << "  \"" << EscapeJson(WideToUtf8(path)) << "\": " << secs;
+            if (++i < total) out << ",";
+            out << "\n";
+        }
+        out << "}\n";
+
+        std::wstring tmpPath = m_positionsPath + L".tmp";
+        {
+            std::ofstream file(tmpPath, std::ios::binary | std::ios::trunc);
+            if (!file.is_open())
+            {
+                return false;
+            }
+            std::string body = out.str();
+            file.write(body.data(), static_cast<std::streamsize>(body.size()));
+            file.flush();
+            if (!file.good())
+            {
+                return false;
+            }
+        }
+        return MoveFileExW(tmpPath.c_str(), m_positionsPath.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+    }
+
+    double SettingsStore::GetSavedPosition(const std::wstring& path) const
+    {
+        if (path.empty()) return 0.0;
+        auto it = m_positions.find(path);
+        return (it != m_positions.end()) ? it->second : 0.0;
+    }
+
+    void SettingsStore::SetSavedPosition(const std::wstring& path, double seconds, double duration)
+    {
+        if (path.empty()) return;
+        const bool finished = (duration > 0.0) && (seconds >= duration - 5.0 || (seconds / duration) >= 0.98);
+        if (seconds < 3.0 || finished)
+        {
+            m_positions.erase(path);
+            return;
+        }
+        if (m_positions.size() >= 200 && m_positions.find(path) == m_positions.end())
+        {
+            m_positions.erase(m_positions.begin());
+        }
+        m_positions[path] = seconds;
     }
 }
