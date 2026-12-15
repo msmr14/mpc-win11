@@ -24,6 +24,7 @@ namespace winrt::MpcWin11::implementation
         void VideoViewportGrid_DoubleTapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
         void VideoViewportGrid_PointerWheelChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
+        void SetupTaskbarThumbButtons(HWND hwnd);
 
         // File menu
         void OpenFile_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
@@ -83,6 +84,7 @@ namespace winrt::MpcWin11::implementation
         void UpdateSmtcMetadata(std::wstring const& title);
         void UpdateTaskbarProgress(double seconds, double duration);
         void UpdateTaskbarState(::MpcWin11::Playback::PlaybackState state);
+        void UpdateTaskbarThumbPlayPause(bool isPlaying);
         void SetPlaybackRate(double rate);
         void SeekByDelta(double deltaSeconds);
         void AdjustVolume(double delta);

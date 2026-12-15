@@ -24,6 +24,57 @@ using namespace Windows::Storage::Pickers;
 
 namespace winrt::MpcWin11::implementation
 {
+    namespace
+    {
+        constexpr UINT kThumbBtnPrev = 2001;
+        constexpr UINT kThumbBtnStop = 2002;
+        constexpr UINT kThumbBtnPlayPause = 2003;
+        constexpr UINT kThumbBtnNext = 2004;
+        constexpr UINT kThumbBtnFullscreen = 2005;
+
+        WNDPROC s_originalWndProc = nullptr;
+        UINT s_taskbarCreatedMsg = 0;
+        MainWindow* s_thumbOwner = nullptr;
+        HIMAGELIST s_thumbImageList = nullptr;
+
+        LRESULT CALLBACK ThumbBarSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+        {
+            if (s_thumbOwner)
+            {
+                if (s_taskbarCreatedMsg != 0 && uMsg == s_taskbarCreatedMsg)
+                {
+                    s_thumbOwner->SetupTaskbarThumbButtons(hWnd);
+                }
+                else if (uMsg == WM_COMMAND && HIWORD(wParam) == THBN_CLICKED)
+                {
+                    auto id = LOWORD(wParam);
+                    auto dispatcher = s_thumbOwner->DispatcherQueue();
+                    if (dispatcher)
+                    {
+                        auto* owner = s_thumbOwner;
+                        dispatcher.TryEnqueue([owner, id]()
+                        {
+                            if (!s_thumbOwner || s_thumbOwner != owner) return;
+                            switch (id)
+                            {
+                            case kThumbBtnPrev:      owner->Previous_Click(nullptr, nullptr); break;
+                            case kThumbBtnStop:      owner->Stop_Click(nullptr, nullptr); break;
+                            case kThumbBtnPlayPause: owner->PlayPause_Click(nullptr, nullptr); break;
+                            case kThumbBtnNext:      owner->Next_Click(nullptr, nullptr); break;
+                            case kThumbBtnFullscreen:owner->ToggleFullscreen_Click(nullptr, nullptr); break;
+                            default: break;
+                            }
+                        });
+                    }
+                    return 0;
+                }
+            }
+            return s_originalWndProc
+                ? CallWindowProcW(s_originalWndProc, hWnd, uMsg, wParam, lParam)
+                : DefWindowProcW(hWnd, uMsg, wParam, lParam);
+        }
+    }
+
     MainWindow::MainWindow()
     {
         InitializeComponent();
@@ -50,6 +101,23 @@ namespace winrt::MpcWin11::implementation
 
     MainWindow::~MainWindow()
     {
+        if (s_thumbOwner == this)
+        {
+            s_thumbOwner = nullptr;
+            if (m_appWindow && s_originalWndProc)
+            {
+                if (HWND hwnd = GetWindowFromWindowId(m_appWindow.Id()))
+                {
+                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(s_originalWndProc));
+                }
+                s_originalWndProc = nullptr;
+            }
+            if (s_thumbImageList)
+            {
+                ImageList_Destroy(s_thumbImageList);
+                s_thumbImageList = nullptr;
+            }
+        }
         if (m_cursorHidden)
         {
             while (ShowCursor(TRUE) < 0) {}
@@ -101,6 +169,14 @@ namespace winrt::MpcWin11::implementation
                         if (SUCCEEDED(tb->HrInit()))
                         {
                             m_taskbarList = std::move(tb);
+                            s_thumbOwner = this;
+                            s_taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarButtonCreated");
+                            if (!s_originalWndProc)
+                            {
+                                s_originalWndProc = reinterpret_cast<WNDPROC>(
+                                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(ThumbBarSubclassProc)));
+                            }
+                            SetupTaskbarThumbButtons(hwnd);
                         }
                     }
                 }
@@ -403,20 +479,90 @@ namespace winrt::MpcWin11::implementation
         {
         case ::MpcWin11::Playback::PlaybackState::Playing:
             m_taskbarList->SetProgressState(hwnd, TBPF_NORMAL);
+            UpdateTaskbarThumbPlayPause(true);
             break;
         case ::MpcWin11::Playback::PlaybackState::Paused:
             m_taskbarList->SetProgressState(hwnd, TBPF_PAUSED);
+            UpdateTaskbarThumbPlayPause(false);
             break;
         case ::MpcWin11::Playback::PlaybackState::Error:
             m_taskbarList->SetProgressState(hwnd, TBPF_ERROR);
+            UpdateTaskbarThumbPlayPause(false);
             break;
         case ::MpcWin11::Playback::PlaybackState::Loading:
             m_taskbarList->SetProgressState(hwnd, TBPF_INDETERMINATE);
             break;
         default:
             m_taskbarList->SetProgressState(hwnd, TBPF_NOPROGRESS);
+            UpdateTaskbarThumbPlayPause(false);
             break;
         }
+    }
+
+    void MainWindow::SetupTaskbarThumbButtons(HWND hwnd)
+    {
+        if (!m_taskbarList || !hwnd)
+        {
+            return;
+        }
+        if (!s_thumbImageList)
+        {
+            s_thumbImageList = ImageList_Create(20, 20, ILC_COLOR32, 6, 0);
+            if (!s_thumbImageList)
+            {
+                return;
+            }
+            const UINT ids[6] = { IDI_TB_PREV, IDI_TB_STOP, IDI_TB_PLAY, IDI_TB_PAUSE, IDI_TB_NEXT, IDI_TB_FULL };
+            for (UINT resId : ids)
+            {
+                HICON hIco = static_cast<HICON>(::LoadImageW(
+                    GetModuleHandleW(nullptr),
+                    MAKEINTRESOURCEW(resId),
+                    IMAGE_ICON, 20, 20, LR_DEFAULTCOLOR));
+                if (hIco)
+                {
+                    ImageList_AddIcon(s_thumbImageList, hIco);
+                    DestroyIcon(hIco);
+                }
+            }
+        }
+        m_taskbarList->ThumbBarSetImageList(hwnd, s_thumbImageList);
+
+        THUMBBUTTON buttons[5] = {};
+        auto initBtn = [](THUMBBUTTON& b, UINT id, UINT bmp, const wchar_t* tip)
+        {
+            b.dwMask = THB_BITMAP | THB_TOOLTIP | THB_FLAGS;
+            b.iId = id;
+            b.iBitmap = bmp;
+            b.dwFlags = THBF_ENABLED;
+            wcscpy_s(b.szTip, tip);
+        };
+        initBtn(buttons[0], kThumbBtnPrev,       0, L"Previous");
+        initBtn(buttons[1], kThumbBtnStop,       1, L"Stop");
+        initBtn(buttons[2], kThumbBtnPlayPause,  m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing ? 3 : 2, L"Play / Pause");
+        initBtn(buttons[3], kThumbBtnNext,       4, L"Next");
+        initBtn(buttons[4], kThumbBtnFullscreen, 5, L"Fullscreen");
+
+        m_taskbarList->ThumbBarAddButtons(hwnd, 5, buttons);
+    }
+
+    void MainWindow::UpdateTaskbarThumbPlayPause(bool isPlaying)
+    {
+        if (!m_taskbarList || !m_appWindow)
+        {
+            return;
+        }
+        HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
+        if (!hwnd)
+        {
+            return;
+        }
+        THUMBBUTTON btn = {};
+        btn.dwMask = THB_BITMAP | THB_TOOLTIP;
+        btn.iId = kThumbBtnPlayPause;
+        btn.iBitmap = isPlaying ? 3 : 2;
+        wcscpy_s(btn.szTip, isPlaying ? L"Pause" : L"Play");
+        m_taskbarList->ThumbBarUpdateButtons(hwnd, 1, &btn);
     }
 
     void MainWindow::StartAutoHideTimer()

@@ -43,6 +43,7 @@
 #include <microsoft.ui.xaml.media.dxinterop.h>
 #include <ShObjIdl.h>
 #include <shellapi.h>
+#include <CommCtrl.h>
 
 #include <cstdint>
 #include <filesystem>
