@@ -127,6 +127,15 @@ msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_L
 
 ---
 
+## Contributors
+
+| Contributor | Role |
+| :--- | :--- |
+| **[@msmr14](https://github.com/msmr14)** | Project creator, product direction, hardware QA, release |
+| **Antigravity** *(Google DeepMind)* | C++20 / WinUI 3 implementation, `libmpv` + D3D11 RTX VSR integration, 25-page Options parity, local AI pipeline |
+
+---
+
 ## License
 
 Licensed under the [GNU General Public License v3.0](LICENSE).
