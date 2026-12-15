@@ -2646,6 +2646,7 @@ namespace winrt::MpcWin11::implementation
         std::filesystem::path scriptPath = std::filesystem::path(exeBuf).parent_path() / L"scripts" / L"ai_pipeline.py";
 
         std::wstring cmd = L"python -u \"" + scriptPath.wstring() + L"\" --input \"" + m_currentMediaPath + L"\"";
+        cmd += L" --start-sec " + std::to_wstring(static_cast<int64_t>(m_lastPositionSeconds > 1.0 ? m_lastPositionSeconds : 0.0));
         if (doAsr) cmd += L" --asr";
         if (doTranslate) cmd += L" --translate";
         if (doChapters) cmd += L" --chapters";
@@ -2703,6 +2704,7 @@ namespace winrt::MpcWin11::implementation
             DWORD bytesRead = 0;
             std::vector<::MpcWin11::Playback::ChapterInfo> aiChapters;
             std::wstring lastSubtitle;
+            std::wstring loadedLiveSub;
             std::wstring lastTranscript;
             std::wstring lastError;
 
@@ -2731,6 +2733,26 @@ namespace winrt::MpcWin11::implementation
                                 strong->ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("ai_running") }, hstring{ msg });
                             }
                         });
+                    }
+                }
+                else if (line.rfind("SUBTITLE_LIVE:", 0) == 0)
+                {
+                    std::wstring subPath = toWide(line.substr(14));
+                    if (!subPath.empty())
+                    {
+                        lastSubtitle = subPath;
+                        bool firstLoad = (loadedLiveSub != subPath);
+                        loadedLiveSub = subPath;
+                        if (dispatcher)
+                        {
+                            dispatcher.TryEnqueue([weak, subPath, firstLoad]()
+                            {
+                                auto strong = weak.get();
+                                if (!strong || !strong->m_backend) return;
+                                if (firstLoad) strong->m_backend->LoadExternalSubtitle(subPath);
+                                else strong->m_backend->ReloadSubtitles();
+                            });
+                        }
                     }
                 }
                 else if (line.rfind("SUBTITLE:", 0) == 0)
