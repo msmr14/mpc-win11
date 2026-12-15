@@ -20,6 +20,7 @@ namespace winrt::MpcWin11::implementation
         void RootGrid_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void RootGrid_KeyDown(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);
         void VideoViewportGrid_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
+        void VideoViewportGrid_Tapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const& e);
         void VideoViewportGrid_DoubleTapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
         void VideoViewportGrid_PointerWheelChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
@@ -79,6 +80,9 @@ namespace winrt::MpcWin11::implementation
         void StartPositionTimer();
         void StartAutoHideTimer();
         void ResetAutoHideTimer();
+        void UpdateSmtcMetadata(std::wstring const& title);
+        void UpdateTaskbarProgress(double seconds, double duration);
+        void UpdateTaskbarState(::MpcWin11::Playback::PlaybackState state);
         void SetPlaybackRate(double rate);
         void SeekByDelta(double deltaSeconds);
         void AdjustVolume(double delta);
@@ -92,6 +96,7 @@ namespace winrt::MpcWin11::implementation
 
         winrt::Microsoft::UI::Windowing::AppWindow m_appWindow{ nullptr };
         winrt::Microsoft::UI::Xaml::Window m_settingsWindow{ nullptr };
+        winrt::com_ptr<ITaskbarList3> m_taskbarList;
         winrt::Windows::Media::Playback::MediaPlayer m_mediaPlayer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_positionTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_autoHideTimer{ nullptr };
