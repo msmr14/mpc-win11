@@ -19,6 +19,7 @@ namespace winrt::MpcWin11::implementation
         void RootGrid_Drop(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::DragEventArgs const& e);
         void RootGrid_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void RootGrid_KeyDown(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);
+        void RootGridAccelerator_Invoked(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::KeyboardAcceleratorInvokedEventArgs const& args);
         void VideoViewportGrid_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
         void VideoViewportGrid_Tapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const& e);
         void VideoViewportGrid_DoubleTapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
@@ -74,6 +75,7 @@ namespace winrt::MpcWin11::implementation
         void AbLoopClear_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void ToggleDisplayStats_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void ToggleVsr_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void DisplayStatsMode_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void AiPipeline_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void About_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
 
@@ -109,6 +111,14 @@ namespace winrt::MpcWin11::implementation
         void UpdateTaskbarState(::MpcWin11::Playback::PlaybackState state);
         void UpdateTaskbarThumbPlayPause(bool isPlaying);
         void SetPlaybackRate(double rate);
+        void SyncPlaybackRateUi();
+        void SyncRepeatUi();
+        void SyncAspectRotateUi();
+        void SyncDisplayStatsUi();
+        void SetDisplayStatsMode(int32_t mode);
+        void UpdateDockForWidth(double width);
+        bool SourceChainContainsTextBox(winrt::Windows::Foundation::IInspectable const& source);
+        bool SourceChainIsInteractive(winrt::Windows::Foundation::IInspectable const& source);
         void SeekByDelta(double deltaSeconds);
         void AdjustVolume(double delta);
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
@@ -139,6 +149,7 @@ namespace winrt::MpcWin11::implementation
         double m_playbackRate{ 1.0 };
         double m_videoZoom{ 0.0 };
         int32_t m_videoRotate{ 0 };
+        std::wstring m_aspectRatio;
         int32_t m_colorBrightness{ 0 };
         int32_t m_colorContrast{ 0 };
         int32_t m_colorSaturation{ 0 };

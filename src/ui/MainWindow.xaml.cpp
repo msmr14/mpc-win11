@@ -834,23 +834,16 @@ namespace winrt::MpcWin11::implementation
             }
             if (!dockHasFocusOrFlyout)
             {
-                if (auto flyout = TracksButton().Flyout())
+                auto checkFlyout = [&dockHasFocusOrFlyout](FlyoutBase const& flyout)
                 {
-                    if (auto flyoutBase = flyout.try_as<FlyoutBase>())
+                    if (flyout && flyout.IsOpen())
                     {
-                        dockHasFocusOrFlyout = flyoutBase.IsOpen();
+                        dockHasFocusOrFlyout = true;
                     }
-                }
-            }
-            if (!dockHasFocusOrFlyout)
-            {
-                if (auto flyout = SpeedButton().Flyout())
-                {
-                    if (auto flyoutBase = flyout.try_as<FlyoutBase>())
-                    {
-                        dockHasFocusOrFlyout = flyoutBase.IsOpen();
-                    }
-                }
+                };
+                checkFlyout(TracksButton().Flyout());
+                if (!dockHasFocusOrFlyout) checkFlyout(SpeedButton().Flyout());
+                if (!dockHasFocusOrFlyout) checkFlyout(OverflowButton().Flyout());
             }
             if (m_settingsStore.Data().AutoHideControls
                 && m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing
@@ -927,7 +920,8 @@ namespace winrt::MpcWin11::implementation
         wchar_t label[32] = {};
         std::swprintf(label, 32, L"%.2gx", rate);
         SpeedButton().Content(box_value(hstring{ label }));
-        Automation::AutomationProperties::SetName(SpeedButton(), hstring{ std::wstring{ L"Playback speed " } + label });
+        Automation::AutomationProperties::SetName(SpeedButton(), hstring{ ::MpcWin11::Core::L10n("playback_speed") + L" " + label });
+        SyncPlaybackRateUi();
 
         if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
@@ -936,6 +930,28 @@ namespace winrt::MpcWin11::implementation
         else if (m_backend)
         {
             m_backend->SetRate(rate);
+        }
+    }
+
+    void MainWindow::SyncPlaybackRateUi()
+    {
+        struct RateItem { RadioMenuFlyoutItem item; double rate; };
+        const RateItem menuItems[] = {
+            { PlaybackRate05Item(), 0.5 }, { PlaybackRate075Item(), 0.75 }, { PlaybackRate10Item(), 1.0 },
+            { PlaybackRate125Item(), 1.25 }, { PlaybackRate15Item(), 1.5 }, { PlaybackRate20Item(), 2.0 }
+        };
+        for (auto const& entry : menuItems)
+        {
+            entry.item.IsChecked(std::abs(m_playbackRate - entry.rate) < 0.001);
+        }
+        const RateItem dockItems[] = {
+            { DockRate025Item(), 0.25 }, { DockRate05Item(), 0.5 }, { DockRate075Item(), 0.75 },
+            { DockRate10Item(), 1.0 }, { DockRate125Item(), 1.25 }, { DockRate15Item(), 1.5 },
+            { DockRate20Item(), 2.0 }, { DockRate30Item(), 3.0 }
+        };
+        for (auto const& entry : dockItems)
+        {
+            entry.item.IsChecked(std::abs(m_playbackRate - entry.rate) < 0.001);
         }
     }
 
@@ -1065,6 +1081,7 @@ namespace winrt::MpcWin11::implementation
         }
 
         ToggleCaptionMenuItem().IsChecked(settings.ShowLegacyMenuBar);
+        CtxMenuBarItem().IsChecked(settings.ShowLegacyMenuBar);
         MainMenuBar().Visibility(settings.ShowLegacyMenuBar ? Visibility::Visible : Visibility::Collapsed);
 
         // Apply native Windows 11 system / user localization
@@ -1140,6 +1157,7 @@ namespace winrt::MpcWin11::implementation
         if (settings.RepeatModeIndex == 1) rm = RepeatMode::One;
         else if (settings.RepeatModeIndex == 2) rm = RepeatMode::All;
         m_playlistManager.SetRepeatMode(rm);
+        SyncRepeatUi();
 
         // Sync SMTC and AutoPlay
         if (m_mediaPlayer)
@@ -1164,6 +1182,7 @@ namespace winrt::MpcWin11::implementation
         ContentSplitView().IsPaneOpen(settings.ShowPlaylistPanel);
         TogglePlaylistItem().IsChecked(settings.ShowPlaylistPanel);
         PlaylistToggle().IsChecked(settings.ShowPlaylistPanel);
+        CtxPlaylistItem().IsChecked(settings.ShowPlaylistPanel);
 
         m_isMuted = settings.Muted;
         MenuMuteItem().IsChecked(m_isMuted);
@@ -1190,6 +1209,19 @@ namespace winrt::MpcWin11::implementation
             m_backend->SetMuted(m_isMuted);
             m_backend->ApplyAppSettings(settings);
         }
+        CtxFullscreenItem().IsChecked(m_isFullscreen);
+        VsrToggleItem().IsChecked(settings.EnableNvidiaVsr);
+        SyncDisplayStatsUi();
+        {
+            const bool nativePlayer = m_useNativeMediaPlayer;
+            AspectRatioSubItem().IsEnabled(!nativePlayer);
+            VideoRotateSubItem().IsEnabled(!nativePlayer);
+            OverflowZoomInItem().IsEnabled(!nativePlayer);
+            OverflowZoomOutItem().IsEnabled(!nativePlayer);
+            OverflowZoomResetItem().IsEnabled(!nativePlayer);
+        }
+        UpdateDockForWidth(RootGrid().ActualWidth());
+
         m_colorBrightness = settings.ColorBrightness;
         m_colorContrast = settings.ColorContrast;
         m_colorSaturation = settings.ColorSaturation;
@@ -1496,7 +1528,32 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state)
     {
+        const bool playbackStateChanged = (state != m_playbackState);
         m_playbackState = state;
+        if (playbackStateChanged)
+        {
+            using ::MpcWin11::Core::L10n;
+            switch (state)
+            {
+            case ::MpcWin11::Playback::PlaybackState::Loading:
+                PlaybackStateLiveText().Text(hstring{ L10n("state_loading") });
+                break;
+            case ::MpcWin11::Playback::PlaybackState::Playing:
+                PlaybackStateLiveText().Text(hstring{ L10n("state_playing") });
+                break;
+            case ::MpcWin11::Playback::PlaybackState::Paused:
+                PlaybackStateLiveText().Text(hstring{ L10n("state_paused") });
+                break;
+            case ::MpcWin11::Playback::PlaybackState::Error:
+                PlaybackStateLiveText().Text(hstring{ L10n("state_error") });
+                break;
+            case ::MpcWin11::Playback::PlaybackState::Idle:
+            case ::MpcWin11::Playback::PlaybackState::Stopped:
+            default:
+                PlaybackStateLiveText().Text(hstring{ L10n("state_stopped") });
+                break;
+            }
+        }
         if (state == ::MpcWin11::Playback::PlaybackState::Playing)
         {
             // A fresh Playing transition re-arms PauseWhenMinimized (the positional
@@ -1543,9 +1600,10 @@ namespace winrt::MpcWin11::implementation
         switch (state)
         {
         case ::MpcWin11::Playback::PlaybackState::Loading:
-            StatusTextBlock().Text(L"Loading...");
+            StatusTextBlock().Text(hstring{ ::MpcWin11::Core::L10n("loading") });
             AppTitleBar().Subtitle(L"");
             StatusBarGrid().Visibility(Visibility::Visible);
+            Automation::AutomationProperties::SetName(BufferingProgressBar(), hstring{ ::MpcWin11::Core::L10n("buffering") });
             BufferingProgressBar().Visibility(Visibility::Visible);
             break;
         case ::MpcWin11::Playback::PlaybackState::Playing:
@@ -1558,36 +1616,36 @@ namespace winrt::MpcWin11::implementation
                     m_backend->Seek(saved, false);
                 }
             }
-            StatusTextBlock().Text(L"Playing");
+            StatusTextBlock().Text(hstring{ ::MpcWin11::Core::L10n("state_playing") });
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE769");
-            Automation::AutomationProperties::SetName(PlayPauseButton(), L"Pause");
+            Automation::AutomationProperties::SetName(PlayPauseButton(), hstring{ ::MpcWin11::Core::L10n("pause_label") });
             StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Paused:
-            StatusTextBlock().Text(L"Paused");
+            StatusTextBlock().Text(hstring{ ::MpcWin11::Core::L10n("state_paused") });
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
-            Automation::AutomationProperties::SetName(PlayPauseButton(), L"Play");
+            Automation::AutomationProperties::SetName(PlayPauseButton(), hstring{ ::MpcWin11::Core::L10n("play_label") });
             StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Error:
-            StatusTextBlock().Text(L"Error");
+            StatusTextBlock().Text(hstring{ ::MpcWin11::Core::L10n("state_error") });
             AppTitleBar().Subtitle(L"Error");
             PlayPauseIcon().Glyph(L"\uE768");
-            Automation::AutomationProperties::SetName(PlayPauseButton(), L"Play");
+            Automation::AutomationProperties::SetName(PlayPauseButton(), hstring{ ::MpcWin11::Core::L10n("play_label") });
             StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Idle:
         case ::MpcWin11::Playback::PlaybackState::Stopped:
         default:
-            StatusTextBlock().Text(L"Stopped");
+            StatusTextBlock().Text(hstring{ ::MpcWin11::Core::L10n("state_stopped") });
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
-            Automation::AutomationProperties::SetName(PlayPauseButton(), L"Play");
+            Automation::AutomationProperties::SetName(PlayPauseButton(), hstring{ ::MpcWin11::Core::L10n("play_label") });
             StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
@@ -1703,9 +1761,21 @@ namespace winrt::MpcWin11::implementation
     void MainWindow::UpdateChaptersUi(std::vector<::MpcWin11::Playback::ChapterInfo> const& chapters)
     {
         m_chapters = chapters;
-        auto populate = [this, &chapters](MenuFlyoutSubItem const& menu)
+        auto populate = [this, &chapters](MenuFlyoutSubItem const& menu, std::wstring const& groupName)
         {
             menu.Items().Clear();
+            int32_t currentIndex = -1;
+            for (auto const& ch : chapters)
+            {
+                if (m_lastPositionSeconds >= ch.TimeSeconds)
+                {
+                    currentIndex = ch.Index;
+                }
+                else
+                {
+                    break;
+                }
+            }
             if (chapters.empty())
             {
                 MenuFlyoutItem emptyItem;
@@ -1716,9 +1786,11 @@ namespace winrt::MpcWin11::implementation
             }
             for (auto const& ch : chapters)
             {
-                MenuFlyoutItem item;
+                RadioMenuFlyoutItem item;
                 std::wstring label = FormatTime(ch.TimeSeconds, m_durationSeconds >= 3600.0) + L"  " + ch.Title;
                 item.Text(hstring{ label });
+                item.GroupName(hstring{ groupName });
+                item.IsChecked(ch.Index == currentIndex);
                 int32_t idx = ch.Index;
                 auto weak = get_weak();
                 item.Click([weak, idx](IInspectable const&, RoutedEventArgs const&)
@@ -1731,8 +1803,8 @@ namespace winrt::MpcWin11::implementation
                 menu.Items().Append(item);
             }
         };
-        populate(ChaptersSubMenu());
-        populate(DockChaptersSubMenu());
+        populate(ChaptersSubMenu(), L"MenuChapters");
+        populate(DockChaptersSubMenu(), L"DockChapters");
     }
 
     void MainWindow::UpdateAudioDevicesUi(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices)
@@ -1827,10 +1899,30 @@ namespace winrt::MpcWin11::implementation
         return buf;
     }
 
-    void MainWindow::RootGrid_SizeChanged(IInspectable const&, SizeChangedEventArgs const&)
+    void MainWindow::UpdateDockForWidth(double width)
+    {
+        if (width < 1.0)
+        {
+            return;
+        }
+        auto const& settings = m_settingsStore.Data();
+        VolumeSlider().Visibility(settings.ShowVolumeSlider && width >= 760.0 ? Visibility::Visible : Visibility::Collapsed);
+        TimeTextBlock().Visibility(width >= 640.0 ? Visibility::Visible : Visibility::Collapsed);
+        SpeedButton().Visibility(settings.ShowSpeedButton && width >= 540.0 ? Visibility::Visible : Visibility::Collapsed);
+        double hMargin = static_cast<double>(std::clamp(settings.DockHorizontalMargin, 0, 80));
+        if (width < 640.0 && hMargin > 8.0)
+        {
+            hMargin = 8.0;
+        }
+        const double bMargin = static_cast<double>(std::clamp(settings.DockBottomMargin, 0, 48));
+        TransportDock().Margin(Thickness{ hMargin, 0.0, hMargin, bMargin });
+    }
+
+    void MainWindow::RootGrid_SizeChanged(IInspectable const&, SizeChangedEventArgs const& e)
     {
         // Keep Overlay mode consistently for borderless floating-dock layout
         ContentSplitView().DisplayMode(SplitViewDisplayMode::Overlay);
+        UpdateDockForWidth(e.NewSize().Width);
     }
 
     void MainWindow::RootGrid_DragOver(IInspectable const&, DragEventArgs const& e)
@@ -1891,19 +1983,179 @@ namespace winrt::MpcWin11::implementation
         ResetAutoHideTimer();
     }
 
-    void MainWindow::RootGrid_KeyDown(IInspectable const&, KeyRoutedEventArgs const& e)
+    bool MainWindow::SourceChainContainsTextBox(IInspectable const& source)
     {
-        if (e.OriginalSource().try_as<TextBox>())
+        if (auto obj = source.try_as<DependencyObject>())
+        {
+            for (DependencyObject current = obj; current; current = Media::VisualTreeHelper::GetParent(current))
+            {
+                if (current.try_as<TextBox>())
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    bool MainWindow::SourceChainIsInteractive(IInspectable const& source)
+    {
+        if (auto obj = source.try_as<DependencyObject>())
+        {
+            for (DependencyObject current = obj; current; current = Media::VisualTreeHelper::GetParent(current))
+            {
+                if (current.try_as<ButtonBase>() || current.try_as<RangeBase>() || current.try_as<ListView>()
+                    || current.try_as<ListViewItem>() || current.try_as<ComboBox>() || current.try_as<MenuFlyoutItem>())
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    void MainWindow::RootGridAccelerator_Invoked(IInspectable const& sender, KeyboardAcceleratorInvokedEventArgs const& args)
+    {
+        auto accelerator = sender.try_as<KeyboardAccelerator>();
+        if (!accelerator)
         {
             return;
         }
-        // Wake floating dock and cursor on keyboard navigation (Tab/arrows/shortcuts) for accessibility
-        ResetAutoHideTimer();
+        using winrt::Windows::System::VirtualKey;
+        using winrt::Windows::System::VirtualKeyModifiers;
+        const VirtualKey key = accelerator.Key();
+        const VirtualKeyModifiers modifiers = accelerator.Modifiers();
+        const bool ctrl = (modifiers & VirtualKeyModifiers::Control) == VirtualKeyModifiers::Control;
+        const bool shift = (modifiers & VirtualKeyModifiers::Shift) == VirtualKeyModifiers::Shift;
+        const bool alt = (modifiers & VirtualKeyModifiers::Menu) == VirtualKeyModifiers::Menu;
 
+        IInspectable focused{ nullptr };
+        if (auto xamlRoot = RootGrid().XamlRoot())
+        {
+            focused = FocusManager::GetFocusedElement(xamlRoot);
+        }
+        if (focused && SourceChainContainsTextBox(focused) && !ctrl && !alt)
+        {
+            return;
+        }
+        if (focused && SourceChainIsInteractive(focused))
+        {
+            if (key == VirtualKey::Space && !ctrl && !alt)
+            {
+                return;
+            }
+            if (key == VirtualKey::PageUp || key == VirtualKey::PageDown)
+            {
+                return;
+            }
+        }
+
+        bool handled = true;
+        if (key == VirtualKey::Space && !ctrl && !alt && !shift)
+        {
+            PlayPause_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::PageUp)
+        {
+            Previous_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::PageDown)
+        {
+            Next_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::O && ctrl && shift)
+        {
+            OpenFolder_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::O && ctrl)
+        {
+            OpenFile_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::Q && ctrl)
+        {
+            OpenUrl_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::S && ctrl && shift)
+        {
+            AiPipeline_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::S && ctrl)
+        {
+            Stop_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::L && ctrl)
+        {
+            LoadSubtitle_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::G && ctrl)
+        {
+            GoToTime_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::J && ctrl)
+        {
+            ToggleDisplayStats_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::A && ctrl)
+        {
+            ToggleOnTopItem().IsChecked(!ToggleOnTopItem().IsChecked());
+            ToggleOnTop_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::Number0 && ctrl)
+        {
+            ToggleMenuBar_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::Number7 && ctrl)
+        {
+            TogglePlaylist_Click(nullptr, nullptr);
+        }
+        else if (key == VirtualKey::Enter && alt)
+        {
+            ToggleFullscreen_Click(nullptr, nullptr);
+        }
+        else
+        {
+            handled = false;
+        }
+        if (handled)
+        {
+            ResetAutoHideTimer();
+            args.Handled(true);
+        }
+    }
+
+    void MainWindow::RootGrid_KeyDown(IInspectable const&, KeyRoutedEventArgs const& e)
+    {
         using winrt::Windows::System::VirtualKey;
         const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
         const bool shift = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
         const bool alt = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Menu) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+
+        if (SourceChainContainsTextBox(e.OriginalSource()))
+        {
+            return;
+        }
+        if (SourceChainIsInteractive(e.OriginalSource()))
+        {
+            const VirtualKey key = e.Key();
+            if (key == VirtualKey::Space && !ctrl && !alt)
+            {
+                ResetAutoHideTimer();
+                return;
+            }
+            if (key == VirtualKey::Enter && !alt)
+            {
+                ResetAutoHideTimer();
+                return;
+            }
+            if (!ctrl && (key == VirtualKey::Left || key == VirtualKey::Right || key == VirtualKey::Up || key == VirtualKey::Down
+                || key == VirtualKey::PageUp || key == VirtualKey::PageDown))
+            {
+                ResetAutoHideTimer();
+                return;
+            }
+        }
+        // Wake floating dock and cursor on keyboard navigation (Tab/arrows/shortcuts) for accessibility
+        ResetAutoHideTimer();
 
         const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
         const double volStep = static_cast<double>(m_settingsStore.Data().VolumeStep > 0 ? m_settingsStore.Data().VolumeStep : 5);
@@ -1913,19 +2165,10 @@ namespace winrt::MpcWin11::implementation
         switch (e.Key())
         {
         case VirtualKey::Space:
-            if (!ctrl && !alt)
-            {
-                PlayPause_Click(nullptr, nullptr);
-                ResetAutoHideTimer();
-                e.Handled(true);
-            }
+            // Handled by RootGrid KeyboardAccelerator (with interactive-focus guard).
             break;
         case VirtualKey::Enter:
-            if (alt)
-            {
-                ToggleFullscreen_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
+            // Alt+Enter handled by RootGrid KeyboardAccelerator.
             break;
         case VirtualKey::F:
             if (!ctrl && !alt)
@@ -1950,48 +2193,29 @@ namespace winrt::MpcWin11::implementation
             }
             break;
         case VirtualKey::O:
-            if (ctrl && shift) OpenFolder_Click(nullptr, nullptr);
-            else if (ctrl) OpenFile_Click(nullptr, nullptr);
-            else if (!alt) OpenSettings_Click(nullptr, nullptr);
-            e.Handled(true);
+            // Ctrl+O / Ctrl+Shift+O handled by RootGrid KeyboardAccelerators.
+            if (!ctrl && !alt)
+            {
+                OpenSettings_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
             break;
         case VirtualKey::Q:
-            if (ctrl)
-            {
-                OpenUrl_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
+            // Ctrl+Q handled by RootGrid KeyboardAccelerator.
             break;
         case VirtualKey::S:
-            if (ctrl && shift)
-            {
-                AiPipeline_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
-            else if (ctrl)
-            {
-                Stop_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
-            else if (!alt)
+            // Ctrl+S / Ctrl+Shift+S handled by RootGrid KeyboardAccelerators.
+            if (!ctrl && !alt)
             {
                 if (m_backend) m_backend->CycleTrack(L"sub");
                 e.Handled(true);
             }
             break;
         case VirtualKey::L:
-            if (ctrl)
-            {
-                LoadSubtitle_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
+            // Ctrl+L handled by RootGrid KeyboardAccelerator.
             break;
         case VirtualKey::G:
-            if (ctrl)
-            {
-                GoToTime_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
+            // Ctrl+G handled by RootGrid KeyboardAccelerator.
             break;
         case VirtualKey::I:
             if (alt)
@@ -2012,11 +2236,7 @@ namespace winrt::MpcWin11::implementation
             }
             break;
         case VirtualKey::J:
-            if (ctrl)
-            {
-                ToggleDisplayStats_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
+            // Ctrl+J handled by RootGrid KeyboardAccelerator.
             break;
         case VirtualKey::V:
             if (!ctrl && !alt)
@@ -2041,6 +2261,7 @@ namespace winrt::MpcWin11::implementation
             {
                 m_videoRotate = (m_videoRotate + 90) % 360;
                 if (m_backend) m_backend->SetVideoRotate(m_videoRotate);
+                SyncAspectRotateUi();
                 ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Rotate", hstring{ std::to_wstring(m_videoRotate) + L" deg" });
                 e.Handled(true);
             }
@@ -2048,6 +2269,8 @@ namespace winrt::MpcWin11::implementation
             {
                 m_videoZoom = 0.0;
                 m_videoRotate = 0;
+                m_aspectRatio.clear();
+                SyncAspectRotateUi();
                 SetPlaybackRate(1.0);
                 if (m_backend)
                 {
@@ -2113,13 +2336,8 @@ namespace winrt::MpcWin11::implementation
             }
             break;
         case VirtualKey::A:
-            if (ctrl)
-            {
-                ToggleOnTopItem().IsChecked(!ToggleOnTopItem().IsChecked());
-                ToggleOnTop_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
-            else if (!alt)
+            // Ctrl+A handled by RootGrid KeyboardAccelerator.
+            if (!ctrl && !alt)
             {
                 if (m_backend) m_backend->CycleTrack(L"audio");
                 e.Handled(true);
@@ -2146,26 +2364,16 @@ namespace winrt::MpcWin11::implementation
             e.Handled(true);
             break;
         case VirtualKey::PageUp:
-            Previous_Click(nullptr, nullptr);
-            e.Handled(true);
+            // Handled by RootGrid KeyboardAccelerator (with interactive-focus guard).
             break;
         case VirtualKey::PageDown:
-            Next_Click(nullptr, nullptr);
-            e.Handled(true);
+            // Handled by RootGrid KeyboardAccelerator (with interactive-focus guard).
             break;
         case VirtualKey::Number0:
-            if (ctrl)
-            {
-                ToggleMenuBar_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
+            // Ctrl+0 handled by RootGrid KeyboardAccelerator.
             break;
         case VirtualKey::Number7:
-            if (ctrl)
-            {
-                TogglePlaylist_Click(nullptr, nullptr);
-                e.Handled(true);
-            }
+            // Ctrl+7 handled by RootGrid KeyboardAccelerator.
             break;
         default:
         {
@@ -2220,6 +2428,9 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::VideoViewportGrid_PointerPressed(IInspectable const&, PointerRoutedEventArgs const& e)
     {
+        // Clicking the (non-focusable) video surface must give keyboard focus to the
+        // viewport so RootGrid accelerators/KeyDown (Space, PageUp/Down, Ctrl+*) fire.
+        VideoViewportGrid().Focus(FocusState::Pointer);
         auto props = e.GetCurrentPoint(VideoViewportGrid()).Properties();
         if (!props.IsMiddleButtonPressed())
         {
@@ -2245,6 +2456,7 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::VideoViewportGrid_Tapped(IInspectable const&, TappedRoutedEventArgs const& e)
     {
+        VideoViewportGrid().Focus(FocusState::Pointer);
         if (!m_settingsStore.Data().SingleClickPlayPause)
         {
             return;
@@ -2379,28 +2591,73 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::OpenUrl_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        using ::MpcWin11::Core::L10n;
+        StackPanel panel;
+        panel.Spacing(12);
+        panel.MinWidth(360);
+
+        TextBlock heading;
+        heading.Text(hstring{ L10n("url_heading") });
+        panel.Children().Append(heading);
+
         TextBox urlBox;
+        urlBox.Header(box_value(hstring{ L10n("url_header") }));
         urlBox.PlaceholderText(L"https://...");
         urlBox.Text(hstring{ m_currentMediaPath });
+        panel.Children().Append(urlBox);
+
+        TextBlock errorText;
+        errorText.Visibility(Visibility::Collapsed);
+        Automation::AutomationProperties::SetLiveSetting(errorText, Automation::Peers::AutomationLiveSetting::Polite);
+        panel.Children().Append(errorText);
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
         dialog.Title(box_value(L"Open File / URL"));
-        dialog.Content(urlBox);
+        dialog.Content(panel);
         dialog.PrimaryButtonText(L"Open");
         dialog.CloseButtonText(L"Cancel");
         dialog.DefaultButton(ContentDialogButton::Primary);
 
-        dialog.PrimaryButtonClick([this, urlBox](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
+        dialog.PrimaryButtonClick([this, urlBox, errorText](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
         {
-            std::wstring url{ urlBox.Text().c_str() };
-            if (!url.empty())
+            std::wstring raw{ urlBox.Text().c_str() };
+            const size_t begin = raw.find_first_not_of(L" \t\r\n");
+            if (begin == std::wstring::npos)
             {
-                OpenMediaUri(url, true);
+                args.Cancel(true);
+                errorText.Text(hstring{ L10n("url_empty_error") });
+                errorText.Visibility(Visibility::Visible);
+                urlBox.Focus(FocusState::Programmatic);
+                urlBox.SelectAll();
+                return;
             }
+            const size_t end = raw.find_last_not_of(L" \t\r\n");
+            std::wstring url = raw.substr(begin, end - begin + 1);
+            OpenMediaUri(url, true);
         });
 
+        auto dispatcher = DispatcherQueue();
+        dialog.Opened([dispatcher, urlBox](IInspectable const&, ContentDialogOpenedEventArgs const&)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([urlBox]()
+                {
+                    urlBox.Focus(FocusState::Programmatic);
+                    urlBox.SelectAll();
+                });
+            }
+        });
         dialog.ShowAsync();
+        if (dispatcher)
+        {
+            dispatcher.TryEnqueue([urlBox]()
+            {
+                urlBox.Focus(FocusState::Programmatic);
+                urlBox.SelectAll();
+            });
+        }
     }
 
     void MainWindow::OpenFolder_Click(IInspectable const&, RoutedEventArgs const&)
@@ -2525,20 +2782,36 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::GoToTime_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        using ::MpcWin11::Core::L10n;
+        StackPanel panel;
+        panel.Spacing(12);
+        panel.MinWidth(340);
+
+        TextBlock heading;
+        heading.Text(hstring{ L10n("goto_heading") });
+        panel.Children().Append(heading);
+
         TextBox timeBox;
+        timeBox.Header(box_value(hstring{ L10n("goto_header") }));
         timeBox.PlaceholderText(L"HH:MM:SS or seconds (e.g. 01:23:45 or 90)");
         timeBox.Text(hstring{ FormatTime(m_lastPositionSeconds, m_durationSeconds >= 3600.0) });
+        panel.Children().Append(timeBox);
+
+        TextBlock errorText;
+        errorText.Visibility(Visibility::Collapsed);
+        Automation::AutomationProperties::SetLiveSetting(errorText, Automation::Peers::AutomationLiveSetting::Polite);
+        panel.Children().Append(errorText);
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
         dialog.Title(box_value(L"Go To Timestamp"));
-        dialog.Content(timeBox);
+        dialog.Content(panel);
         dialog.PrimaryButtonText(L"Go");
         dialog.CloseButtonText(L"Cancel");
         dialog.DefaultButton(ContentDialogButton::Primary);
 
         auto weak = get_weak();
-        dialog.PrimaryButtonClick([weak, timeBox](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
+        dialog.PrimaryButtonClick([weak, timeBox, errorText](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
         {
             auto strong = weak.get();
             if (!strong) return;
@@ -2558,25 +2831,64 @@ namespace winrt::MpcWin11::implementation
             {
                 target = s;
             }
-            if (target >= 0.0)
+            if (target < 0.0)
             {
-                if (strong->m_durationSeconds > 0.0 && target > strong->m_durationSeconds)
+                args.Cancel(true);
+                errorText.Text(hstring{ L10n("goto_invalid_error") });
+                errorText.Visibility(Visibility::Visible);
+                timeBox.Focus(FocusState::Programmatic);
+                timeBox.SelectAll();
+                return;
+            }
+            if (strong->m_durationSeconds > 0.0 && target > strong->m_durationSeconds)
+            {
+                target = strong->m_durationSeconds;
+            }
+            if (strong->m_useNativeMediaPlayer && strong->m_mediaPlayer)
+            {
+                strong->m_mediaPlayer.PlaybackSession().Position(
+                    winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(target * 10000000.0) });
+                strong->UpdatePositionUi(target, strong->m_durationSeconds);
+            }
+            else if (strong->m_backend)
+            {
+                strong->m_backend->Seek(target, true);
+            }
+        });
+        auto dispatcher = DispatcherQueue();
+        dialog.Opened([dispatcher, timeBox](IInspectable const&, ContentDialogOpenedEventArgs const&)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([timeBox]()
                 {
-                    target = strong->m_durationSeconds;
-                }
-                if (strong->m_useNativeMediaPlayer && strong->m_mediaPlayer)
-                {
-                    strong->m_mediaPlayer.PlaybackSession().Position(
-                        winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(target * 10000000.0) });
-                    strong->UpdatePositionUi(target, strong->m_durationSeconds);
-                }
-                else if (strong->m_backend)
-                {
-                    strong->m_backend->Seek(target, true);
-                }
+                    timeBox.Focus(FocusState::Programmatic);
+                    timeBox.SelectAll();
+                });
             }
         });
         dialog.ShowAsync();
+        if (dispatcher)
+        {
+            dispatcher.TryEnqueue([timeBox]()
+            {
+                timeBox.Focus(FocusState::Programmatic);
+                timeBox.SelectAll();
+            });
+        }
+    }
+
+    void MainWindow::SyncAspectRotateUi()
+    {
+        AspectAutoItem().IsChecked(m_aspectRatio.empty());
+        Aspect16x9Item().IsChecked(m_aspectRatio == L"16:9");
+        Aspect4x3Item().IsChecked(m_aspectRatio == L"4:3");
+        Aspect21x9Item().IsChecked(m_aspectRatio == L"21:9");
+        Aspect1x1Item().IsChecked(m_aspectRatio == L"1:1");
+        Rotate0Item().IsChecked(m_videoRotate == 0);
+        Rotate90Item().IsChecked(m_videoRotate == 90);
+        Rotate180Item().IsChecked(m_videoRotate == 180);
+        Rotate270Item().IsChecked(m_videoRotate == 270);
     }
 
     void MainWindow::AspectRatio_Click(IInspectable const& sender, RoutedEventArgs const&)
@@ -2585,10 +2897,12 @@ namespace winrt::MpcWin11::implementation
         {
             if (auto tag = item.Tag().try_as<hstring>())
             {
+                m_aspectRatio = std::wstring{ tag->c_str() };
                 if (m_backend)
                 {
-                    m_backend->SetAspectRatio(std::wstring{ tag->c_str() });
+                    m_backend->SetAspectRatio(m_aspectRatio);
                 }
+                SyncAspectRotateUi();
             }
         }
     }
@@ -2600,10 +2914,12 @@ namespace winrt::MpcWin11::implementation
             if (auto tag = item.Tag().try_as<hstring>())
             {
                 int deg = static_cast<int>(std::wcstol(tag->c_str(), nullptr, 10));
+                m_videoRotate = deg;
                 if (m_backend)
                 {
                     m_backend->SetVideoRotate(deg);
                 }
+                SyncAspectRotateUi();
             }
         }
     }
@@ -2692,6 +3008,13 @@ namespace winrt::MpcWin11::implementation
             gam.Value(0);
         });
         dialog.ShowAsync();
+        if (auto dispatcher = DispatcherQueue())
+        {
+            dispatcher.TryEnqueue([bri]()
+            {
+                bri.Focus(FocusState::Programmatic);
+            });
+        }
     }
 
     void MainWindow::AbLoopSetA_Click(IInspectable const&, RoutedEventArgs const&)
@@ -2716,9 +3039,20 @@ namespace winrt::MpcWin11::implementation
         ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"A-B Loop", L"A-B loop cleared.");
     }
 
-    void MainWindow::ToggleDisplayStats_Click(IInspectable const&, RoutedEventArgs const&)
+    void MainWindow::SyncDisplayStatsUi()
     {
-        m_statsMode = (m_statsMode + 1) % 3;
+        StatsOffMenuItem().IsChecked(m_statsMode == 0);
+        StatsFullMenuItem().IsChecked(m_statsMode == 1);
+        StatsCompactMenuItem().IsChecked(m_statsMode == 2);
+        OverflowStatsOffItem().IsChecked(m_statsMode == 0);
+        OverflowStatsFullItem().IsChecked(m_statsMode == 1);
+        OverflowStatsCompactItem().IsChecked(m_statsMode == 2);
+    }
+
+    void MainWindow::SetDisplayStatsMode(int32_t mode)
+    {
+        m_statsMode = std::clamp(mode, 0, 2);
+        SyncDisplayStatsUi();
         if (m_statsMode == 0)
         {
             StatsOverlayCard().Visibility(Visibility::Collapsed);
@@ -2754,10 +3088,27 @@ namespace winrt::MpcWin11::implementation
         m_statsTimer.Start();
     }
 
+    void MainWindow::ToggleDisplayStats_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        SetDisplayStatsMode((m_statsMode + 1) % 3);
+    }
+
+    void MainWindow::DisplayStatsMode_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        if (auto item = sender.try_as<RadioMenuFlyoutItem>())
+        {
+            if (auto tag = item.Tag().try_as<hstring>())
+            {
+                SetDisplayStatsMode(static_cast<int32_t>(std::wcstol(tag->c_str(), nullptr, 10)));
+            }
+        }
+    }
+
     void MainWindow::ToggleVsr_Click(IInspectable const&, RoutedEventArgs const&)
     {
         bool next = !m_settingsStore.Data().EnableNvidiaVsr;
         m_settingsStore.Data().EnableNvidiaVsr = next;
+        VsrToggleItem().IsChecked(next);
         m_settingsStore.Save();
         if (m_backend)
         {
@@ -2788,6 +3139,54 @@ namespace winrt::MpcWin11::implementation
         ToolTipService::SetToolTip(MuteToggle(), box_value(hstring{ L10n("mute") + L" (M)" }));
         ToolTipService::SetToolTip(PlaylistToggle(), box_value(hstring{ L10n("playlist") + L" (Ctrl+7)" }));
         ToolTipService::SetToolTip(FullscreenToggle(), box_value(hstring{ L10n("fullscreen") + L" (F / Alt+Enter)" }));
+        ToolTipService::SetToolTip(OverflowButton(), box_value(hstring{ L10n("more_options") }));
+        ToolTipService::SetToolTip(SpeedButton(), box_value(hstring{ L10n("playback_speed") + L" (Ctrl+Up / Ctrl+Down)" }));
+
+        // UIA names: transport dock
+        Automation::AutomationProperties::SetName(PrevButton(), hstring{ L10n("previous") });
+        Automation::AutomationProperties::SetName(PlayPauseButton(), hstring{ L10n(m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing ? "pause_label" : "play_label") });
+        Automation::AutomationProperties::SetName(NextButton(), hstring{ L10n("next") });
+        Automation::AutomationProperties::SetName(TracksButton(), hstring{ L10n("tracks_subs") });
+        {
+            wchar_t rateLabel[32] = {};
+            std::swprintf(rateLabel, 32, L"%.2gx", m_playbackRate);
+            Automation::AutomationProperties::SetName(SpeedButton(), hstring{ L10n("playback_speed") + L" " + rateLabel });
+        }
+        Automation::AutomationProperties::SetName(MuteToggle(), hstring{ L10n("mute") });
+        Automation::AutomationProperties::SetName(PlaylistToggle(), hstring{ L10n("playlist") });
+        Automation::AutomationProperties::SetName(FullscreenToggle(), hstring{ L10n("fullscreen") });
+        Automation::AutomationProperties::SetName(OverflowButton(), hstring{ L10n("more_options") });
+        SyncRepeatUi();
+
+        // UIA names: playlist header buttons
+        Automation::AutomationProperties::SetName(PlaylistAddButton(), hstring{ L10n("add_file") });
+        ToolTipService::SetToolTip(PlaylistAddButton(), box_value(hstring{ L10n("add_file") }));
+        Automation::AutomationProperties::SetName(PlaylistAddFolderButton(), hstring{ L10n("add_folder") });
+        ToolTipService::SetToolTip(PlaylistAddFolderButton(), box_value(hstring{ L10n("add_folder") }));
+        Automation::AutomationProperties::SetName(PlaylistRemoveButton(), hstring{ L10n("remove_selected") });
+        ToolTipService::SetToolTip(PlaylistRemoveButton(), box_value(hstring{ L10n("remove_selected") }));
+        Automation::AutomationProperties::SetName(PlaylistShuffleButton(), hstring{ L10n("shuffle") });
+        ToolTipService::SetToolTip(PlaylistShuffleButton(), box_value(hstring{ L10n("shuffle") }));
+
+        // UIA names/help: sliders, viewport, playlist, buffering, live region
+        Automation::AutomationProperties::SetName(SeekSlider(), hstring{ L10n("seek_position") });
+        Automation::AutomationProperties::SetHelpText(SeekSlider(), hstring{ L10n("seek_help") });
+        Automation::AutomationProperties::SetName(VolumeSlider(), hstring{ L10n("volume") });
+        Automation::AutomationProperties::SetHelpText(VolumeSlider(), hstring{ L10n("volume_help") });
+        Automation::AutomationProperties::SetName(VideoViewportGrid(), hstring{ L10n("video_viewport") });
+        Automation::AutomationProperties::SetName(NativeMediaPlayerElement(), hstring{ L10n("video_player") });
+        Automation::AutomationProperties::SetName(VideoSwapChainPanel(), hstring{ L10n("video_surface") });
+        Automation::AutomationProperties::SetName(PlaylistListView(), hstring{ L10n("playlist") });
+        Automation::AutomationProperties::SetName(BufferingProgressBar(), hstring{ L10n("buffering") });
+        Automation::AutomationProperties::SetName(PlaybackStateLiveText(), hstring{ L10n("playback_state_name") });
+
+        // Display-stats radio labels (menu bar + overflow)
+        StatsOffMenuItem().Text(hstring{ L10n("stats_off") });
+        StatsFullMenuItem().Text(hstring{ L10n("stats_full") });
+        StatsCompactMenuItem().Text(hstring{ L10n("stats_compact") });
+        OverflowStatsOffItem().Text(hstring{ L10n("stats_off") });
+        OverflowStatsFullItem().Text(hstring{ L10n("stats_full") });
+        OverflowStatsCompactItem().Text(hstring{ L10n("stats_compact") });
     }
 
     void MainWindow::AiPipeline_Click(IInspectable const&, RoutedEventArgs const&)
@@ -2880,6 +3279,13 @@ namespace winrt::MpcWin11::implementation
                 lang);
         });
         dialog.ShowAsync();
+        if (auto dispatcher = DispatcherQueue())
+        {
+            dispatcher.TryEnqueue([cbAsr]()
+            {
+                cbAsr.Focus(FocusState::Programmatic);
+            });
+        }
     }
 
     void MainWindow::RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang)
@@ -3216,6 +3622,7 @@ namespace winrt::MpcWin11::implementation
     {
         bool show = (MainMenuBar().Visibility() != Visibility::Visible);
         ToggleCaptionMenuItem().IsChecked(show);
+        CtxMenuBarItem().IsChecked(show);
         MainMenuBar().Visibility(show ? Visibility::Visible : Visibility::Collapsed);
         m_settingsStore.Data().ShowLegacyMenuBar = show;
     }
@@ -3240,6 +3647,7 @@ namespace winrt::MpcWin11::implementation
         ContentSplitView().IsPaneOpen(open);
         TogglePlaylistItem().IsChecked(open);
         PlaylistToggle().IsChecked(open);
+        CtxPlaylistItem().IsChecked(open);
     }
 
     void MainWindow::ToggleFullscreen_Click(IInspectable const&, RoutedEventArgs const&)
@@ -3265,6 +3673,7 @@ namespace winrt::MpcWin11::implementation
         }
         ToggleFullscreenItem().IsChecked(m_isFullscreen);
         FullscreenToggle().IsChecked(m_isFullscreen);
+        CtxFullscreenItem().IsChecked(m_isFullscreen);
         FullscreenIcon().Glyph(m_isFullscreen ? L"\uE73F" : L"\uE740");
         ResetAutoHideTimer();
     }
@@ -3440,6 +3849,21 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
+    void MainWindow::SyncRepeatUi()
+    {
+        using ::MpcWin11::Core::RepeatMode;
+        using ::MpcWin11::Core::L10n;
+        RepeatMode mode = m_playlistManager.GetRepeatMode();
+        RepeatOffItem().IsChecked(mode == RepeatMode::None);
+        RepeatOneItem().IsChecked(mode == RepeatMode::One);
+        RepeatAllItem().IsChecked(mode == RepeatMode::All);
+        RepeatButton().IsChecked(mode != RepeatMode::None);
+        RepeatIcon().Glyph(mode == RepeatMode::One ? L"\uE8ED" : L"\uE8EE");
+        const char* modeKey = mode == RepeatMode::One ? "repeat_one" : (mode == RepeatMode::All ? "repeat_all" : "repeat_off");
+        Automation::AutomationProperties::SetName(RepeatButton(), hstring{ L10n(modeKey) });
+        ToolTipService::SetToolTip(RepeatButton(), box_value(hstring{ L10n(modeKey) }));
+    }
+
     void MainWindow::RepeatMode_Click(IInspectable const& sender, RoutedEventArgs const&)
     {
         using ::MpcWin11::Core::RepeatMode;
@@ -3464,6 +3888,7 @@ namespace winrt::MpcWin11::implementation
                 }
             }
         }
+        SyncRepeatUi();
     }
 
     void MainWindow::RepeatToggle_Click(IInspectable const&, RoutedEventArgs const&)
@@ -3481,6 +3906,7 @@ namespace winrt::MpcWin11::implementation
         }
         m_playlistManager.SetRepeatMode(next);
         m_settingsStore.Data().RepeatModeIndex = (next == RepeatMode::One) ? 1 : (next == RepeatMode::All ? 2 : 0);
+        SyncRepeatUi();
     }
 
     void MainWindow::Mute_Click(IInspectable const&, RoutedEventArgs const&)

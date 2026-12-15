@@ -9,6 +9,23 @@
     </Window.SystemBackdrop>
 
     <Grid x:Name="RootGrid" AllowDrop="True" DragOver="RootGrid_DragOver" Drop="RootGrid_Drop" SizeChanged="RootGrid_SizeChanged" PointerMoved="RootGrid_PointerMoved" KeyDown="RootGrid_KeyDown">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="Space" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="PageUp" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="PageDown" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="O" Modifiers="Control,Shift" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="Q" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="S" Modifiers="Control,Shift" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="L" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="G" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="J" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="A" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="Number0" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="Number7" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="Enter" Modifiers="Menu" Invoked="RootGridAccelerator_Invoked" />
+        </Grid.KeyboardAccelerators>
         <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView (100% system AcrylicInAppFillColorDefaultBrush) -->
         <SplitView
             x:Name="ContentSplitView"
@@ -19,7 +36,7 @@
             PaneBackground="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
 
             <SplitView.Content>
-                <Grid x:Name="VideoViewportGrid" Background="Transparent" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged" PointerPressed="VideoViewportGrid_PointerPressed">
+                <Grid x:Name="VideoViewportGrid" AutomationProperties.Name="Video viewport" Background="Transparent" IsTabStop="True" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged" PointerPressed="VideoViewportGrid_PointerPressed">
                     <Grid.ContextFlyout>
                         <MenuFlyout>
                             <MenuFlyoutItem Text="Play / Pause" Click="PlayPause_Click">
@@ -44,17 +61,17 @@
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="Menu Bar (Ctrl+0)" Click="ToggleMenuBar_Click" />
-                            <MenuFlyoutItem Text="Fullscreen" Click="ToggleFullscreen_Click">
-                                <MenuFlyoutItem.Icon>
+                            <ToggleMenuFlyoutItem x:Name="CtxMenuBarItem" Text="Menu Bar (Ctrl+0)" IsChecked="False" Click="ToggleMenuBar_Click" />
+                            <ToggleMenuFlyoutItem x:Name="CtxFullscreenItem" Text="Fullscreen" IsChecked="False" Click="ToggleFullscreen_Click">
+                                <ToggleMenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE740;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem Text="Playlist" Click="TogglePlaylist_Click">
-                                <MenuFlyoutItem.Icon>
+                                </ToggleMenuFlyoutItem.Icon>
+                            </ToggleMenuFlyoutItem>
+                            <ToggleMenuFlyoutItem x:Name="CtxPlaylistItem" Text="Playlist" IsChecked="False" Click="TogglePlaylist_Click">
+                                <ToggleMenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE8FD;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
+                                </ToggleMenuFlyoutItem.Icon>
+                            </ToggleMenuFlyoutItem>
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="MediaInfo / Properties..." Click="MediaInfo_Click">
                                 <MenuFlyoutItem.Icon>
@@ -72,14 +89,16 @@
                     <!-- Real native Windows 11 Media Foundation hardware-accelerated video surface -->
                     <MediaPlayerElement
                         x:Name="NativeMediaPlayerElement"
+                        AutomationProperties.Name="Video player"
                         AreTransportControlsEnabled="False"
                         AutoPlay="True"
                         Stretch="Uniform"
                         HorizontalAlignment="Stretch"
-                        VerticalAlignment="Stretch" />
+                        VerticalAlignment="Stretch"
+                        PointerPressed="VideoViewportGrid_PointerPressed" />
 
                     <!-- Native DirectX SwapChainPanel hosting libmpv / DXGI presenter (when MPC_HAS_LIBMPV=1) -->
-                    <SwapChainPanel x:Name="VideoSwapChainPanel" Visibility="Collapsed" />
+                    <SwapChainPanel x:Name="VideoSwapChainPanel" AutomationProperties.Name="Video surface" Visibility="Collapsed" PointerPressed="VideoViewportGrid_PointerPressed" />
                 </Grid>
             </SplitView.Content>
 
@@ -109,9 +128,10 @@
                                 VerticalAlignment="Center"
                                 Margin="4,0,0,0" />
 
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                 <Button
-                                    Width="32" Height="32"
+                                    x:Name="PlaylistAddButton"
+                                    Width="40" Height="40"
                                     Padding="0"
                                     Background="Transparent"
                                     BorderBrush="Transparent"
@@ -119,10 +139,11 @@
                                     ToolTipService.ToolTip="Add file"
                                     AutomationProperties.Name="Add file"
                                     Click="OpenFile_Click">
-                                    <FontIcon Glyph="&#xE710;" FontSize="13" />
+                                    <FontIcon Glyph="&#xE710;" FontSize="16" />
                                 </Button>
                                 <Button
-                                    Width="32" Height="32"
+                                    x:Name="PlaylistAddFolderButton"
+                                    Width="40" Height="40"
                                     Padding="0"
                                     Background="Transparent"
                                     BorderBrush="Transparent"
@@ -130,10 +151,11 @@
                                     ToolTipService.ToolTip="Add folder"
                                     AutomationProperties.Name="Add folder"
                                     Click="OpenFolder_Click">
-                                    <FontIcon Glyph="&#xE838;" FontSize="13" />
+                                    <FontIcon Glyph="&#xE838;" FontSize="16" />
                                 </Button>
                                 <Button
-                                    Width="32" Height="32"
+                                    x:Name="PlaylistRemoveButton"
+                                    Width="40" Height="40"
                                     Padding="0"
                                     Background="Transparent"
                                     BorderBrush="Transparent"
@@ -141,11 +163,11 @@
                                     ToolTipService.ToolTip="Remove selected"
                                     AutomationProperties.Name="Remove selected"
                                     Click="PlaylistRemove_Click">
-                                    <FontIcon Glyph="&#xE74D;" FontSize="13" />
+                                    <FontIcon Glyph="&#xE74D;" FontSize="16" />
                                 </Button>
                                 <ToggleButton
                                     x:Name="PlaylistShuffleButton"
-                                    Width="32" Height="32"
+                                    Width="40" Height="40"
                                     Padding="0"
                                     Background="Transparent"
                                     BorderBrush="Transparent"
@@ -153,13 +175,14 @@
                                     ToolTipService.ToolTip="Shuffle"
                                     AutomationProperties.Name="Shuffle"
                                     Click="PlaylistShuffle_Click">
-                                    <FontIcon Glyph="&#xE8B1;" FontSize="13" />
+                                    <FontIcon Glyph="&#xE8B1;" FontSize="16" />
                                 </ToggleButton>
                             </StackPanel>
                         </Grid>
 
                         <ListView
                             x:Name="PlaylistListView"
+                            AutomationProperties.Name="Playlist"
                             Grid.Row="1"
                             SelectionMode="Extended"
                             CanReorderItems="True"
@@ -234,7 +257,7 @@
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Exit" KeyboardAcceleratorTextOverride="Alt+F4" Click="Exit_Click" />
+                    <MenuFlyoutItem Text="Exit" Click="Exit_Click" />
                 </MenuBarItem>
 
                 <MenuBarItem Title="View">
@@ -243,11 +266,15 @@
                     <ToggleMenuFlyoutItem x:Name="ToggleControlsItem" Text="Controls" IsChecked="True" Click="ToggleControls_Click" />
                     <ToggleMenuFlyoutItem x:Name="TogglePlaylistItem" Text="Playlist" KeyboardAcceleratorTextOverride="Ctrl+7" IsChecked="False" Click="TogglePlaylist_Click" />
                     <MenuFlyoutSeparator />
-                    <ToggleMenuFlyoutItem x:Name="ToggleFullscreenItem" Text="Fullscreen" KeyboardAcceleratorTextOverride="F" IsChecked="False" Click="ToggleFullscreen_Click" />
+                    <ToggleMenuFlyoutItem x:Name="ToggleFullscreenItem" Text="Fullscreen" IsChecked="False" Click="ToggleFullscreen_Click" />
                     <ToggleMenuFlyoutItem x:Name="ToggleOnTopItem" Text="Always on Top" KeyboardAcceleratorTextOverride="Ctrl+A" IsChecked="False" Click="ToggleOnTop_Click" />
-                    <MenuFlyoutItem Text="Display Stats (Ctrl+J)" KeyboardAcceleratorTextOverride="Ctrl+J" Click="ToggleDisplayStats_Click" />
+                    <MenuFlyoutSubItem Text="Display Stats (Ctrl+J)">
+                        <RadioMenuFlyoutItem x:Name="StatsOffMenuItem" Text="Off" GroupName="DisplayStatsMenu" Tag="0" IsChecked="True" Click="DisplayStatsMode_Click" />
+                        <RadioMenuFlyoutItem x:Name="StatsFullMenuItem" Text="Full" GroupName="DisplayStatsMenu" Tag="1" Click="DisplayStatsMode_Click" />
+                        <RadioMenuFlyoutItem x:Name="StatsCompactMenuItem" Text="Compact" GroupName="DisplayStatsMenu" Tag="2" Click="DisplayStatsMode_Click" />
+                    </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Options..." KeyboardAcceleratorTextOverride="O" Click="OpenSettings_Click">
+                    <MenuFlyoutItem Text="Options..." Click="OpenSettings_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE713;" />
                         </MenuFlyoutItem.Icon>
@@ -278,25 +305,25 @@
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
                     <MenuFlyoutSubItem Text="Playback Rate">
-                        <RadioMenuFlyoutItem Text="0.5x" GroupName="PlaybackRate" Tag="0.5" Click="PlaybackRate_Click" />
-                        <RadioMenuFlyoutItem Text="0.75x" GroupName="PlaybackRate" Tag="0.75" Click="PlaybackRate_Click" />
-                        <RadioMenuFlyoutItem Text="1.0x (Normal)" GroupName="PlaybackRate" Tag="1.0" IsChecked="True" Click="PlaybackRate_Click" />
-                        <RadioMenuFlyoutItem Text="1.25x" GroupName="PlaybackRate" Tag="1.25" Click="PlaybackRate_Click" />
-                        <RadioMenuFlyoutItem Text="1.5x" GroupName="PlaybackRate" Tag="1.5" Click="PlaybackRate_Click" />
-                        <RadioMenuFlyoutItem Text="2.0x" GroupName="PlaybackRate" Tag="2.0" Click="PlaybackRate_Click" />
+                        <RadioMenuFlyoutItem x:Name="PlaybackRate05Item" Text="0.5x" GroupName="PlaybackRate" Tag="0.5" Click="PlaybackRate_Click" />
+                        <RadioMenuFlyoutItem x:Name="PlaybackRate075Item" Text="0.75x" GroupName="PlaybackRate" Tag="0.75" Click="PlaybackRate_Click" />
+                        <RadioMenuFlyoutItem x:Name="PlaybackRate10Item" Text="1.0x (Normal)" GroupName="PlaybackRate" Tag="1.0" IsChecked="True" Click="PlaybackRate_Click" />
+                        <RadioMenuFlyoutItem x:Name="PlaybackRate125Item" Text="1.25x" GroupName="PlaybackRate" Tag="1.25" Click="PlaybackRate_Click" />
+                        <RadioMenuFlyoutItem x:Name="PlaybackRate15Item" Text="1.5x" GroupName="PlaybackRate" Tag="1.5" Click="PlaybackRate_Click" />
+                        <RadioMenuFlyoutItem x:Name="PlaybackRate20Item" Text="2.0x" GroupName="PlaybackRate" Tag="2.0" Click="PlaybackRate_Click" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSubItem Text="Repeat">
-                        <RadioMenuFlyoutItem Text="Off" GroupName="RepeatMode" Tag="none" IsChecked="True" Click="RepeatMode_Click" />
-                        <RadioMenuFlyoutItem Text="Repeat One" GroupName="RepeatMode" Tag="one" Click="RepeatMode_Click" />
-                        <RadioMenuFlyoutItem Text="Repeat All" GroupName="RepeatMode" Tag="all" Click="RepeatMode_Click" />
+                        <RadioMenuFlyoutItem x:Name="RepeatOffItem" Text="Off" GroupName="RepeatMode" Tag="none" IsChecked="True" Click="RepeatMode_Click" />
+                        <RadioMenuFlyoutItem x:Name="RepeatOneItem" Text="Repeat One" GroupName="RepeatMode" Tag="one" Click="RepeatMode_Click" />
+                        <RadioMenuFlyoutItem x:Name="RepeatAllItem" Text="Repeat All" GroupName="RepeatMode" Tag="all" Click="RepeatMode_Click" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
-                    <ToggleMenuFlyoutItem x:Name="MenuMuteItem" Text="Mute" KeyboardAcceleratorTextOverride="M" IsChecked="False" Click="Mute_Click" />
+                    <ToggleMenuFlyoutItem x:Name="MenuMuteItem" Text="Mute" IsChecked="False" Click="Mute_Click" />
                 </MenuBarItem>
 
                 <MenuBarItem Title="Navigate">
-                    <MenuFlyoutItem Text="Step Backward" KeyboardAcceleratorTextOverride="Ctrl+Left" Click="StepBackward_Click" />
-                    <MenuFlyoutItem Text="Step Forward" KeyboardAcceleratorTextOverride="Ctrl+Right" Click="StepForward_Click" />
+                    <MenuFlyoutItem Text="Step Backward" Click="StepBackward_Click" />
+                    <MenuFlyoutItem Text="Step Forward" Click="StepForward_Click" />
                     <MenuFlyoutSeparator />
                     <MenuFlyoutSubItem x:Name="VideoTrackSubMenu" Text="Video Track">
                         <MenuFlyoutItem Text="(No Tracks)" IsEnabled="False" />
@@ -391,7 +418,7 @@
             BorderThickness="1"
             PointerEntered="TransportDock_PointerEntered"
             PointerExited="TransportDock_PointerExited">
-            <Grid x:Name="ControlsContainer" MinHeight="36">
+            <Grid x:Name="ControlsContainer" MinHeight="40">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -400,10 +427,10 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- Left: Pure native 32x32 Button transport group (mathematically centered icons) -->
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
                     <Button
                         x:Name="PrevButton"
-                        Width="32" Height="32"
+                        Width="40" Height="40"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -414,11 +441,11 @@
                         ToolTipService.ToolTip="Previous (Page Up)"
                         AutomationProperties.Name="Previous"
                         Click="Previous_Click">
-                        <FontIcon Glyph="&#xE892;" FontSize="14" />
+                        <FontIcon Glyph="&#xE892;" FontSize="16" />
                     </Button>
                     <Button
                         x:Name="PlayPauseButton"
-                        Width="32" Height="32"
+                        Width="40" Height="40"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -429,11 +456,11 @@
                         ToolTipService.ToolTip="Play / Pause (Space)"
                         AutomationProperties.Name="Play"
                         Click="PlayPause_Click">
-                        <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="14" />
+                        <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="16" />
                     </Button>
                     <Button
                         x:Name="NextButton"
-                        Width="32" Height="32"
+                        Width="40" Height="40"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -444,7 +471,7 @@
                         ToolTipService.ToolTip="Next (Page Down)"
                         AutomationProperties.Name="Next"
                         Click="Next_Click">
-                        <FontIcon Glyph="&#xE893;" FontSize="14" />
+                        <FontIcon Glyph="&#xE893;" FontSize="16" />
                     </Button>
                 </StackPanel>
 
@@ -465,6 +492,7 @@
                         VerticalAlignment="Center"
                         HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Seek position"
+                        AutomationProperties.HelpText="Left/right arrows step the position"
                         ValueChanged="SeekSlider_ValueChanged" />
                 </Grid>
 
@@ -479,10 +507,10 @@
                     Margin="0,0,6,0" />
 
                 <!-- Right: Tracks (Video/Audio/Subs) + Speed + Mute + compact Volume + Playlist + Fullscreen + Overflow Menu -->
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
                     <Button
                         x:Name="TracksButton"
-                        Width="32" Height="32"
+                        Width="40" Height="40"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -492,7 +520,7 @@
                         VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Audio, Video &amp; Subtitles"
                         AutomationProperties.Name="Tracks and Subtitles">
-                        <FontIcon Glyph="&#xED1E;" FontSize="14" />
+                        <FontIcon Glyph="&#xED1E;" FontSize="16" />
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
                                 <MenuFlyoutSubItem x:Name="DockVideoTrackSubMenu" Text="Video Track">
@@ -526,7 +554,7 @@
                     </Button>
                     <Button
                         x:Name="SpeedButton"
-                        Height="32"
+                        Height="40"
                         MinWidth="40"
                         Padding="6,0"
                         Background="Transparent"
@@ -539,20 +567,35 @@
                         AutomationProperties.Name="Playback speed 1.0x">
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
-                                <RadioMenuFlyoutItem Text="0.25x" GroupName="DockRate" Tag="0.25" Click="PlaybackRate_Click" />
-                                <RadioMenuFlyoutItem Text="0.5x" GroupName="DockRate" Tag="0.5" Click="PlaybackRate_Click" />
-                                <RadioMenuFlyoutItem Text="0.75x" GroupName="DockRate" Tag="0.75" Click="PlaybackRate_Click" />
-                                <RadioMenuFlyoutItem Text="1.0x" GroupName="DockRate" Tag="1.0" IsChecked="True" Click="PlaybackRate_Click" />
-                                <RadioMenuFlyoutItem Text="1.25x" GroupName="DockRate" Tag="1.25" Click="PlaybackRate_Click" />
-                                <RadioMenuFlyoutItem Text="1.5x" GroupName="DockRate" Tag="1.5" Click="PlaybackRate_Click" />
-                                <RadioMenuFlyoutItem Text="2.0x" GroupName="DockRate" Tag="2.0" Click="PlaybackRate_Click" />
-                                <RadioMenuFlyoutItem Text="3.0x" GroupName="DockRate" Tag="3.0" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem x:Name="DockRate025Item" Text="0.25x" GroupName="DockRate" Tag="0.25" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem x:Name="DockRate05Item" Text="0.5x" GroupName="DockRate" Tag="0.5" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem x:Name="DockRate075Item" Text="0.75x" GroupName="DockRate" Tag="0.75" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem x:Name="DockRate10Item" Text="1.0x" GroupName="DockRate" Tag="1.0" IsChecked="True" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem x:Name="DockRate125Item" Text="1.25x" GroupName="DockRate" Tag="1.25" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem x:Name="DockRate15Item" Text="1.5x" GroupName="DockRate" Tag="1.5" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem x:Name="DockRate20Item" Text="2.0x" GroupName="DockRate" Tag="2.0" Click="PlaybackRate_Click" />
+                                <RadioMenuFlyoutItem x:Name="DockRate30Item" Text="3.0x" GroupName="DockRate" Tag="3.0" Click="PlaybackRate_Click" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
                     <ToggleButton
+                        x:Name="RepeatButton"
+                        Width="40" Height="40"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        ToolTipService.ToolTip="Repeat off"
+                        AutomationProperties.Name="Repeat off"
+                        Click="RepeatToggle_Click">
+                        <FontIcon x:Name="RepeatIcon" Glyph="&#xE8EE;" FontSize="16" />
+                    </ToggleButton>
+                    <ToggleButton
                         x:Name="MuteToggle"
-                        Width="32" Height="32"
+                        Width="40" Height="40"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -563,7 +606,7 @@
                         ToolTipService.ToolTip="Mute (M)"
                         AutomationProperties.Name="Mute"
                         Click="Mute_Click">
-                        <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="14" />
+                        <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="16" />
                     </ToggleButton>
                     <Slider
                         x:Name="VolumeSlider"
@@ -577,10 +620,11 @@
                         IsThumbToolTipEnabled="True"
                         VerticalAlignment="Center"
                         AutomationProperties.Name="Volume"
+                        AutomationProperties.HelpText="Up/down arrows change volume"
                         ValueChanged="VolumeSlider_ValueChanged" />
                     <ToggleButton
                         x:Name="PlaylistToggle"
-                        Width="32" Height="32"
+                        Width="40" Height="40"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -591,11 +635,11 @@
                         ToolTipService.ToolTip="Playlist (Ctrl+7)"
                         AutomationProperties.Name="Playlist"
                         Click="TogglePlaylist_Click">
-                        <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                        <FontIcon Glyph="&#xE8FD;" FontSize="16" />
                     </ToggleButton>
                     <ToggleButton
                         x:Name="FullscreenToggle"
-                        Width="32" Height="32"
+                        Width="40" Height="40"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -606,10 +650,11 @@
                         ToolTipService.ToolTip="Fullscreen (Alt+Enter)"
                         AutomationProperties.Name="Fullscreen"
                         Click="ToggleFullscreen_Click">
-                        <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="14" />
+                        <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="16" />
                     </ToggleButton>
                     <Button
-                        Width="32" Height="32"
+                        x:Name="OverflowButton"
+                        Width="40" Height="40"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -619,7 +664,7 @@
                         VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="More options"
                         AutomationProperties.Name="More options">
-                        <FontIcon Glyph="&#xE712;" FontSize="14" />
+                        <FontIcon Glyph="&#xE712;" FontSize="16" />
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
                                 <MenuFlyoutItem Text="Open File..." Click="OpenFile_Click">
@@ -644,23 +689,23 @@
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutSubItem Text="Video Frame">
-                                    <MenuFlyoutSubItem Text="Aspect Ratio">
-                                        <RadioMenuFlyoutItem Text="Auto (Default)" GroupName="AspectRatio" Tag="" IsChecked="True" Click="AspectRatio_Click" />
-                                        <RadioMenuFlyoutItem Text="16:9" GroupName="AspectRatio" Tag="16:9" Click="AspectRatio_Click" />
-                                        <RadioMenuFlyoutItem Text="4:3" GroupName="AspectRatio" Tag="4:3" Click="AspectRatio_Click" />
-                                        <RadioMenuFlyoutItem Text="21:9" GroupName="AspectRatio" Tag="21:9" Click="AspectRatio_Click" />
-                                        <RadioMenuFlyoutItem Text="1:1" GroupName="AspectRatio" Tag="1:1" Click="AspectRatio_Click" />
+                                    <MenuFlyoutSubItem x:Name="AspectRatioSubItem" Text="Aspect Ratio">
+                                        <RadioMenuFlyoutItem x:Name="AspectAutoItem" Text="Auto (Default)" GroupName="AspectRatio" Tag="" IsChecked="True" Click="AspectRatio_Click" />
+                                        <RadioMenuFlyoutItem x:Name="Aspect16x9Item" Text="16:9" GroupName="AspectRatio" Tag="16:9" Click="AspectRatio_Click" />
+                                        <RadioMenuFlyoutItem x:Name="Aspect4x3Item" Text="4:3" GroupName="AspectRatio" Tag="4:3" Click="AspectRatio_Click" />
+                                        <RadioMenuFlyoutItem x:Name="Aspect21x9Item" Text="21:9" GroupName="AspectRatio" Tag="21:9" Click="AspectRatio_Click" />
+                                        <RadioMenuFlyoutItem x:Name="Aspect1x1Item" Text="1:1" GroupName="AspectRatio" Tag="1:1" Click="AspectRatio_Click" />
                                     </MenuFlyoutSubItem>
-                                    <MenuFlyoutSubItem Text="Rotate">
-                                        <RadioMenuFlyoutItem Text="0 deg" GroupName="VideoRotate" Tag="0" IsChecked="True" Click="RotateVideo_Click" />
-                                        <RadioMenuFlyoutItem Text="90 deg" GroupName="VideoRotate" Tag="90" Click="RotateVideo_Click" />
-                                        <RadioMenuFlyoutItem Text="180 deg" GroupName="VideoRotate" Tag="180" Click="RotateVideo_Click" />
-                                        <RadioMenuFlyoutItem Text="270 deg" GroupName="VideoRotate" Tag="270" Click="RotateVideo_Click" />
+                                    <MenuFlyoutSubItem x:Name="VideoRotateSubItem" Text="Rotate">
+                                        <RadioMenuFlyoutItem x:Name="Rotate0Item" Text="0 deg" GroupName="VideoRotate" Tag="0" IsChecked="True" Click="RotateVideo_Click" />
+                                        <RadioMenuFlyoutItem x:Name="Rotate90Item" Text="90 deg" GroupName="VideoRotate" Tag="90" Click="RotateVideo_Click" />
+                                        <RadioMenuFlyoutItem x:Name="Rotate180Item" Text="180 deg" GroupName="VideoRotate" Tag="180" Click="RotateVideo_Click" />
+                                        <RadioMenuFlyoutItem x:Name="Rotate270Item" Text="270 deg" GroupName="VideoRotate" Tag="270" Click="RotateVideo_Click" />
                                     </MenuFlyoutSubItem>
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="Zoom In (+10%)" Click="ZoomIn_Click" />
-                                    <MenuFlyoutItem Text="Zoom Out (-10%)" Click="ZoomOut_Click" />
-                                    <MenuFlyoutItem Text="Reset Zoom" Click="ZoomReset_Click" />
+                                    <MenuFlyoutItem x:Name="OverflowZoomInItem" Text="Zoom In (+10%)" Click="ZoomIn_Click" />
+                                    <MenuFlyoutItem x:Name="OverflowZoomOutItem" Text="Zoom Out (-10%)" Click="ZoomOut_Click" />
+                                    <MenuFlyoutItem x:Name="OverflowZoomResetItem" Text="Reset Zoom" Click="ZoomReset_Click" />
                                     <MenuFlyoutSeparator />
                                     <MenuFlyoutItem Text="Color / EQ..." Click="ColorEq_Click" />
                                 </MenuFlyoutSubItem>
@@ -676,16 +721,16 @@
                                         <FontIcon Glyph="&#xE71A;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Display Stats (Ctrl+J)" Click="ToggleDisplayStats_Click">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE9D2;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Toggle NVIDIA RTX VSR (V)" Click="ToggleVsr_Click">
-                                    <MenuFlyoutItem.Icon>
+                                <MenuFlyoutSubItem Text="Display Stats (Ctrl+J)">
+                                    <RadioMenuFlyoutItem x:Name="OverflowStatsOffItem" Text="Off" GroupName="DisplayStatsOverflow" Tag="0" IsChecked="True" Click="DisplayStatsMode_Click" />
+                                    <RadioMenuFlyoutItem x:Name="OverflowStatsFullItem" Text="Full" GroupName="DisplayStatsOverflow" Tag="1" Click="DisplayStatsMode_Click" />
+                                    <RadioMenuFlyoutItem x:Name="OverflowStatsCompactItem" Text="Compact" GroupName="DisplayStatsOverflow" Tag="2" Click="DisplayStatsMode_Click" />
+                                </MenuFlyoutSubItem>
+                                <ToggleMenuFlyoutItem x:Name="VsrToggleItem" Text="NVIDIA RTX VSR (V)" IsChecked="True" Click="ToggleVsr_Click">
+                                    <ToggleMenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE7F4;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
+                                    </ToggleMenuFlyoutItem.Icon>
+                                </ToggleMenuFlyoutItem>
                                 <MenuFlyoutItem Text="Menu Bar (Ctrl+0)" Click="ToggleMenuBar_Click" />
                                 <MenuFlyoutItem Text="MediaInfo / Properties..." Click="MediaInfo_Click">
                                     <MenuFlyoutItem.Icon>
@@ -727,9 +772,21 @@
                         HorizontalAlignment="Center"
                         Style="{StaticResource CaptionTextBlockStyle}"
                         AutomationProperties.LiveSetting="Polite" />
-                    <ProgressBar x:Name="BufferingProgressBar" IsIndeterminate="True" Visibility="Collapsed" />
+                    <ProgressBar x:Name="BufferingProgressBar" AutomationProperties.Name="Buffering…" IsIndeterminate="True" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
         </Grid>
+
+        <!-- Visually hidden polite live region: playback state changes only (2.4) -->
+        <TextBlock
+            x:Name="PlaybackStateLiveText"
+            Width="1"
+            Height="1"
+            Opacity="0"
+            IsHitTestVisible="False"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            AutomationProperties.Name="Playback state"
+            AutomationProperties.LiveSetting="Polite" />
     </Grid>
 </Window>
