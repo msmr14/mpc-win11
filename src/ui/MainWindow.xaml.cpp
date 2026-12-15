@@ -93,6 +93,16 @@ namespace winrt::MpcWin11::implementation
                     {
                         m_appWindow.SetIcon(GetIconIdFromIcon(hIcon));
                     }
+
+                    // Initialize Windows 11 taskbar progress indicator (ITaskbarList3)
+                    winrt::com_ptr<ITaskbarList3> tb;
+                    if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(tb.put()))) && tb)
+                    {
+                        if (SUCCEEDED(tb->HrInit()))
+                        {
+                            m_taskbarList = std::move(tb);
+                        }
+                    }
                 }
             }
         }
@@ -313,9 +323,100 @@ namespace winrt::MpcWin11::implementation
             dispatcher.TryEnqueue([this, mapped]() { UpdatePlaybackStateUi(mapped); });
         });
 
+        m_mediaPlayer.SystemMediaTransportControls().IsEnabled(m_settingsStore.Data().EnableSmtc);
+        m_mediaPlayer.CommandManager().NextReceived([this, dispatcher](auto const&, auto const&)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([this]() { Next_Click(nullptr, nullptr); });
+            }
+        });
+        m_mediaPlayer.CommandManager().PreviousReceived([this, dispatcher](auto const&, auto const&)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([this]() { Previous_Click(nullptr, nullptr); });
+            }
+        });
+
         NativeMediaPlayerElement().SetMediaPlayer(m_mediaPlayer);
         StartPositionTimer();
         StartAutoHideTimer();
+    }
+
+    void MainWindow::UpdateSmtcMetadata(std::wstring const& title)
+    {
+        if (!m_mediaPlayer)
+        {
+            return;
+        }
+        auto smtc = m_mediaPlayer.SystemMediaTransportControls();
+        smtc.IsEnabled(m_settingsStore.Data().EnableSmtc);
+        if (!m_settingsStore.Data().EnableSmtc)
+        {
+            return;
+        }
+        auto updater = smtc.DisplayUpdater();
+        updater.Type(winrt::Windows::Media::MediaPlaybackType::Video);
+        updater.VideoProperties().Title(hstring{ title });
+        updater.Update();
+    }
+
+    void MainWindow::UpdateTaskbarProgress(double seconds, double duration)
+    {
+        if (!m_taskbarList || !m_appWindow)
+        {
+            return;
+        }
+        HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
+        if (!hwnd)
+        {
+            return;
+        }
+        if (!m_settingsStore.Data().EnableTaskbarProgress || duration <= 0.0)
+        {
+            m_taskbarList->SetProgressState(hwnd, TBPF_NOPROGRESS);
+            return;
+        }
+        const uint64_t completed = static_cast<uint64_t>(seconds * 100.0);
+        const uint64_t total = static_cast<uint64_t>(duration * 100.0);
+        m_taskbarList->SetProgressValue(hwnd, completed, total);
+    }
+
+    void MainWindow::UpdateTaskbarState(::MpcWin11::Playback::PlaybackState state)
+    {
+        if (!m_taskbarList || !m_appWindow)
+        {
+            return;
+        }
+        HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
+        if (!hwnd)
+        {
+            return;
+        }
+        if (!m_settingsStore.Data().EnableTaskbarProgress)
+        {
+            m_taskbarList->SetProgressState(hwnd, TBPF_NOPROGRESS);
+            return;
+        }
+        switch (state)
+        {
+        case ::MpcWin11::Playback::PlaybackState::Playing:
+            m_taskbarList->SetProgressState(hwnd, TBPF_NORMAL);
+            break;
+        case ::MpcWin11::Playback::PlaybackState::Paused:
+            m_taskbarList->SetProgressState(hwnd, TBPF_PAUSED);
+            break;
+        case ::MpcWin11::Playback::PlaybackState::Error:
+            m_taskbarList->SetProgressState(hwnd, TBPF_ERROR);
+            break;
+        case ::MpcWin11::Playback::PlaybackState::Loading:
+            m_taskbarList->SetProgressState(hwnd, TBPF_INDETERMINATE);
+            break;
+        default:
+            m_taskbarList->SetProgressState(hwnd, TBPF_NOPROGRESS);
+            break;
+        }
     }
 
     void MainWindow::StartAutoHideTimer()
@@ -355,7 +456,7 @@ namespace winrt::MpcWin11::implementation
         if (m_autoHideTimer)
         {
             m_autoHideTimer.Stop();
-            if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing)
+            if (m_settingsStore.Data().AutoHideControls && m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing)
             {
                 m_autoHideTimer.Start();
             }
@@ -495,6 +596,33 @@ namespace winrt::MpcWin11::implementation
         ToggleCaptionMenuItem().IsChecked(settings.ShowLegacyMenuBar);
         MainMenuBar().Visibility(settings.ShowLegacyMenuBar ? Visibility::Visible : Visibility::Collapsed);
 
+        // Apply native ThemeMode (0=System, 1=Dark, 2=Light)
+        if (settings.ThemeMode == 1) RootGrid().RequestedTheme(ElementTheme::Dark);
+        else if (settings.ThemeMode == 2) RootGrid().RequestedTheme(ElementTheme::Light);
+        else RootGrid().RequestedTheme(ElementTheme::Default);
+
+        // Apply native video scaling mode (0=Uniform, 1=UniformToFill, 2=Fill)
+        if (settings.StretchMode == 1) NativeMediaPlayerElement().Stretch(Media::Stretch::UniformToFill);
+        else if (settings.StretchMode == 2) NativeMediaPlayerElement().Stretch(Media::Stretch::Fill);
+        else NativeMediaPlayerElement().Stretch(Media::Stretch::Uniform);
+
+        // Apply default repeat mode
+        using ::MpcWin11::Core::RepeatMode;
+        RepeatMode rm = RepeatMode::None;
+        if (settings.RepeatModeIndex == 1) rm = RepeatMode::One;
+        else if (settings.RepeatModeIndex == 2) rm = RepeatMode::All;
+        m_playlistManager.SetRepeatMode(rm);
+        RepeatToggle().IsChecked(rm != RepeatMode::None);
+
+        // Sync SMTC and AutoPlay
+        if (m_mediaPlayer)
+        {
+            m_mediaPlayer.AutoPlay(settings.AutoPlayOnOpen);
+            m_mediaPlayer.SystemMediaTransportControls().IsEnabled(settings.EnableSmtc);
+        }
+
+        UpdateTaskbarState(m_playbackState);
+
         ToggleOnTopItem().IsChecked(settings.AlwaysOnTop);
         ToggleSeekBarItem().IsChecked(settings.ShowSeekBar);
         SeekBarContainer().Visibility(settings.ShowSeekBar ? Visibility::Visible : Visibility::Collapsed);
@@ -630,6 +758,7 @@ namespace winrt::MpcWin11::implementation
         std::filesystem::path p(uriOrPath);
         std::wstring title = p.has_filename() ? p.filename().wstring() : uriOrPath;
         AppTitleBar().Title(hstring{ title });
+        UpdateSmtcMetadata(title);
 
         if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
@@ -686,6 +815,7 @@ namespace winrt::MpcWin11::implementation
     void MainWindow::UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state)
     {
         m_playbackState = state;
+        UpdateTaskbarState(state);
         if (m_positionTimer)
         {
             if (state == ::MpcWin11::Playback::PlaybackState::Playing)
@@ -753,6 +883,7 @@ namespace winrt::MpcWin11::implementation
 
         std::wstring timeText = FormatTime(seconds) + L" / " + FormatTime(duration);
         TimeTextBlock().Text(hstring{ timeText });
+        UpdateTaskbarProgress(seconds, duration);
     }
 
     void MainWindow::UpdateTracksUi(std::vector<::MpcWin11::Playback::TrackInfo> const& tracks)
@@ -883,6 +1014,7 @@ namespace winrt::MpcWin11::implementation
         const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
         const bool shift = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
 
+        const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
         switch (e.Key())
         {
         case VirtualKey::Space:
@@ -912,11 +1044,11 @@ namespace winrt::MpcWin11::implementation
             e.Handled(true);
             break;
         case VirtualKey::Left:
-            SeekByDelta(ctrl ? -1.0 / 30.0 : (shift ? -1.0 : -5.0));
+            SeekByDelta(ctrl ? -1.0 / 30.0 : (shift ? -1.0 : -seekStep));
             e.Handled(true);
             break;
         case VirtualKey::Right:
-            SeekByDelta(ctrl ? 1.0 / 30.0 : (shift ? 1.0 : 5.0));
+            SeekByDelta(ctrl ? 1.0 / 30.0 : (shift ? 1.0 : seekStep));
             e.Handled(true);
             break;
         case VirtualKey::Up:
@@ -956,6 +1088,16 @@ namespace winrt::MpcWin11::implementation
             break;
         default:
             break;
+        }
+    }
+
+    void MainWindow::VideoViewportGrid_Tapped(IInspectable const&, TappedRoutedEventArgs const& e)
+    {
+        if (m_settingsStore.Data().SingleClickPlayPause)
+        {
+            PlayPause_Click(nullptr, nullptr);
+            ResetAutoHideTimer();
+            e.Handled(true);
         }
     }
 

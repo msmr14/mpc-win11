@@ -16,8 +16,16 @@ namespace MpcWin11::Config
         bool Muted = false;
         bool RememberPosition = true;
         bool AutoPlayOnOpen = true;
+        bool SingleClickPlayPause = true;
+        bool AutoHideControls = true;
+        bool EnableSmtc = true;
+        bool EnableTaskbarProgress = true;
+        int32_t SeekStepSeconds = 5;
+        int32_t RepeatModeIndex = 0; // 0=Off, 1=One, 2=All
+        int32_t ThemeMode = 0;       // 0=System, 1=Dark, 2=Light
+        int32_t StretchMode = 0;     // 0=Uniform, 1=UniformToFill, 2=Fill
         std::wstring HardwareDecoding = L"auto-safe";
-        bool EnableNvidiaVsr = false;
+        bool EnableNvidiaVsr = true;
         std::wstring ActiveShaderPreset;
 
         // Window & UI

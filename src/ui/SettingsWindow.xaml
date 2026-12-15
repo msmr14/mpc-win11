@@ -117,6 +117,66 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Auto-hide controls &amp; cursor" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Hide floating dock and mouse cursor after 3 seconds during playback" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="AutoHideToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Play / Pause on video click" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Toggle playback when clicking the video surface (double-click for Fullscreen)" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="SingleClickPlayToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Always on top" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Keep the player window above other windows (Ctrl+A)" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="AlwaysOnTopToggle" Grid.Column="1" IsOn="False" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Windows media controls (SMTC)" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Show title and Play/Pause/Prev/Next in Windows 11 volume flyout &amp; media keys" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="SmtcToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Enhanced taskbar progress" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Show playback progress on the Windows 11 taskbar button" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="TaskbarProgressToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
                                         <TextBlock Text="Theme" Style="{StaticResource BodyTextBlockStyle}" />
                                         <TextBlock Text="Follow Windows 11 system theme or force Dark/Light" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
@@ -212,7 +272,23 @@
                                         <TextBlock Text="NVIDIA RTX Video Super Resolution (VSR)" Style="{StaticResource BodyTextBlockStyle}" />
                                         <TextBlock Text="Native d3d11vpp AI upscaling (requires RTX GPU, NVIDIA driver, and libmpv backend)" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
-                                    <ToggleSwitch x:Name="NvidiaVsrToggle" Grid.Column="1" IsOn="False" />
+                                    <ToggleSwitch x:Name="NvidiaVsrToggle" Grid.Column="1" IsOn="True" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Video scaling mode" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Aspect ratio behavior inside the borderless window" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ComboBox x:Name="StretchComboBox" Grid.Column="1" Width="180" SelectedIndex="0">
+                                        <ComboBoxItem Content="Fit (Uniform)" />
+                                        <ComboBoxItem Content="Crop / Fill frame" />
+                                        <ComboBoxItem Content="Stretch" />
+                                    </ComboBox>
                                 </Grid>
                             </StackPanel>
                         </Expander>

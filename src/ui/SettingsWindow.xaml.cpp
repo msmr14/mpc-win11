@@ -49,6 +49,15 @@ namespace winrt::MpcWin11::implementation
 
         RememberPositionToggle().IsOn(s.RememberPosition);
         LegacyMenuBarToggle().IsOn(s.ShowLegacyMenuBar);
+        AutoHideToggle().IsOn(s.AutoHideControls);
+        SingleClickPlayToggle().IsOn(s.SingleClickPlayPause);
+        AlwaysOnTopToggle().IsOn(s.AlwaysOnTop);
+        SmtcToggle().IsOn(s.EnableSmtc);
+        TaskbarProgressToggle().IsOn(s.EnableTaskbarProgress);
+        ThemeComboBox().SelectedIndex(s.ThemeMode >= 0 && s.ThemeMode <= 2 ? s.ThemeMode : 0);
+        SeekStepNumberBox().Value(static_cast<double>(s.SeekStepSeconds > 0 ? s.SeekStepSeconds : 5));
+        RepeatModeComboBox().SelectedIndex(s.RepeatModeIndex >= 0 && s.RepeatModeIndex <= 2 ? s.RepeatModeIndex : 0);
+        StretchComboBox().SelectedIndex(s.StretchMode >= 0 && s.StretchMode <= 2 ? s.StretchMode : 0);
         BackendComboBox().SelectedIndex(s.PreferredBackend == L"mf" ? 1 : 0);
         HwDecToggle().IsOn(s.HardwareDecoding != L"no");
         NvidiaVsrToggle().IsOn(s.EnableNvidiaVsr);
@@ -60,6 +69,16 @@ namespace winrt::MpcWin11::implementation
 
         s.RememberPosition = RememberPositionToggle().IsOn();
         s.ShowLegacyMenuBar = LegacyMenuBarToggle().IsOn();
+        s.AutoHideControls = AutoHideToggle().IsOn();
+        s.SingleClickPlayPause = SingleClickPlayToggle().IsOn();
+        s.AlwaysOnTop = AlwaysOnTopToggle().IsOn();
+        s.EnableSmtc = SmtcToggle().IsOn();
+        s.EnableTaskbarProgress = TaskbarProgressToggle().IsOn();
+        s.ThemeMode = ThemeComboBox().SelectedIndex() >= 0 ? ThemeComboBox().SelectedIndex() : 0;
+        double step = SeekStepNumberBox().Value();
+        s.SeekStepSeconds = (step >= 1.0 && step <= 120.0) ? static_cast<int32_t>(step) : 5;
+        s.RepeatModeIndex = RepeatModeComboBox().SelectedIndex() >= 0 ? RepeatModeComboBox().SelectedIndex() : 0;
+        s.StretchMode = StretchComboBox().SelectedIndex() >= 0 ? StretchComboBox().SelectedIndex() : 0;
         s.PreferredBackend = (BackendComboBox().SelectedIndex() == 1) ? L"mf" : L"mpv";
         s.HardwareDecoding = HwDecToggle().IsOn() ? L"auto-safe" : L"no";
         s.EnableNvidiaVsr = NvidiaVsrToggle().IsOn();
