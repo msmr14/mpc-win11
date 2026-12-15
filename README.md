@@ -1,34 +1,102 @@
-# MPC-Win11
+<div align="center">
+  <img src="Assets/app.png" width="96" height="96" alt="MPC-HC Win11 Logo" />
+  <h1>MPC-HC Win11</h1>
+  <p><b>Native Windows 11 WinUI 3 (C++20 / C++/WinRT) media player powered by libmpv, D3D11 RTX VSR, and on-device live AI subtitles.</b></p>
 
-A modern, native Windows 11 x64 rewrite of MPC-HC built with 100% first-party WinUI 3 controls (Windows App SDK `2.7.2`) and C++/WinRT (`C++20`).
+  <p>
+    <a href="https://github.com/msmr14/mpc-win11/releases/latest">
+      <img src="https://img.shields.io/github/v/release/msmr14/mpc-win11?style=flat-square&color=0078D4&label=Release" alt="Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Windows%2011-x64-0078D4?style=flat-square&logo=windows11&logoColor=white" alt="Windows 11 x64" />
+    <img src="https://img.shields.io/badge/C%2B%2B20-WinUI%203-5C2D91?style=flat-square&logo=cplusplus&logoColor=white" alt="C++20 WinUI 3" />
+    <img src="https://img.shields.io/badge/Engine-libmpv%20%2B%20libplacebo-2EA44F?style=flat-square" alt="libmpv" />
+    <img src="https://img.shields.io/badge/NVIDIA-RTX%20VSR%20%2B%20HDR-76B900?style=flat-square&logo=nvidia&logoColor=white" alt="NVIDIA RTX VSR" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="GPL-3.0" />
+    </a>
+  </p>
+</div>
 
-## Architecture & Docs
+<p align="center">
+  <img src="docs/media/player-dock.png" alt="MPC-HC Win11 Borderless Player with Floating Acrylic Dock" width="100%" />
+</p>
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): NuGet stack, C++/WinRT vs C# NativeAOT decision matrix, `libmpv` (`gpu-next` D3D11 + `SwapChainPanel`) vs DirectShow vs Media Foundation comparison, MVP module boundaries, and GPL-3.0 notes.
-- [docs/WIN11_NATIVE_SPEC.md](docs/WIN11_NATIVE_SPEC.md): Strict native WinUI 3 control mapping, icons, typography, materials, and keyboard accelerators.
+## Live Demo
 
-## Repository Layout
+<p align="center">
+  <img src="docs/media/demo.gif" alt="MPC-HC Win11 Live Playback with RTX VSR and AI Subtitles" width="100%" />
+</p>
 
-- `src/core/`: `CommandDispatcher` (canonical MPC-HC commands & hotkeys), `PlaylistManager` (`.m3u`, `.m3u8`, `.mpcpl`).
-- `src/config/`: `SettingsStore` (portable-aware atomic JSON config; drop `portable.flag` next to `MpcWin11.exe` for portable mode).
-- `src/playback/`: `IPlaybackBackend` interface, `MpvBackend` (`libmpv` + `gpu-next` D3D11 guarded by `MPC_HAS_LIBMPV`), `MfFallbackBackend` (zero-dependency Media Foundation baseline).
-- `src/ui/`: Native WinUI 3 XAML and C++/WinRT shell (`App`, `MainWindow`, `SettingsWindow`).
-- `scripts/install-toolchain.ps1`: Elevated Chocolatey script to install VS 2022 Build Tools (`VCTools` + Windows 11 SDK 26100).
+<p align="center">
+  <img src="docs/media/player.png" alt="Live NVIDIA RTX VSR + On-Device Russian AI Subtitles" width="100%" />
+</p>
 
-## Build (Windows 11 x64)
+---
 
-1. Install toolchain (Administrator PowerShell):
+## Core Specs
+
+| Component | Implementation |
+| :--- | :--- |
+| **UI Shell** | 100% first-party WinUI 3 (`MicaBackdrop`, `AcrylicInAppFillColorDefaultBrush`, `NavigationView`, `SplitView`, `MenuFlyout`, `TitleBar`), zero custom controls, zero Community Toolkit |
+| **Playback Engine** | `libmpv` + `libplacebo` (`vo=gpu-next`, `gpu-context=d3d11`, `d3d11-output-mode=composition`, `ISwapChainPanelNative`) with Windows Media Foundation fallback |
+| **Hardware Upscaling** | Native **NVIDIA RTX Video Super Resolution (VSR)** via zero-copy `hwdec=d3d11va` + `d3d11vpp=scaling-mode=nvidia:format=bgra` + optional **RTX Video HDR** (`nvidia-true-hdr=yes`) |
+| **Windows 11 Shell** | `ISystemMediaTransportControlsInterop` (SMTC), `ITaskbarList3` progress + 5 thumbnail buttons (`Prev`, `Stop`, `Play/Pause`, `Next`, `Fullscreen`), `WM_COPYDATA` Single Instance, HKCU "Open with" (18 formats) |
+| **Options Parity** | **25 distinct native Options pages** (`clsid2/mpc-hc` tree + AI Subtitles), 85+ live-wired settings, atomic `settings.json` + `positions.json` resume store, portable mode (`portable.flag`) |
+| **Localization** | Auto-detects Windows 11 language (`GlobalizationPreferences::Languages()`), 8 languages (`en`, `ru`, `uk`, `de`, `fr`, `es`, `zh`, `ja`) |
+| **Live On-Device AI** | Streaming `ffmpeg` pipe -> `sherpa-onnx` (**Parakeet TDT 0.6B v3 INT8** + **Silero VAD**) -> live `sub-reload` (~1-2s latency), **Hy-MT2-1.8B** (`Q4_K_M` GGUF) translation, **Qwen3.5-4B** (`Q4_K_M` GGUF) chapters via hot `llama-server.exe` (`CUDA / Vulkan / CPU`) |
+| **Footprint** | `~1.15 MB` native x64 `.exe`, `~130 MB` RAM active playback |
+
+---
+
+## Install (v1.0.0 Portable)
+
+1. Download **`MpcWin11-v1.0.0-win-x64.zip`** from [Releases](https://github.com/msmr14/mpc-win11/releases/latest) and extract anywhere.
+2. Run `MpcWin11.exe`.
+3. Register in Windows 11 **Open with** (no admin required):
+   - Open `Options` (`O`) -> **Player -> Formats -> Register in Windows 11 Open With**, or run:
    ```powershell
-   .\scripts\install-toolchain.ps1
+   powershell -ExecutionPolicy Bypass -File .\scripts\register-open-with.ps1 -ExePath .\MpcWin11.exe
    ```
-2. Build unpackaged self-contained x64 Release:
-   ```powershell
-   msbuild MpcWin11.sln -restore -p:Configuration=Release -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true
-   ```
-3. Optional `libmpv` integration:
-   - Place `libmpv` headers (`include/mpv/client.h`, `render.h`, `render_d3d11.h`) and `libmpv-2.dll` / import library under `third_party/mpv/`.
-   - Define `MPC_HAS_LIBMPV` and add include/library paths in `MpcWin11.vcxproj`.
+4. *(Optional)* For portable config beside the executable, create an empty `portable.flag` file next to `MpcWin11.exe`.
+5. *(Optional)* For Live AI Subtitles (`Ctrl+Shift+S`), ensure Python 3.10+ and `ffmpeg` are in `PATH`, then click `Options -> Subtitles -> AI Subtitles & Chapters -> Setup AI Models`.
+
+---
+
+## Key Shortcuts
+
+| Key | Action | Key | Action |
+| :--- | :--- | :--- | :--- |
+| `Space` / Click | Play / Pause | `Ctrl+J` | Cycle Display Stats OSD (Off / Full / Compact) |
+| `F` / `Alt+Enter` / DblClick | Fullscreen | `V` | Toggle NVIDIA RTX VSR live |
+| `Left` / `Right` | Seek (-/+ step) | `Ctrl+Shift+S` | Live AI Subtitles, Translate & Chapters |
+| `Shift+Left` / `Right` | Fine seek (-/+ 1s) | `A` / `S` / `W` | Cycle Audio / Subtitles / Toggle Subs |
+| `Ctrl+Left` / `Right` | Frame step backward / forward | `F1` / `F2` | Subtitle delay -100ms / +100ms |
+| `Up` / `Down` / Wheel | Volume | `+` / `-` | Audio delay +50ms / -50ms |
+| `Ctrl+Up` / `Down` | Playback speed (-/+ 0.25x) | `[` / `]` / `\` | A-B Loop (Set A / Set B / Clear) |
+| `Backspace` | Reset speed to 1.0x | `Numpad 9 / 1 / 5` | Zoom In / Out / Reset |
+| `Ctrl+G` | Go To Timestamp | `Alt+R` / `Ctrl+R` | Rotate +90 deg / Reset Frame & Speed |
+| `Alt+I` / `F5` | Save Screenshot | `Ctrl+0` / `Ctrl+7` | Toggle Legacy Menu Bar / Playlist |
+| `Ctrl+A` | Always on Top | `O` | Open Options (25 pages) |
+
+---
+
+## Build from Source
+
+Requires **Windows 11 x64**, **Visual Studio 2022 Build Tools** (`VCTools`), and **Windows 11 SDK 10.0.26100.0**.
+
+```powershell
+git clone https://github.com/msmr14/mpc-win11.git
+cd mpc-win11
+
+# Fetch libmpv x64 dev headers + libmpv-2.dll
+powershell -ExecutionPolicy Bypass -File .\scripts\fetch-libmpv.ps1
+
+# Build Release x64 with libmpv + RTX VSR
+msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_LIBMPV=1 /m
+```
+
+---
 
 ## License
 
-Licensed under GNU General Public License v3.0. See [LICENSE](LICENSE).
+Licensed under the [GNU General Public License v3.0](LICENSE).
