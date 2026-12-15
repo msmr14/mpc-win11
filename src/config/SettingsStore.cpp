@@ -354,7 +354,7 @@ namespace MpcWin11::Config
             try
             {
                 double secs = std::stod(val);
-                if (!key.empty() && secs >= 3.0)
+                if (!key.empty() && secs >= 1.0)
                 {
                     m_positions[Utf8ToWide(key)] = secs;
                 }
@@ -411,8 +411,8 @@ namespace MpcWin11::Config
     void SettingsStore::SetSavedPosition(const std::wstring& path, double seconds, double duration)
     {
         if (path.empty()) return;
-        const bool finished = (duration > 0.0) && (seconds >= duration - 5.0 || (seconds / duration) >= 0.98);
-        if (seconds < 3.0 || finished)
+        const bool finished = (duration > 0.0) && (seconds >= duration - 3.0 || (seconds / duration) >= 0.985);
+        if (seconds < 1.0 || finished)
         {
             m_positions.erase(path);
             return;

@@ -243,7 +243,7 @@ namespace winrt::MpcWin11::implementation
                         if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty())
                         {
                             double saved = m_settingsStore.GetSavedPosition(m_currentMediaPath);
-                            if (saved >= 3.0 && (m_durationSeconds <= 0.0 || saved < m_durationSeconds - 5.0))
+                            if (saved >= 1.0 && (m_durationSeconds <= 0.0 || saved < m_durationSeconds - 3.0))
                             {
                                 resumePos = saved;
                                 session.Position(winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(saved * 10000000.0) });
@@ -431,7 +431,7 @@ namespace winrt::MpcWin11::implementation
                     m_durationSeconds = dur;
                 }
                 UpdatePositionUi(pos, m_durationSeconds);
-                if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty() && ++m_autoSaveTick >= 20)
+                if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty() && ++m_autoSaveTick >= 8)
                 {
                     m_autoSaveTick = 0;
                     m_settingsStore.SetSavedPosition(m_currentMediaPath, pos, m_durationSeconds);
@@ -1083,19 +1083,31 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::CloseMedia_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty())
+        {
+            m_settingsStore.SetSavedPosition(m_currentMediaPath, m_lastPositionSeconds, m_durationSeconds);
+            m_settingsStore.SavePositions();
+        }
         m_currentMediaPath.clear();
         m_lastPositionSeconds = 0.0;
-        if (m_backend)
+        m_durationSeconds = 0.0;
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.Pause();
+            m_mediaPlayer.Source(nullptr);
+        }
+        else if (m_backend)
         {
             m_backend->Stop();
         }
         AppTitleBar().Title(L"MPC-HC");
+        UpdatePositionUi(0.0, 0.0);
         UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
     }
 
     void MainWindow::SaveImage_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        ShowInfoBar(InfoBarSeverity::Informational, L"Snapshot", L"Screenshot export is wired to the active playback backend.");
+        ShowInfoBar(InfoBarSeverity::Informational, L"Snapshot", L"Screenshot export requires the libmpv backend (build with -WithLibMpv).");
     }
 
     void MainWindow::MediaInfo_Click(IInspectable const&, RoutedEventArgs const&)
@@ -1104,14 +1116,59 @@ namespace winrt::MpcWin11::implementation
         infoBox.FontFamily(Media::FontFamily(L"Cascadia Mono, Consolas"));
         infoBox.IsReadOnly(true);
         infoBox.AcceptsReturn(true);
-        infoBox.TextWrapping(TextWrapping::NoWrap);
+        infoBox.TextWrapping(TextWrapping::Wrap);
         infoBox.MinWidth(420);
-        infoBox.MinHeight(240);
+        infoBox.MinHeight(200);
         ScrollViewer::SetVerticalScrollBarVisibility(infoBox, ScrollBarVisibility::Auto);
-        std::wstring backendName = m_backend ? m_backend->Name() : L"None";
-        infoBox.Text(m_currentMediaPath.empty()
-            ? hstring{ L"No media loaded.\nActive backend: " + backendName + L"\nConnect MediaInfo.dll worker thread for stream inspection." }
-            : hstring{ L"Path: " + m_currentMediaPath + L"\nBackend: " + backendName + L"\nDuration: " + FormatTime(m_durationSeconds) });
+
+        std::wstring backendName = m_useNativeMediaPlayer
+            ? L"Windows Media Foundation (D3D11)"
+            : (m_backend ? m_backend->Name() : L"None");
+
+        if (m_currentMediaPath.empty())
+        {
+            infoBox.Text(hstring{ L"No media loaded.\nBackend: " + backendName });
+        }
+        else
+        {
+            std::wstring sizeStr = L"N/A";
+            try
+            {
+                if (std::filesystem::exists(m_currentMediaPath))
+                {
+                    auto bytes = std::filesystem::file_size(m_currentMediaPath);
+                    wchar_t buf[64] = {};
+                    std::swprintf(buf, 64, L"%.2f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+                    sizeStr = buf;
+                }
+            }
+            catch (...) {}
+
+            std::wstring resStr = L"N/A";
+            if (m_useNativeMediaPlayer && m_mediaPlayer)
+            {
+                auto s = m_mediaPlayer.PlaybackSession();
+                uint32_t vw = s.NaturalVideoWidth();
+                uint32_t vh = s.NaturalVideoHeight();
+                if (vw > 0 && vh > 0)
+                {
+                    resStr = std::to_wstring(vw) + L"x" + std::to_wstring(vh);
+                }
+            }
+
+            wchar_t rateBuf[32] = {};
+            std::swprintf(rateBuf, 32, L"%.2gx", m_playbackRate);
+
+            std::wstring text =
+                L"Path: " + m_currentMediaPath +
+                L"\nSize: " + sizeStr +
+                L"\nResolution: " + resStr +
+                L"\nDuration: " + FormatTime(m_durationSeconds) +
+                L"\nPosition: " + FormatTime(m_lastPositionSeconds) +
+                L"\nSpeed: " + rateBuf +
+                L"\nBackend: " + backendName;
+            infoBox.Text(hstring{ text });
+        }
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
@@ -1128,7 +1185,10 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::ToggleMenuBar_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        MainMenuBar().Visibility(ToggleCaptionMenuItem().IsChecked() ? Visibility::Visible : Visibility::Collapsed);
+        bool show = (MainMenuBar().Visibility() != Visibility::Visible);
+        ToggleCaptionMenuItem().IsChecked(show);
+        MainMenuBar().Visibility(show ? Visibility::Visible : Visibility::Collapsed);
+        m_settingsStore.Data().ShowLegacyMenuBar = show;
     }
 
     void MainWindow::ToggleSeekBar_Click(IInspectable const&, RoutedEventArgs const&)
@@ -1197,6 +1257,11 @@ namespace winrt::MpcWin11::implementation
             if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing)
             {
                 m_mediaPlayer.Pause();
+                if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty())
+                {
+                    m_settingsStore.SetSavedPosition(m_currentMediaPath, m_lastPositionSeconds, m_durationSeconds);
+                    m_settingsStore.SavePositions();
+                }
             }
             else
             {
