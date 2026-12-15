@@ -3,6 +3,8 @@
 #include "SettingsWindow.g.h"
 #include "../config/SettingsStore.h"
 #include <functional>
+#include <string>
+#include <vector>
 
 namespace winrt::MpcWin11::implementation
 {
@@ -15,23 +17,32 @@ namespace winrt::MpcWin11::implementation
             winrt::Microsoft::UI::Xaml::Controls::NavigationView const& sender,
             winrt::Microsoft::UI::Xaml::Controls::NavigationViewSelectionChangedEventArgs const& args);
 
-        void RegisterOpenWith_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
-        void ClearHistory_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
-        void OpenConfigFolder_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
-        void ResetDefaults_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void Ok_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void Cancel_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void Apply_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
 
     private:
         void ConfigureWindowChrome();
-        void LoadSettingsIntoUi();
-        void SaveSettingsFromUi();
+        void RenderPage(std::wstring const& tag);
+        void CommitWorkingCopy();
         void ApplyThemeToWindow(int32_t themeMode);
         void ShowSettingsStatus(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
+        void RegisterOpenWithAction();
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
+        // Native WinUI 3 row builders (100% first-party controls)
+        winrt::Microsoft::UI::Xaml::Controls::StackPanel AddGroup(std::wstring const& header, bool expanded = true);
+        void AddToggle(winrt::Microsoft::UI::Xaml::Controls::StackPanel const& parent, std::wstring const& title, std::wstring const& subtitle, bool& field, std::function<void(bool)> extra = nullptr);
+        void AddIntBox(winrt::Microsoft::UI::Xaml::Controls::StackPanel const& parent, std::wstring const& title, std::wstring const& subtitle, int32_t& field, double minVal, double maxVal, double step = 1.0);
+        void AddDoubleBox(winrt::Microsoft::UI::Xaml::Controls::StackPanel const& parent, std::wstring const& title, std::wstring const& subtitle, double& field, double minVal, double maxVal, double step = 0.25);
+        void AddComboIndex(winrt::Microsoft::UI::Xaml::Controls::StackPanel const& parent, std::wstring const& title, std::wstring const& subtitle, int32_t& field, std::vector<std::wstring> const& options, std::function<void(int32_t)> extra = nullptr);
+        void AddComboValue(winrt::Microsoft::UI::Xaml::Controls::StackPanel const& parent, std::wstring const& title, std::wstring const& subtitle, std::wstring& field, std::vector<std::pair<std::wstring, std::wstring>> const& options);
+        void AddTextBox(winrt::Microsoft::UI::Xaml::Controls::StackPanel const& parent, std::wstring const& title, std::wstring const& subtitle, std::wstring& field, std::wstring const& placeholder = L"");
+        void AddActionRow(winrt::Microsoft::UI::Xaml::Controls::StackPanel const& parent, std::wstring const& title, std::wstring const& subtitle, std::wstring const& buttonLabel, bool accent, std::function<void()> onClick);
+
         ::MpcWin11::Config::SettingsStore m_settingsStore;
+        ::MpcWin11::Config::AppSettings m_working{};
+        std::wstring m_activeTag{ L"player_general" };
         std::function<void()> m_onApplied;
         bool m_cancelled{ false };
         bool m_savedExplicitly{ false };

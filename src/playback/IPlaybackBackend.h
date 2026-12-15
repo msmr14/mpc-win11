@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+namespace MpcWin11::Config { struct AppSettings; }
+
 namespace MpcWin11::Playback
 {
     enum class PlaybackState
@@ -80,6 +82,7 @@ namespace MpcWin11::Playback
         virtual void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) = 0;
         virtual void SetNvidiaVsrEnabled(bool) {}
         virtual void SetNvidiaTrueHdrEnabled(bool) {}
+        virtual void ApplyAppSettings(const ::MpcWin11::Config::AppSettings&) {}
         virtual void SelectChapter(int32_t) {}
         virtual void SelectAudioDevice(const std::wstring&) {}
         virtual void SetVideoColor(int32_t, int32_t, int32_t, int32_t) {}

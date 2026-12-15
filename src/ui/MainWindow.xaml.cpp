@@ -146,6 +146,7 @@ namespace winrt::MpcWin11::implementation
             ImageList_Destroy(m_thumbImageList);
             m_thumbImageList = nullptr;
         }
+        SetThreadExecutionState(ES_CONTINUOUS);
         if (m_cursorHidden)
         {
             while (ShowCursor(TRUE) < 0) {}
@@ -417,8 +418,7 @@ namespace winrt::MpcWin11::implementation
         if (m_backend)
         {
             m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks);
-            m_backend->SetNvidiaTrueHdrEnabled(settings.EnableNvidiaTrueHdr);
-            m_backend->SetNvidiaVsrEnabled(settings.EnableNvidiaVsr);
+            m_backend->ApplyAppSettings(settings);
         }
 
         NativeMediaPlayerElement().Visibility(Visibility::Collapsed);
@@ -794,6 +794,7 @@ namespace winrt::MpcWin11::implementation
             TransportDock().Visibility(Visibility::Visible);
         }
         AppTitleBar().Visibility(Visibility::Visible);
+        SetThreadExecutionState(ES_CONTINUOUS);
         if (m_cursorHidden)
         {
             while (ShowCursor(TRUE) < 0) {}
@@ -863,7 +864,7 @@ namespace winrt::MpcWin11::implementation
         }
         else if (m_backend)
         {
-            m_backend->Seek(target, false);
+            m_backend->Seek(target, !m_settingsStore.Data().FastSeekKeyframes);
         }
         ResetAutoHideTimer();
     }
@@ -871,8 +872,9 @@ namespace winrt::MpcWin11::implementation
     void MainWindow::AdjustVolume(double delta)
     {
         double next = VolumeSlider().Value() + delta;
+        double maxVol = static_cast<double>(std::clamp(m_settingsStore.Data().MaxVolumePercent, 100, 200));
         if (next < 0.0) next = 0.0;
-        if (next > 100.0) next = 100.0;
+        if (next > maxVol) next = maxVol;
         m_isUpdatingVolumeSlider = true;
         VolumeSlider().Value(next);
         m_isUpdatingVolumeSlider = false;
@@ -890,6 +892,14 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::StartPositionTimer()
     {
+        if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing && m_settingsStore.Data().PreventDisplaySleep)
+        {
+            SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+        }
+        else
+        {
+            SetThreadExecutionState(ES_CONTINUOUS);
+        }
         if (m_positionTimer)
         {
             return;
@@ -964,6 +974,40 @@ namespace winrt::MpcWin11::implementation
         ToggleCaptionMenuItem().IsChecked(settings.ShowLegacyMenuBar);
         MainMenuBar().Visibility(settings.ShowLegacyMenuBar ? Visibility::Visible : Visibility::Collapsed);
 
+        // Process priority
+        SetPriorityClass(GetCurrentProcess(), settings.HighProcessPriority ? ABOVE_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
+
+        // Native Windows 11 SystemBackdrop (0=MicaAlt, 1=MicaBase, 2=DesktopAcrylic)
+        if (settings.BackdropMode == 1)
+        {
+            Media::MicaBackdrop mb;
+            mb.Kind(Microsoft::UI::Composition::SystemBackdrops::MicaKind::Base);
+            SystemBackdrop(mb);
+        }
+        else if (settings.BackdropMode == 2)
+        {
+            SystemBackdrop(Media::DesktopAcrylicBackdrop{});
+        }
+        else
+        {
+            Media::MicaBackdrop mb;
+            mb.Kind(Microsoft::UI::Composition::SystemBackdrops::MicaKind::BaseAlt);
+            SystemBackdrop(mb);
+        }
+
+        // Toolbar buttons & floating dock geometry
+        TracksButton().Visibility(settings.ShowTracksButton ? Visibility::Visible : Visibility::Collapsed);
+        SpeedButton().Visibility(settings.ShowSpeedButton ? Visibility::Visible : Visibility::Collapsed);
+        VolumeSlider().Visibility(settings.ShowVolumeSlider ? Visibility::Visible : Visibility::Collapsed);
+        VolumeSlider().Maximum(static_cast<double>(std::clamp(settings.MaxVolumePercent, 100, 200)));
+        PlaylistToggle().Visibility(settings.ShowPlaylistButton ? Visibility::Visible : Visibility::Collapsed);
+        FullscreenToggle().Visibility(settings.ShowFullscreenButton ? Visibility::Visible : Visibility::Collapsed);
+
+        double hMargin = static_cast<double>(std::clamp(settings.DockHorizontalMargin, 0, 80));
+        double bMargin = static_cast<double>(std::clamp(settings.DockBottomMargin, 0, 48));
+        TransportDock().Margin(Thickness{ hMargin, 0.0, hMargin, bMargin });
+        TransportDock().MaxWidth(settings.DockFullWidth ? std::numeric_limits<double>::infinity() : 1160.0);
+
         // Apply native ThemeMode (0=System, 1=Dark, 2=Light)
         if (settings.ThemeMode == 1) RootGrid().RequestedTheme(ElementTheme::Dark);
         else if (settings.ThemeMode == 2) RootGrid().RequestedTheme(ElementTheme::Light);
@@ -1018,11 +1062,12 @@ namespace winrt::MpcWin11::implementation
         {
             m_backend->SetVolume(settings.DefaultVolume);
             m_backend->SetMuted(m_isMuted);
-            m_backend->SetNvidiaTrueHdrEnabled(settings.EnableNvidiaTrueHdr);
-            m_backend->SetNvidiaVsrEnabled(settings.EnableNvidiaVsr);
-            m_backend->SetAudioDelayMs(settings.AudioDelayMs);
-            m_backend->SetSubtitleDelayMs(settings.SubtitleDelayMs);
+            m_backend->ApplyAppSettings(settings);
         }
+        m_colorBrightness = settings.ColorBrightness;
+        m_colorContrast = settings.ColorContrast;
+        m_colorSaturation = settings.ColorSaturation;
+        m_colorGamma = settings.ColorGamma;
     }
 
     void MainWindow::SaveCurrentSettings()
@@ -1061,10 +1106,19 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)
     {
+        SetThreadExecutionState(ES_CONTINUOUS);
         if (m_cursorHidden)
         {
             while (ShowCursor(TRUE) < 0) {}
             m_cursorHidden = false;
+        }
+        if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing && m_settingsStore.Data().PreventDisplaySleep)
+        {
+            SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+        }
+        else
+        {
+            SetThreadExecutionState(ES_CONTINUOUS);
         }
         if (m_positionTimer)
         {
@@ -1183,8 +1237,23 @@ namespace winrt::MpcWin11::implementation
 
         std::filesystem::path p(uriOrPath);
         std::wstring title = p.has_filename() ? p.filename().wstring() : uriOrPath;
-        AppTitleBar().Title(hstring{ title });
+        if (m_settingsStore.Data().TitleBarDisplayMode == 1)
+        {
+            AppTitleBar().Title(hstring{ uriOrPath });
+        }
+        else if (m_settingsStore.Data().TitleBarDisplayMode == 2)
+        {
+            AppTitleBar().Title(L"MPC-HC");
+        }
+        else
+        {
+            AppTitleBar().Title(hstring{ title });
+        }
         UpdateSmtcMetadata(title);
+        if (m_settingsStore.Data().LaunchInFullscreen && !m_isFullscreen)
+        {
+            ToggleFullscreen_Click(nullptr, nullptr);
+        }
 
         if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
@@ -1271,6 +1340,14 @@ namespace winrt::MpcWin11::implementation
             else if (state == ::MpcWin11::Playback::PlaybackState::Loading) m_windowSmtc.PlaybackStatus(SmtcStatus::Changing);
             else m_windowSmtc.PlaybackStatus(SmtcStatus::Stopped);
         }
+        if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing && m_settingsStore.Data().PreventDisplaySleep)
+        {
+            SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+        }
+        else
+        {
+            SetThreadExecutionState(ES_CONTINUOUS);
+        }
         if (m_positionTimer)
         {
             if (state == ::MpcWin11::Playback::PlaybackState::Playing)
@@ -1345,8 +1422,11 @@ namespace winrt::MpcWin11::implementation
         SeekSlider().Value(seconds);
         m_isUpdatingSeekSlider = false;
 
-        const bool forceHours = (duration >= 3600.0);
-        std::wstring timeText = FormatTime(seconds, forceHours) + L" / " + FormatTime(duration, forceHours);
+        const bool forceHours = m_settingsStore.Data().TimeAlwaysShowHours || (duration >= 3600.0);
+        std::wstring rightTime = m_settingsStore.Data().TimeShowRemaining && duration > 0.0
+            ? (L"-" + FormatTime((duration - seconds) > 0.0 ? (duration - seconds) : 0.0, forceHours))
+            : FormatTime(duration, forceHours);
+        std::wstring timeText = FormatTime(seconds, forceHours) + L" / " + rightTime;
         TimeTextBlock().Text(hstring{ timeText });
         UpdateTaskbarProgress(seconds, duration);
     }
@@ -1496,7 +1576,7 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::SeekBarContainer_PointerMoved(IInspectable const&, PointerRoutedEventArgs const& e)
     {
-        if (m_durationSeconds <= 0.0)
+        if (!m_settingsStore.Data().ShowSeekHoverPreview || m_durationSeconds <= 0.0)
         {
             SeekHoverCard().Visibility(Visibility::Collapsed);
             return;
@@ -1634,6 +1714,8 @@ namespace winrt::MpcWin11::implementation
         const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
         const double volStep = static_cast<double>(m_settingsStore.Data().VolumeStep > 0 ? m_settingsStore.Data().VolumeStep : 5);
 
+        const double seekStepSmall = static_cast<double>(m_settingsStore.Data().SeekStepSmallSeconds > 0 ? m_settingsStore.Data().SeekStepSmallSeconds : 1);
+        const double speedStep = (m_settingsStore.Data().SpeedStep >= 0.05 && m_settingsStore.Data().SpeedStep <= 1.0) ? m_settingsStore.Data().SpeedStep : 0.25;
         switch (e.Key())
         {
         case VirtualKey::Space:
@@ -1846,21 +1928,21 @@ namespace winrt::MpcWin11::implementation
             break;
         case VirtualKey::Left:
             if (ctrl) StepBackward_Click(nullptr, nullptr);
-            else SeekByDelta(shift ? -1.0 : -seekStep);
+            else SeekByDelta(shift ? -seekStepSmall : -seekStep);
             e.Handled(true);
             break;
         case VirtualKey::Right:
             if (ctrl) StepForward_Click(nullptr, nullptr);
-            else SeekByDelta(shift ? 1.0 : seekStep);
+            else SeekByDelta(shift ? seekStepSmall : seekStep);
             e.Handled(true);
             break;
         case VirtualKey::Up:
-            if (ctrl) SetPlaybackRate(m_playbackRate + 0.25);
+            if (ctrl) SetPlaybackRate(m_playbackRate + speedStep);
             else AdjustVolume(volStep);
             e.Handled(true);
             break;
         case VirtualKey::Down:
-            if (ctrl) SetPlaybackRate(m_playbackRate - 0.25);
+            if (ctrl) SetPlaybackRate(m_playbackRate - speedStep);
             else AdjustVolume(-volStep);
             e.Handled(true);
             break;
@@ -1954,11 +2036,21 @@ namespace winrt::MpcWin11::implementation
 
         using winrt::Windows::System::VirtualKey;
         const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
-
-        if (ctrl)
+        const int32_t action = ctrl ? m_settingsStore.Data().CtrlWheelAction : m_settingsStore.Data().WheelAction;
+        if (action == 1)
         {
             const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
             SeekByDelta(delta > 0 ? seekStep : -seekStep);
+        }
+        else if (action == 2 && ctrl)
+        {
+            const double speedStep = (m_settingsStore.Data().SpeedStep >= 0.05) ? m_settingsStore.Data().SpeedStep : 0.25;
+            SetPlaybackRate(m_playbackRate + (delta > 0 ? speedStep : -speedStep));
+        }
+        else if (action == 2 && !ctrl)
+        {
+            if (delta > 0) ZoomIn_Click(nullptr, nullptr);
+            else ZoomOut_Click(nullptr, nullptr);
         }
         else
         {
@@ -2150,22 +2242,26 @@ namespace winrt::MpcWin11::implementation
             ShowInfoBar(InfoBarSeverity::Informational, L"Snapshot", L"Switch backend to libmpv in Options -> Output & VSR to save screenshots.");
             return;
         }
-        PWSTR picsPath = nullptr;
-        std::wstring outDir;
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Pictures, 0, nullptr, &picsPath)) && picsPath)
+        std::wstring outDir = m_settingsStore.Data().ScreenshotDirectory;
+        if (outDir.empty())
         {
-            outDir = picsPath;
-            CoTaskMemFree(picsPath);
+            PWSTR picsPath = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Pictures, 0, nullptr, &picsPath)) && picsPath)
+            {
+                outDir = picsPath;
+                CoTaskMemFree(picsPath);
+            }
+            else
+            {
+                outDir = m_settingsStore.GetDataDirectory();
+            }
         }
-        else
-        {
-            outDir = m_settingsStore.GetDataDirectory();
-        }
+        std::wstring ext = m_settingsStore.Data().ScreenshotFormat.empty() ? L"png" : m_settingsStore.Data().ScreenshotFormat;
         SYSTEMTIME st{};
         GetLocalTime(&st);
         wchar_t fname[96] = {};
-        swprintf_s(fname, L"\\MPC-HC_%04u%02u%02u_%02u%02u%02u.png",
-            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        swprintf_s(fname, L"\\MPC-HC_%04u%02u%02u_%02u%02u%02u.%ls",
+            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, ext.c_str());
         std::wstring fullPath = outDir + fname;
         if (m_backend->TakeScreenshot(fullPath))
         {

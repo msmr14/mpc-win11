@@ -50,6 +50,7 @@ namespace MpcWin11::Playback
         void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) override;
         void SetNvidiaVsrEnabled(bool enabled) override;
         void SetNvidiaTrueHdrEnabled(bool enabled) override;
+        void ApplyAppSettings(const ::MpcWin11::Config::AppSettings& settings) override;
         void SelectChapter(int32_t chapterIndex) override;
         void SelectAudioDevice(const std::wstring& deviceName) override;
         void SetVideoColor(int32_t brightness, int32_t contrast, int32_t saturation, int32_t gamma) override;
@@ -94,7 +95,9 @@ namespace MpcWin11::Playback
         bool m_muted = false;
         double m_rate = 1.0;
         bool m_vsrEnabled = true;
+        int32_t m_vsrScaleMode = 0; // 0=Auto, 1=1.5x, 2=2.0x
         bool m_trueHdrEnabled = false;
+        std::wstring m_customVideoFilter;
         uint32_t m_viewWidth = 1280;
         uint32_t m_viewHeight = 720;
     };

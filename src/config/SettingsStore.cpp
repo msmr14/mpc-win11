@@ -242,41 +242,147 @@ namespace MpcWin11::Config
         };
 
         getInt("schemaVersion", m_settings.SchemaVersion);
-        getString("preferredBackend", m_settings.PreferredBackend);
-        getDouble("defaultVolume", m_settings.DefaultVolume);
-        getBool("muted", m_settings.Muted);
-        getBool("rememberPosition", m_settings.RememberPosition);
-        getBool("autoPlayOnOpen", m_settings.AutoPlayOnOpen);
+
+        // 1. Player -> General
         getBool("singleInstance", m_settings.SingleInstance);
-        getBool("singleClickPlayPause", m_settings.SingleClickPlayPause);
-        getBool("doubleClickFullscreen", m_settings.DoubleClickFullscreen);
+        getBool("rememberPosition", m_settings.RememberPosition);
+        getBool("rememberWindowSize", m_settings.RememberWindowSize);
+        getBool("rememberPanScanZoom", m_settings.RememberPanScanZoom);
+        getBool("preventDisplaySleep", m_settings.PreventDisplaySleep);
+        getBool("highProcessPriority", m_settings.HighProcessPriority);
+        getBool("pauseWhenMinimized", m_settings.PauseWhenMinimized);
+        getBool("alwaysOnTop", m_settings.AlwaysOnTop);
+        getInt("titleBarDisplayMode", m_settings.TitleBarDisplayMode);
+        getBool("keepOpenAtEnd", m_settings.KeepOpenAtEnd);
+
+        // 2. Toolbar & Layout
+        getBool("showControls", m_settings.ShowControls);
+        getBool("showSeekBar", m_settings.ShowSeekBar);
+        getBool("showTracksButton", m_settings.ShowTracksButton);
+        getBool("showSpeedButton", m_settings.ShowSpeedButton);
+        getBool("showVolumeSlider", m_settings.ShowVolumeSlider);
+        getBool("showPlaylistButton", m_settings.ShowPlaylistButton);
+        getBool("showFullscreenButton", m_settings.ShowFullscreenButton);
+        getBool("dockFullWidth", m_settings.DockFullWidth);
+        getInt("dockHorizontalMargin", m_settings.DockHorizontalMargin);
+        getInt("dockBottomMargin", m_settings.DockBottomMargin);
+
+        // 3. UI
+        getInt("themeMode", m_settings.ThemeMode);
+        getInt("backdropMode", m_settings.BackdropMode);
+        getBool("useMicaBackdrop", m_settings.UseMicaBackdrop);
+        getBool("showLegacyMenuBar", m_settings.ShowLegacyMenuBar);
+        getBool("showPlaylistPanel", m_settings.ShowPlaylistPanel);
         getBool("autoHideControls", m_settings.AutoHideControls);
         getInt("autoHideDelaySeconds", m_settings.AutoHideDelaySeconds);
-        getBool("hideTitleBarInFullscreen", m_settings.HideTitleBarInFullscreen);
+        getBool("showSeekHoverPreview", m_settings.ShowSeekHoverPreview);
+        getBool("timeShowRemaining", m_settings.TimeShowRemaining);
+        getBool("timeAlwaysShowHours", m_settings.TimeAlwaysShowHours);
         getBool("enableSmtc", m_settings.EnableSmtc);
         getBool("enableTaskbarProgress", m_settings.EnableTaskbarProgress);
-        getInt("seekStepSeconds", m_settings.SeekStepSeconds);
-        getInt("volumeStep", m_settings.VolumeStep);
-        getInt("repeatModeIndex", m_settings.RepeatModeIndex);
-        getInt("themeMode", m_settings.ThemeMode);
-        getInt("stretchMode", m_settings.StretchMode);
-        getString("hardwareDecoding", m_settings.HardwareDecoding);
-        getBool("enableNvidiaVsr", m_settings.EnableNvidiaVsr);
-        getBool("enableNvidiaTrueHdr", m_settings.EnableNvidiaTrueHdr);
-        getString("activeShaderPreset", m_settings.ActiveShaderPreset);
-        getBool("autoLoadSubtitles", m_settings.AutoLoadSubtitles);
-        getInt("subtitleDelayMs", m_settings.SubtitleDelayMs);
-        getInt("audioDelayMs", m_settings.AudioDelayMs);
-        getInt("demuxerCacheMb", m_settings.DemuxerCacheMb);
-        getBool("alwaysOnTop", m_settings.AlwaysOnTop);
-        getBool("rememberWindowSize", m_settings.RememberWindowSize);
-        getBool("useMicaBackdrop", m_settings.UseMicaBackdrop);
-        getBool("showSeekBar", m_settings.ShowSeekBar);
-        getBool("showControls", m_settings.ShowControls);
-        getBool("showPlaylistPanel", m_settings.ShowPlaylistPanel);
-        getBool("showLegacyMenuBar", m_settings.ShowLegacyMenuBar);
         getInt("windowWidth", m_settings.WindowWidth);
         getInt("windowHeight", m_settings.WindowHeight);
+
+        // 4. Mouse
+        getBool("singleClickPlayPause", m_settings.SingleClickPlayPause);
+        getBool("doubleClickFullscreen", m_settings.DoubleClickFullscreen);
+        getInt("middleClickAction", m_settings.MiddleClickAction);
+        getInt("wheelAction", m_settings.WheelAction);
+        getInt("ctrlWheelAction", m_settings.CtrlWheelAction);
+        getInt("volumeStep", m_settings.VolumeStep);
+
+        // 5. Web / IPC
+        getBool("enableIpcServer", m_settings.EnableIpcServer);
+        getString("ipcPipeName", m_settings.IpcPipeName);
+
+        // 6. Playback -> General
+        getBool("autoPlayOnOpen", m_settings.AutoPlayOnOpen);
+        getDouble("defaultVolume", m_settings.DefaultVolume);
+        getBool("muted", m_settings.Muted);
+        getInt("repeatModeIndex", m_settings.RepeatModeIndex);
+        getBool("fastSeekKeyframes", m_settings.FastSeekKeyframes);
+        getInt("seekStepSmallSeconds", m_settings.SeekStepSmallSeconds);
+        getInt("seekStepSeconds", m_settings.SeekStepSeconds);
+        getInt("seekStepLargeSeconds", m_settings.SeekStepLargeSeconds);
+        getDouble("defaultPlaybackRate", m_settings.DefaultPlaybackRate);
+        getDouble("speedStep", m_settings.SpeedStep);
+        getString("preferredAudioLang", m_settings.PreferredAudioLang);
+        getString("preferredSubLang", m_settings.PreferredSubLang);
+
+        // 7. DVD
+        getString("dvdMenuLang", m_settings.DvdMenuLang);
+        getBool("dvdClosedCaptions", m_settings.DvdClosedCaptions);
+
+        // 8. Output & Shaders
+        getString("preferredBackend", m_settings.PreferredBackend);
+        getString("videoRenderer", m_settings.VideoRenderer);
+        getString("hardwareDecoding", m_settings.HardwareDecoding);
+        getBool("enableNvidiaVsr", m_settings.EnableNvidiaVsr);
+        getInt("nvidiaVsrScaleMode", m_settings.NvidiaVsrScaleMode);
+        getBool("enableNvidiaTrueHdr", m_settings.EnableNvidiaTrueHdr);
+        getInt("stretchMode", m_settings.StretchMode);
+        getString("videoScaler", m_settings.VideoScaler);
+        getBool("enableDeband", m_settings.EnableDeband);
+        getString("ditherDepth", m_settings.DitherDepth);
+        getString("toneMapping", m_settings.ToneMapping);
+        getBool("enableGlslShaders", m_settings.EnableGlslShaders);
+        getString("activeShaderPreset", m_settings.ActiveShaderPreset);
+
+        // 9. Fullscreen
+        getBool("launchInFullscreen", m_settings.LaunchInFullscreen);
+        getBool("exitFullscreenAtEnd", m_settings.ExitFullscreenAtEnd);
+        getBool("hideTitleBarInFullscreen", m_settings.HideTitleBarInFullscreen);
+
+        // 10. Capture
+        getString("screenshotFormat", m_settings.ScreenshotFormat);
+        getInt("screenshotQuality", m_settings.ScreenshotQuality);
+        getBool("screenshotIncludeSubs", m_settings.ScreenshotIncludeSubs);
+        getString("screenshotDirectory", m_settings.ScreenshotDirectory);
+
+        // 11. Internal Filters & Audio Switcher
+        getString("deinterlaceMode", m_settings.DeinterlaceMode);
+        getInt("demuxerCacheMb", m_settings.DemuxerCacheMb);
+        getInt("readAheadSeconds", m_settings.ReadAheadSeconds);
+        getBool("audioExclusive", m_settings.AudioExclusive);
+        getBool("audioPitchCorrection", m_settings.AudioPitchCorrection);
+        getBool("audioNormalize", m_settings.AudioNormalize);
+        getString("audioChannels", m_settings.AudioChannels);
+        getInt("audioDelayMs", m_settings.AudioDelayMs);
+        getInt("maxVolumePercent", m_settings.MaxVolumePercent);
+
+        // 12. External Filters
+        getString("customVideoFilter", m_settings.CustomVideoFilter);
+        getString("customAudioFilter", m_settings.CustomAudioFilter);
+
+        // 13. Subtitles
+        getBool("autoLoadSubtitles", m_settings.AutoLoadSubtitles);
+        getString("subAutoMode", m_settings.SubAutoMode);
+        getBool("subVisibleByDefault", m_settings.SubVisibleByDefault);
+        getInt("subtitleDelayMs", m_settings.SubtitleDelayMs);
+        getString("subSearchPaths", m_settings.SubSearchPaths);
+        getString("subFontFamily", m_settings.SubFontFamily);
+        getInt("subFontSize", m_settings.SubFontSize);
+        getBool("subBold", m_settings.SubBold);
+        getInt("subBorderSize", m_settings.SubBorderSize);
+        getInt("subShadowOffset", m_settings.SubShadowOffset);
+        getInt("subVerticalPos", m_settings.SubVerticalPos);
+        getString("subAssOverride", m_settings.SubAssOverride);
+        getBool("subScaleByWindow", m_settings.SubScaleByWindow);
+        getDouble("subScaleFactor", m_settings.SubScaleFactor);
+        getBool("subFixTiming", m_settings.SubFixTiming);
+
+        // 14. Misc (Color)
+        getInt("colorBrightness", m_settings.ColorBrightness);
+        getInt("colorContrast", m_settings.ColorContrast);
+        getInt("colorSaturation", m_settings.ColorSaturation);
+        getInt("colorGamma", m_settings.ColorGamma);
+
+        // 15. Advanced
+        getString("videoSyncMode", m_settings.VideoSyncMode);
+        getBool("enableInterpolation", m_settings.EnableInterpolation);
+        getBool("iccProfileAuto", m_settings.IccProfileAuto);
+        getBool("gpuShaderCache", m_settings.GpuShaderCache);
+
         getString("lastOpenDirectory", m_settings.LastOpenDirectory);
 
         return true;
@@ -290,44 +396,141 @@ namespace MpcWin11::Config
         }
 
         std::ostringstream out;
+        auto wb = [&](const char* k, bool v) { out << "  \"" << k << "\": " << (v ? "true" : "false") << ",\n"; };
+        auto wi = [&](const char* k, int32_t v) { out << "  \"" << k << "\": " << v << ",\n"; };
+        auto wd = [&](const char* k, double v) { out << "  \"" << k << "\": " << v << ",\n"; };
+        auto ws = [&](const char* k, const std::wstring& v, bool last = false) {
+            out << "  \"" << k << "\": \"" << EscapeJson(WideToUtf8(v)) << "\"" << (last ? "\n" : ",\n");
+        };
+
         out << "{\n";
-        out << "  \"schemaVersion\": " << m_settings.SchemaVersion << ",\n";
-        out << "  \"preferredBackend\": \"" << EscapeJson(WideToUtf8(m_settings.PreferredBackend)) << "\",\n";
-        out << "  \"defaultVolume\": " << m_settings.DefaultVolume << ",\n";
-        out << "  \"muted\": " << (m_settings.Muted ? "true" : "false") << ",\n";
-        out << "  \"rememberPosition\": " << (m_settings.RememberPosition ? "true" : "false") << ",\n";
-        out << "  \"autoPlayOnOpen\": " << (m_settings.AutoPlayOnOpen ? "true" : "false") << ",\n";
-        out << "  \"singleInstance\": " << (m_settings.SingleInstance ? "true" : "false") << ",\n";
-        out << "  \"singleClickPlayPause\": " << (m_settings.SingleClickPlayPause ? "true" : "false") << ",\n";
-        out << "  \"doubleClickFullscreen\": " << (m_settings.DoubleClickFullscreen ? "true" : "false") << ",\n";
-        out << "  \"autoHideControls\": " << (m_settings.AutoHideControls ? "true" : "false") << ",\n";
-        out << "  \"autoHideDelaySeconds\": " << m_settings.AutoHideDelaySeconds << ",\n";
-        out << "  \"hideTitleBarInFullscreen\": " << (m_settings.HideTitleBarInFullscreen ? "true" : "false") << ",\n";
-        out << "  \"enableSmtc\": " << (m_settings.EnableSmtc ? "true" : "false") << ",\n";
-        out << "  \"enableTaskbarProgress\": " << (m_settings.EnableTaskbarProgress ? "true" : "false") << ",\n";
-        out << "  \"seekStepSeconds\": " << m_settings.SeekStepSeconds << ",\n";
-        out << "  \"volumeStep\": " << m_settings.VolumeStep << ",\n";
-        out << "  \"repeatModeIndex\": " << m_settings.RepeatModeIndex << ",\n";
-        out << "  \"themeMode\": " << m_settings.ThemeMode << ",\n";
-        out << "  \"stretchMode\": " << m_settings.StretchMode << ",\n";
-        out << "  \"hardwareDecoding\": \"" << EscapeJson(WideToUtf8(m_settings.HardwareDecoding)) << "\",\n";
-        out << "  \"enableNvidiaVsr\": " << (m_settings.EnableNvidiaVsr ? "true" : "false") << ",\n";
-        out << "  \"enableNvidiaTrueHdr\": " << (m_settings.EnableNvidiaTrueHdr ? "true" : "false") << ",\n";
-        out << "  \"activeShaderPreset\": \"" << EscapeJson(WideToUtf8(m_settings.ActiveShaderPreset)) << "\",\n";
-        out << "  \"autoLoadSubtitles\": " << (m_settings.AutoLoadSubtitles ? "true" : "false") << ",\n";
-        out << "  \"subtitleDelayMs\": " << m_settings.SubtitleDelayMs << ",\n";
-        out << "  \"audioDelayMs\": " << m_settings.AudioDelayMs << ",\n";
-        out << "  \"demuxerCacheMb\": " << m_settings.DemuxerCacheMb << ",\n";
-        out << "  \"alwaysOnTop\": " << (m_settings.AlwaysOnTop ? "true" : "false") << ",\n";
-        out << "  \"rememberWindowSize\": " << (m_settings.RememberWindowSize ? "true" : "false") << ",\n";
-        out << "  \"useMicaBackdrop\": " << (m_settings.UseMicaBackdrop ? "true" : "false") << ",\n";
-        out << "  \"showSeekBar\": " << (m_settings.ShowSeekBar ? "true" : "false") << ",\n";
-        out << "  \"showControls\": " << (m_settings.ShowControls ? "true" : "false") << ",\n";
-        out << "  \"showPlaylistPanel\": " << (m_settings.ShowPlaylistPanel ? "true" : "false") << ",\n";
-        out << "  \"showLegacyMenuBar\": " << (m_settings.ShowLegacyMenuBar ? "true" : "false") << ",\n";
-        out << "  \"windowWidth\": " << m_settings.WindowWidth << ",\n";
-        out << "  \"windowHeight\": " << m_settings.WindowHeight << ",\n";
-        out << "  \"lastOpenDirectory\": \"" << EscapeJson(WideToUtf8(m_settings.LastOpenDirectory)) << "\"\n";
+        wi("schemaVersion", m_settings.SchemaVersion);
+        wb("singleInstance", m_settings.SingleInstance);
+        wb("rememberPosition", m_settings.RememberPosition);
+        wb("rememberWindowSize", m_settings.RememberWindowSize);
+        wb("rememberPanScanZoom", m_settings.RememberPanScanZoom);
+        wb("preventDisplaySleep", m_settings.PreventDisplaySleep);
+        wb("highProcessPriority", m_settings.HighProcessPriority);
+        wb("pauseWhenMinimized", m_settings.PauseWhenMinimized);
+        wb("alwaysOnTop", m_settings.AlwaysOnTop);
+        wi("titleBarDisplayMode", m_settings.TitleBarDisplayMode);
+        wb("keepOpenAtEnd", m_settings.KeepOpenAtEnd);
+
+        wb("showControls", m_settings.ShowControls);
+        wb("showSeekBar", m_settings.ShowSeekBar);
+        wb("showTracksButton", m_settings.ShowTracksButton);
+        wb("showSpeedButton", m_settings.ShowSpeedButton);
+        wb("showVolumeSlider", m_settings.ShowVolumeSlider);
+        wb("showPlaylistButton", m_settings.ShowPlaylistButton);
+        wb("showFullscreenButton", m_settings.ShowFullscreenButton);
+        wb("dockFullWidth", m_settings.DockFullWidth);
+        wi("dockHorizontalMargin", m_settings.DockHorizontalMargin);
+        wi("dockBottomMargin", m_settings.DockBottomMargin);
+
+        wi("themeMode", m_settings.ThemeMode);
+        wi("backdropMode", m_settings.BackdropMode);
+        wb("useMicaBackdrop", m_settings.UseMicaBackdrop);
+        wb("showLegacyMenuBar", m_settings.ShowLegacyMenuBar);
+        wb("showPlaylistPanel", m_settings.ShowPlaylistPanel);
+        wb("autoHideControls", m_settings.AutoHideControls);
+        wi("autoHideDelaySeconds", m_settings.AutoHideDelaySeconds);
+        wb("showSeekHoverPreview", m_settings.ShowSeekHoverPreview);
+        wb("timeShowRemaining", m_settings.TimeShowRemaining);
+        wb("timeAlwaysShowHours", m_settings.TimeAlwaysShowHours);
+        wb("enableSmtc", m_settings.EnableSmtc);
+        wb("enableTaskbarProgress", m_settings.EnableTaskbarProgress);
+        wi("windowWidth", m_settings.WindowWidth);
+        wi("windowHeight", m_settings.WindowHeight);
+
+        wb("singleClickPlayPause", m_settings.SingleClickPlayPause);
+        wb("doubleClickFullscreen", m_settings.DoubleClickFullscreen);
+        wi("middleClickAction", m_settings.MiddleClickAction);
+        wi("wheelAction", m_settings.WheelAction);
+        wi("ctrlWheelAction", m_settings.CtrlWheelAction);
+        wi("volumeStep", m_settings.VolumeStep);
+
+        wb("enableIpcServer", m_settings.EnableIpcServer);
+        ws("ipcPipeName", m_settings.IpcPipeName);
+
+        wb("autoPlayOnOpen", m_settings.AutoPlayOnOpen);
+        wd("defaultVolume", m_settings.DefaultVolume);
+        wb("muted", m_settings.Muted);
+        wi("repeatModeIndex", m_settings.RepeatModeIndex);
+        wb("fastSeekKeyframes", m_settings.FastSeekKeyframes);
+        wi("seekStepSmallSeconds", m_settings.SeekStepSmallSeconds);
+        wi("seekStepSeconds", m_settings.SeekStepSeconds);
+        wi("seekStepLargeSeconds", m_settings.SeekStepLargeSeconds);
+        wd("defaultPlaybackRate", m_settings.DefaultPlaybackRate);
+        wd("speedStep", m_settings.SpeedStep);
+        ws("preferredAudioLang", m_settings.PreferredAudioLang);
+        ws("preferredSubLang", m_settings.PreferredSubLang);
+
+        ws("dvdMenuLang", m_settings.DvdMenuLang);
+        wb("dvdClosedCaptions", m_settings.DvdClosedCaptions);
+
+        ws("preferredBackend", m_settings.PreferredBackend);
+        ws("videoRenderer", m_settings.VideoRenderer);
+        ws("hardwareDecoding", m_settings.HardwareDecoding);
+        wb("enableNvidiaVsr", m_settings.EnableNvidiaVsr);
+        wi("nvidiaVsrScaleMode", m_settings.NvidiaVsrScaleMode);
+        wb("enableNvidiaTrueHdr", m_settings.EnableNvidiaTrueHdr);
+        wi("stretchMode", m_settings.StretchMode);
+        ws("videoScaler", m_settings.VideoScaler);
+        wb("enableDeband", m_settings.EnableDeband);
+        ws("ditherDepth", m_settings.DitherDepth);
+        ws("toneMapping", m_settings.ToneMapping);
+        wb("enableGlslShaders", m_settings.EnableGlslShaders);
+        ws("activeShaderPreset", m_settings.ActiveShaderPreset);
+
+        wb("launchInFullscreen", m_settings.LaunchInFullscreen);
+        wb("exitFullscreenAtEnd", m_settings.ExitFullscreenAtEnd);
+        wb("hideTitleBarInFullscreen", m_settings.HideTitleBarInFullscreen);
+
+        ws("screenshotFormat", m_settings.ScreenshotFormat);
+        wi("screenshotQuality", m_settings.ScreenshotQuality);
+        wb("screenshotIncludeSubs", m_settings.ScreenshotIncludeSubs);
+        ws("screenshotDirectory", m_settings.ScreenshotDirectory);
+
+        ws("deinterlaceMode", m_settings.DeinterlaceMode);
+        wi("demuxerCacheMb", m_settings.DemuxerCacheMb);
+        wi("readAheadSeconds", m_settings.ReadAheadSeconds);
+        wb("audioExclusive", m_settings.AudioExclusive);
+        wb("audioPitchCorrection", m_settings.AudioPitchCorrection);
+        wb("audioNormalize", m_settings.AudioNormalize);
+        ws("audioChannels", m_settings.AudioChannels);
+        wi("audioDelayMs", m_settings.AudioDelayMs);
+        wi("maxVolumePercent", m_settings.MaxVolumePercent);
+
+        ws("customVideoFilter", m_settings.CustomVideoFilter);
+        ws("customAudioFilter", m_settings.CustomAudioFilter);
+
+        wb("autoLoadSubtitles", m_settings.AutoLoadSubtitles);
+        ws("subAutoMode", m_settings.SubAutoMode);
+        wb("subVisibleByDefault", m_settings.SubVisibleByDefault);
+        wi("subtitleDelayMs", m_settings.SubtitleDelayMs);
+        ws("subSearchPaths", m_settings.SubSearchPaths);
+        ws("subFontFamily", m_settings.SubFontFamily);
+        wi("subFontSize", m_settings.SubFontSize);
+        wb("subBold", m_settings.SubBold);
+        wi("subBorderSize", m_settings.SubBorderSize);
+        wi("subShadowOffset", m_settings.SubShadowOffset);
+        wi("subVerticalPos", m_settings.SubVerticalPos);
+        ws("subAssOverride", m_settings.SubAssOverride);
+        wb("subScaleByWindow", m_settings.SubScaleByWindow);
+        wd("subScaleFactor", m_settings.SubScaleFactor);
+        wb("subFixTiming", m_settings.SubFixTiming);
+
+        wi("colorBrightness", m_settings.ColorBrightness);
+        wi("colorContrast", m_settings.ColorContrast);
+        wi("colorSaturation", m_settings.ColorSaturation);
+        wi("colorGamma", m_settings.ColorGamma);
+
+        ws("videoSyncMode", m_settings.VideoSyncMode);
+        wb("enableInterpolation", m_settings.EnableInterpolation);
+        wb("iccProfileAuto", m_settings.IccProfileAuto);
+        wb("gpuShaderCache", m_settings.GpuShaderCache);
+
+        ws("lastOpenDirectory", m_settings.LastOpenDirectory, true);
         out << "}\n";
 
         std::wstring tmpPath = m_settingsPath + L".tmp";
