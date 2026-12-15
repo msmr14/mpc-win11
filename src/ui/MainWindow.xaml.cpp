@@ -157,6 +157,9 @@ namespace winrt::MpcWin11::implementation
 
         m_settingsStore.Load();
         m_settingsStore.LoadPositions();
+        // Set language before InitializeBackend so its fallback InfoBar is localized;
+        // ApplySettings re-applies the same language.
+        ::MpcWin11::Core::Localization::SetLanguage(m_settingsStore.Data().UiLanguage);
 
         auto dispatcher = DispatcherQueue();
         auto weak = get_weak();
@@ -501,7 +504,7 @@ namespace winrt::MpcWin11::implementation
             }
             m_useNativeMediaPlayer = true;
             InitializeNativeMediaPlayer();
-            ShowInfoBar(InfoBarSeverity::Warning, L"libmpv unavailable", L"Switched automatically to Windows native MediaPlayer fallback.");
+            ShowInfoBar(InfoBarSeverity::Warning, hstring{ ::MpcWin11::Core::L10n("main_libmpv_unavailable_title") }, hstring{ ::MpcWin11::Core::L10n("main_libmpv_unavailable_msg") });
             return;
         }
 
@@ -570,7 +573,7 @@ namespace winrt::MpcWin11::implementation
                     if (auto strong = weak.get())
                     {
                         strong->HandlePlaybackError(::MpcWin11::Core::L10n("error_title"),
-                            errMsg.empty() ? L"Unsupported format or unreadable file." : errMsg);
+                            errMsg.empty() ? ::MpcWin11::Core::L10n("main_unsupported_unreadable") : errMsg);
                     }
                 });
             }
@@ -840,11 +843,16 @@ namespace winrt::MpcWin11::implementation
             b.dwFlags = THBF_ENABLED;
             wcscpy_s(b.szTip, tip);
         };
-        initBtn(buttons[0], kThumbBtnPrev,       0, L"Previous");
-        initBtn(buttons[1], kThumbBtnStop,       1, L"Stop");
-        initBtn(buttons[2], kThumbBtnPlayPause,  m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing ? 3 : 2, L"Play / Pause");
-        initBtn(buttons[3], kThumbBtnNext,       4, L"Next");
-        initBtn(buttons[4], kThumbBtnFullscreen, 5, L"Fullscreen");
+        const std::wstring thumbPrevTip = ::MpcWin11::Core::L10n("previous");
+        const std::wstring thumbStopTip = ::MpcWin11::Core::L10n("stop");
+        const std::wstring thumbPlayPauseTip = ::MpcWin11::Core::L10n("play_pause");
+        const std::wstring thumbNextTip = ::MpcWin11::Core::L10n("next");
+        const std::wstring thumbFullscreenTip = ::MpcWin11::Core::L10n("fullscreen");
+        initBtn(buttons[0], kThumbBtnPrev,       0, thumbPrevTip.c_str());
+        initBtn(buttons[1], kThumbBtnStop,       1, thumbStopTip.c_str());
+        initBtn(buttons[2], kThumbBtnPlayPause,  m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing ? 3 : 2, thumbPlayPauseTip.c_str());
+        initBtn(buttons[3], kThumbBtnNext,       4, thumbNextTip.c_str());
+        initBtn(buttons[4], kThumbBtnFullscreen, 5, thumbFullscreenTip.c_str());
 
         m_taskbarList->ThumbBarAddButtons(hwnd, 5, buttons);
     }
@@ -864,7 +872,8 @@ namespace winrt::MpcWin11::implementation
         btn.dwMask = THB_BITMAP | THB_TOOLTIP;
         btn.iId = kThumbBtnPlayPause;
         btn.iBitmap = isPlaying ? 3 : 2;
-        wcscpy_s(btn.szTip, isPlaying ? L"Pause" : L"Play");
+        const std::wstring playPauseTip = ::MpcWin11::Core::L10n(isPlaying ? "pause_label" : "play_label");
+        wcscpy_s(btn.szTip, playPauseTip.c_str());
         m_taskbarList->ThumbBarUpdateButtons(hwnd, 1, &btn);
     }
 
@@ -1066,6 +1075,8 @@ namespace winrt::MpcWin11::implementation
             m_isUpdatingVolumeSlider = true;
             slider.Maximum(maxVol);
             slider.Value(std::min(m_volumePercent, maxVol));
+            Automation::AutomationProperties::SetName(slider, hstring{ ::MpcWin11::Core::L10n("volume") });
+            Automation::AutomationProperties::SetHelpText(slider, hstring{ ::MpcWin11::Core::L10n("volume_help") });
             m_isUpdatingVolumeSlider = false;
         }
         if (auto percent = VolumePercentText())
@@ -1674,12 +1685,12 @@ namespace winrt::MpcWin11::implementation
             {
                 m_mediaPlayer.Play();
             }
-            ShowInfoBar(InfoBarSeverity::Success, L"Subtitle loaded",
+            ShowInfoBar(InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("main_subtitle_loaded") },
                 hstring{ std::filesystem::path(subPath).filename().wstring() });
         }
         catch (winrt::hresult_error const& ex)
         {
-            ShowInfoBar(InfoBarSeverity::Warning, L"Subtitle not supported", ex.message());
+            ShowInfoBar(InfoBarSeverity::Warning, hstring{ ::MpcWin11::Core::L10n("main_subtitle_not_supported") }, ex.message());
         }
     }
 
@@ -2238,7 +2249,7 @@ namespace winrt::MpcWin11::implementation
             break;
         case ::MpcWin11::Playback::PlaybackState::Error:
             StatusTextBlock().Text(hstring{ ::MpcWin11::Core::L10n("state_error") });
-            AppTitleBar().Subtitle(L"Error");
+            AppTitleBar().Subtitle(hstring{ ::MpcWin11::Core::L10n("state_error") });
             PlayPauseIcon().Glyph(L"\uE768");
             Automation::AutomationProperties::SetName(PlayPauseButton(), hstring{ ::MpcWin11::Core::L10n("play_label") });
             StatusBarGrid().Visibility(Visibility::Collapsed);
@@ -2341,7 +2352,7 @@ namespace winrt::MpcWin11::implementation
             {
                 menu.Items().Append(MenuFlyoutSeparator{});
                 RadioMenuFlyoutItem offItem;
-                offItem.Text(L"Off");
+                offItem.Text(hstring{ ::MpcWin11::Core::L10n("stats_off") });
                 offItem.GroupName(hstring{ groupName });
                 offItem.IsChecked(!anySelected);
                 auto weak = get_weak();
@@ -2361,7 +2372,7 @@ namespace winrt::MpcWin11::implementation
             if (count == 0)
             {
                 MenuFlyoutItem emptyItem;
-                emptyItem.Text(L"(None)");
+                emptyItem.Text(hstring{ ::MpcWin11::Core::L10n("main_none") });
                 emptyItem.IsEnabled(false);
                 menu.Items().Append(emptyItem);
             }
@@ -2397,7 +2408,7 @@ namespace winrt::MpcWin11::implementation
             if (chapters.empty())
             {
                 MenuFlyoutItem emptyItem;
-                emptyItem.Text(L"(No Chapters)");
+                emptyItem.Text(hstring{ ::MpcWin11::Core::L10n("main_no_chapters") });
                 emptyItem.IsEnabled(false);
                 menu.Items().Append(emptyItem);
                 return;
@@ -2467,7 +2478,7 @@ namespace winrt::MpcWin11::implementation
         if (devices.empty())
         {
             MenuFlyoutItem emptyItem;
-            emptyItem.Text(L"(Default)");
+            emptyItem.Text(hstring{ ::MpcWin11::Core::L10n("main_default_only") });
             emptyItem.IsEnabled(false);
             menu.Items().Append(emptyItem);
             return;
@@ -2970,7 +2981,12 @@ namespace winrt::MpcWin11::implementation
                 m_videoRotate = (m_videoRotate + 90) % 360;
                 if (m_backend) m_backend->SetVideoRotate(m_videoRotate);
                 SyncAspectRotateUi();
-                ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Rotate", hstring{ std::to_wstring(m_videoRotate) + L" deg" });
+                {
+                    std::wstring degMsg = ::MpcWin11::Core::L10n("main_deg_template");
+                    const size_t degPos = degMsg.find(L"{0}");
+                    if (degPos != std::wstring::npos) degMsg.replace(degPos, 3, std::to_wstring(m_videoRotate));
+                    ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_rotate") }, hstring{ degMsg });
+                }
                 e.Handled(true);
             }
             else if (ctrl)
@@ -2987,32 +3003,52 @@ namespace winrt::MpcWin11::implementation
                     m_backend->SetAspectRatio(L"");
                     m_backend->ClearAbLoop();
                 }
-                ShowInfoBar(InfoBarSeverity::Informational, L"Reset", L"Zoom, rotation, aspect ratio, speed, and A-B loop reset.");
+                ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_reset_title") }, hstring{ ::MpcWin11::Core::L10n("main_reset_message") });
                 e.Handled(true);
             }
             break;
         case VirtualKey::F1:
             m_settingsStore.Data().SubtitleDelayMs -= 100;
             if (m_backend) m_backend->SetSubtitleDelayMs(m_settingsStore.Data().SubtitleDelayMs);
-            ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Subtitle delay", hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + L" ms" });
+            {
+                std::wstring delayMsg = ::MpcWin11::Core::L10n("main_ms_template");
+                const size_t delayPos = delayMsg.find(L"{0}");
+                if (delayPos != std::wstring::npos) delayMsg.replace(delayPos, 3, std::to_wstring(m_settingsStore.Data().SubtitleDelayMs));
+                ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_subtitle_delay") }, hstring{ delayMsg });
+            }
             e.Handled(true);
             break;
         case VirtualKey::F2:
             m_settingsStore.Data().SubtitleDelayMs += 100;
             if (m_backend) m_backend->SetSubtitleDelayMs(m_settingsStore.Data().SubtitleDelayMs);
-            ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Subtitle delay", hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + L" ms" });
+            {
+                std::wstring delayMsg = ::MpcWin11::Core::L10n("main_ms_template");
+                const size_t delayPos = delayMsg.find(L"{0}");
+                if (delayPos != std::wstring::npos) delayMsg.replace(delayPos, 3, std::to_wstring(m_settingsStore.Data().SubtitleDelayMs));
+                ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_subtitle_delay") }, hstring{ delayMsg });
+            }
             e.Handled(true);
             break;
         case VirtualKey::Add:
             m_settingsStore.Data().AudioDelayMs += 50;
             if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
-            ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+            {
+                std::wstring delayMsg = ::MpcWin11::Core::L10n("main_ms_template");
+                const size_t delayPos = delayMsg.find(L"{0}");
+                if (delayPos != std::wstring::npos) delayMsg.replace(delayPos, 3, std::to_wstring(m_settingsStore.Data().AudioDelayMs));
+                ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_audio_delay") }, hstring{ delayMsg });
+            }
             e.Handled(true);
             break;
         case VirtualKey::Subtract:
             m_settingsStore.Data().AudioDelayMs -= 50;
             if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
-            ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+            {
+                std::wstring delayMsg = ::MpcWin11::Core::L10n("main_ms_template");
+                const size_t delayPos = delayMsg.find(L"{0}");
+                if (delayPos != std::wstring::npos) delayMsg.replace(delayPos, 3, std::to_wstring(m_settingsStore.Data().AudioDelayMs));
+                ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_audio_delay") }, hstring{ delayMsg });
+            }
             e.Handled(true);
             break;
         case VirtualKey::NumberPad9:
@@ -3093,14 +3129,24 @@ namespace winrt::MpcWin11::implementation
             {
                 m_settingsStore.Data().AudioDelayMs += 50;
                 if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
-                ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+                {
+                    std::wstring delayMsg = ::MpcWin11::Core::L10n("main_ms_template");
+                    const size_t delayPos = delayMsg.find(L"{0}");
+                    if (delayPos != std::wstring::npos) delayMsg.replace(delayPos, 3, std::to_wstring(m_settingsStore.Data().AudioDelayMs));
+                    ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_audio_delay") }, hstring{ delayMsg });
+                }
                 e.Handled(true);
             }
             else if (vk == VK_OEM_MINUS && !ctrl)
             {
                 m_settingsStore.Data().AudioDelayMs -= 50;
                 if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
-                ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+                {
+                    std::wstring delayMsg = ::MpcWin11::Core::L10n("main_ms_template");
+                    const size_t delayPos = delayMsg.find(L"{0}");
+                    if (delayPos != std::wstring::npos) delayMsg.replace(delayPos, 3, std::to_wstring(m_settingsStore.Data().AudioDelayMs));
+                    ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_audio_delay") }, hstring{ delayMsg });
+                }
                 e.Handled(true);
             }
             break;
@@ -3331,10 +3377,10 @@ namespace winrt::MpcWin11::implementation
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
-        dialog.Title(box_value(L"Open File / URL"));
+        dialog.Title(box_value(hstring{ L10n("main_open_file_url_title") }));
         dialog.Content(panel);
-        dialog.PrimaryButtonText(L"Open");
-        dialog.CloseButtonText(L"Cancel");
+        dialog.PrimaryButtonText(hstring{ L10n("main_open_button") });
+        dialog.CloseButtonText(hstring{ L10n("cancel") });
         dialog.DefaultButton(ContentDialogButton::Primary);
 
         dialog.PrimaryButtonClick([this, urlBox, errorText](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
@@ -3473,7 +3519,7 @@ namespace winrt::MpcWin11::implementation
     {
         if (m_useNativeMediaPlayer || !m_backend)
         {
-            ShowInfoBar(InfoBarSeverity::Informational, L"Snapshot", L"Switch backend to libmpv in Options \u2192 Video to save screenshots.");
+            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_snapshot_title") }, hstring{ ::MpcWin11::Core::L10n("main_snapshot_hint") });
             return;
         }
         std::wstring outDir = m_settingsStore.Data().ScreenshotDirectory;
@@ -3499,11 +3545,11 @@ namespace winrt::MpcWin11::implementation
         std::wstring fullPath = outDir + fname;
         if (m_backend->TakeScreenshot(fullPath))
         {
-            ShowInfoBar(InfoBarSeverity::Success, L"Screenshot saved", hstring{ fullPath });
+            ShowInfoBar(InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("main_screenshot_saved") }, hstring{ fullPath });
         }
         else
         {
-            ShowInfoBar(InfoBarSeverity::Error, L"Screenshot failed", L"No active video frame to capture.");
+            ShowInfoBar(InfoBarSeverity::Error, hstring{ ::MpcWin11::Core::L10n("main_screenshot_failed") }, hstring{ ::MpcWin11::Core::L10n("main_screenshot_no_frame") });
         }
     }
 
@@ -3520,7 +3566,7 @@ namespace winrt::MpcWin11::implementation
 
         TextBox timeBox;
         timeBox.Header(box_value(hstring{ L10n("goto_header") }));
-        timeBox.PlaceholderText(L"HH:MM:SS or seconds (e.g. 01:23:45 or 90)");
+        timeBox.PlaceholderText(hstring{ L10n("main_goto_placeholder") });
         timeBox.Text(hstring{ FormatTime(m_lastPositionSeconds, m_durationSeconds >= 3600.0) });
         panel.Children().Append(timeBox);
 
@@ -3531,10 +3577,10 @@ namespace winrt::MpcWin11::implementation
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
-        dialog.Title(box_value(L"Go To Timestamp"));
+        dialog.Title(box_value(hstring{ L10n("main_goto_title") }));
         dialog.Content(panel);
-        dialog.PrimaryButtonText(L"Go");
-        dialog.CloseButtonText(L"Cancel");
+        dialog.PrimaryButtonText(hstring{ L10n("main_go_button") });
+        dialog.CloseButtonText(hstring{ L10n("cancel") });
         dialog.DefaultButton(ContentDialogButton::Primary);
 
         auto weak = get_weak();
@@ -3675,10 +3721,10 @@ namespace winrt::MpcWin11::implementation
         panel.Spacing(10);
         panel.MinWidth(340);
 
-        auto makeSlider = [&](const wchar_t* header, int32_t initialVal) -> Slider
+        auto makeSlider = [&](std::wstring const& header, int32_t initialVal) -> Slider
         {
             Slider s;
-            s.Header(box_value(header));
+            s.Header(box_value(hstring{ header }));
             s.Minimum(-100);
             s.Maximum(100);
             s.Value(static_cast<double>(initialVal));
@@ -3687,10 +3733,10 @@ namespace winrt::MpcWin11::implementation
             return s;
         };
 
-        Slider bri = makeSlider(L"Brightness", m_colorBrightness);
-        Slider con = makeSlider(L"Contrast", m_colorContrast);
-        Slider sat = makeSlider(L"Saturation", m_colorSaturation);
-        Slider gam = makeSlider(L"Gamma", m_colorGamma);
+        Slider bri = makeSlider(::MpcWin11::Core::L10n("main_brightness"), m_colorBrightness);
+        Slider con = makeSlider(::MpcWin11::Core::L10n("main_contrast"), m_colorContrast);
+        Slider sat = makeSlider(::MpcWin11::Core::L10n("main_saturation"), m_colorSaturation);
+        Slider gam = makeSlider(::MpcWin11::Core::L10n("main_gamma"), m_colorGamma);
 
         auto weak = get_weak();
         auto applyColor = [weak, bri, con, sat, gam](IInspectable const&, RangeBaseValueChangedEventArgs const&)
@@ -3722,10 +3768,10 @@ namespace winrt::MpcWin11::implementation
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
-        dialog.Title(box_value(L"Color / Video Equalizer"));
+        dialog.Title(box_value(hstring{ ::MpcWin11::Core::L10n("main_color_eq_title") }));
         dialog.Content(panel);
-        dialog.PrimaryButtonText(L"Reset");
-        dialog.CloseButtonText(L"Close");
+        dialog.PrimaryButtonText(hstring{ ::MpcWin11::Core::L10n("main_reset_title") });
+        dialog.CloseButtonText(hstring{ ::MpcWin11::Core::L10n("close") });
         dialog.PrimaryButtonClick([weak, bri, con, sat, gam](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
         {
             args.Cancel(true);
@@ -3748,14 +3794,26 @@ namespace winrt::MpcWin11::implementation
     {
         m_abLoopA = m_lastPositionSeconds;
         if (m_backend) m_backend->SetAbLoop(m_abLoopA, m_abLoopB);
-        ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"A-B Loop", hstring{ L"Point A set at " + FormatTime(m_abLoopA) });
+        {
+            std::wstring abMsg = ::MpcWin11::Core::L10n("main_ab_point_a");
+            const size_t abPos = abMsg.find(L"{0}");
+            if (abPos != std::wstring::npos) abMsg.replace(abPos, 3, FormatTime(m_abLoopA));
+            ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_ab_loop_title") }, hstring{ abMsg });
+        }
     }
 
     void MainWindow::AbLoopSetB_Click(IInspectable const&, RoutedEventArgs const&)
     {
         m_abLoopB = m_lastPositionSeconds;
         if (m_backend) m_backend->SetAbLoop(m_abLoopA, m_abLoopB);
-        ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"A-B Loop", hstring{ L"Loop active: " + FormatTime(m_abLoopA >= 0 ? m_abLoopA : 0.0) + L" -> " + FormatTime(m_abLoopB) });
+        {
+            std::wstring abMsg = ::MpcWin11::Core::L10n("main_ab_loop_active");
+            const size_t abPosB = abMsg.find(L"{1}");
+            if (abPosB != std::wstring::npos) abMsg.replace(abPosB, 3, FormatTime(m_abLoopB));
+            const size_t abPosA = abMsg.find(L"{0}");
+            if (abPosA != std::wstring::npos) abMsg.replace(abPosA, 3, FormatTime(m_abLoopA >= 0 ? m_abLoopA : 0.0));
+            ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_ab_loop_title") }, hstring{ abMsg });
+        }
     }
 
     void MainWindow::AbLoopClear_Click(IInspectable const&, RoutedEventArgs const&)
@@ -3763,7 +3821,7 @@ namespace winrt::MpcWin11::implementation
         m_abLoopA = -1.0;
         m_abLoopB = -1.0;
         if (m_backend) m_backend->ClearAbLoop();
-        ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"A-B Loop", L"A-B loop cleared.");
+        ShowEphemeralInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("main_ab_loop_title") }, hstring{ ::MpcWin11::Core::L10n("main_ab_loop_cleared") });
     }
 
     void MainWindow::SyncDisplayStatsUi()
@@ -3789,7 +3847,7 @@ namespace winrt::MpcWin11::implementation
 
         std::wstring text = m_backend
             ? m_backend->GetDisplayStatsOverlay(m_statsMode == 2)
-            : L"Display Stats: Media Foundation active";
+            : ::MpcWin11::Core::L10n("main_display_stats_mf");
         StatsOverlayText().Text(hstring{ text });
         StatsOverlayCard().Visibility(Visibility::Visible);
 
@@ -3806,7 +3864,7 @@ namespace winrt::MpcWin11::implementation
                     {
                         std::wstring t = strong->m_backend
                             ? strong->m_backend->GetDisplayStatsOverlay(strong->m_statsMode == 2)
-                            : L"Display Stats: Media Foundation active";
+                            : ::MpcWin11::Core::L10n("main_display_stats_mf");
                         strong->StatsOverlayText().Text(hstring{ t });
                     }
                 }
@@ -3843,8 +3901,8 @@ namespace winrt::MpcWin11::implementation
         }
         ShowEphemeralInfoBar(
             next ? InfoBarSeverity::Success : InfoBarSeverity::Informational,
-            L"NVIDIA RTX VSR",
-            next ? L"RTX Video Super Resolution enabled (@vsr d3d11vpp BGRA)." : L"RTX Video Super Resolution disabled.");
+            hstring{ ::MpcWin11::Core::L10n("main_vsr_title") },
+            hstring{ ::MpcWin11::Core::L10n(next ? "main_vsr_enabled" : "main_vsr_disabled") });
     }
 
     void MainWindow::ApplyLocalization()
@@ -3931,6 +3989,116 @@ namespace winrt::MpcWin11::implementation
         OverflowStatsOffItem().Text(hstring{ L10n("stats_off") });
         OverflowStatsFullItem().Text(hstring{ L10n("stats_full") });
         OverflowStatsCompactItem().Text(hstring{ L10n("stats_compact") });
+
+        // Wave 5a: video context flyout + playlist context flyout
+        CtxPlayPauseItem().Text(hstring{ L10n("play_pause") });
+        CtxStopItem().Text(hstring{ L10n("stop") });
+        CtxOpenFileItem().Text(hstring{ L10n("open_file") });
+        CtxOpenUrlItem().Text(hstring{ L10n("open_url") });
+        CtxMenuBarItem().Text(hstring{ L10n("menu_bar") });
+        CtxFullscreenItem().Text(hstring{ L10n("fullscreen") });
+        CtxPlaylistItem().Text(hstring{ L10n("playlist") });
+        CtxMediaInfoItem().Text(hstring{ L10n("media_info") });
+        CtxOptionsItem().Text(hstring{ L10n("main_options_dots") });
+        PlaylistPlayCtxItem().Text(hstring{ L10n("play_label") });
+        PlaylistRemoveCtxItem().Text(hstring{ L10n("main_remove") });
+        PlaylistClearCtxItem().Text(hstring{ L10n("main_clear_playlist") });
+
+        // Wave 5a: File menu
+        FileMenuBarItem().Title(hstring{ L10n("main_menu_file") });
+        FileQuickOpenItem().Text(hstring{ L10n("main_quick_open_file") });
+        FileOpenUrlItem().Text(hstring{ L10n("main_open_file_url_dots") });
+        FileOpenDirectoryItem().Text(hstring{ L10n("main_open_directory") });
+        FileCloseItem().Text(hstring{ L10n("close") });
+        FileSaveImageItem().Text(hstring{ L10n("main_save_image_dots") });
+        FileMediaInfoItem().Text(hstring{ L10n("media_info") });
+        FileExitItem().Text(hstring{ L10n("main_exit") });
+
+        // Wave 5a: View menu
+        ViewMenuBarItem().Title(hstring{ L10n("main_menu_view") });
+        ToggleCaptionMenuItem().Text(hstring{ L10n("main_caption_menu") });
+        ToggleSeekBarItem().Text(hstring{ L10n("main_seek_bar") });
+        ToggleControlsItem().Text(hstring{ L10n("main_controls") });
+        TogglePlaylistItem().Text(hstring{ L10n("playlist") });
+        ToggleFullscreenItem().Text(hstring{ L10n("fullscreen") });
+        ToggleOnTopItem().Text(hstring{ L10n("main_always_on_top") });
+        DisplayStatsSubItem().Text(hstring{ L10n("display_stats") });
+        ViewOptionsItem().Text(hstring{ L10n("main_options_dots") });
+
+        // Wave 5a: Play menu (rate labels are numeric formats, only "(Normal)" is localized)
+        PlayMenuBarItem().Title(hstring{ L10n("main_menu_play") });
+        PlayMenuPlayPauseItem().Text(hstring{ L10n("play_pause") });
+        PlayMenuStopItem().Text(hstring{ L10n("stop") });
+        PlayMenuPreviousItem().Text(hstring{ L10n("previous") });
+        PlayMenuNextItem().Text(hstring{ L10n("next") });
+        PlaybackRateSubItem().Text(hstring{ L10n("main_playback_rate") });
+        PlaybackRate10Item().Text(hstring{ L10n("main_rate_normal") });
+        RepeatSubItem().Text(hstring{ L10n("repeat") });
+        RepeatOffItem().Text(hstring{ L10n("stats_off") });
+        RepeatOneItem().Text(hstring{ L10n("main_repeat_one_item") });
+        RepeatAllItem().Text(hstring{ L10n("main_repeat_all_item") });
+        MenuMuteItem().Text(hstring{ L10n("mute") });
+
+        // Wave 5a: Navigate menu (track/chapter items are built from data in code)
+        NavigateMenuBarItem().Title(hstring{ L10n("main_menu_navigate") });
+        NavigateStepBackwardItem().Text(hstring{ L10n("main_step_backward") });
+        NavigateStepForwardItem().Text(hstring{ L10n("main_step_forward") });
+        VideoTrackSubMenu().Text(hstring{ L10n("video_track") });
+        AudioTrackSubMenu().Text(hstring{ L10n("audio_track") });
+        SubtitleTrackSubMenu().Text(hstring{ L10n("main_subtitle_track") });
+        ChaptersSubMenu().Text(hstring{ L10n("chapters") });
+        NavigateLoadSubItem().Text(hstring{ L10n("main_load_subtitle_file") });
+        NavigateGoToItem().Text(hstring{ L10n("main_goto_dots") });
+
+        // Wave 5a: Help menu
+        HelpMenuBarItem().Title(hstring{ L10n("main_menu_help") });
+        HelpAboutItem().Text(hstring{ L10n("main_about_menu") });
+
+        // Wave 5a: static "(No ...)" placeholders (replaced by code-built items at runtime)
+        MenuNoTracksVideoItem().Text(hstring{ L10n("main_no_tracks") });
+        MenuNoTracksAudioItem().Text(hstring{ L10n("main_no_tracks") });
+        MenuNoSubtitlesItem().Text(hstring{ L10n("main_no_subtitles") });
+        MenuNoChaptersItem().Text(hstring{ L10n("main_no_chapters") });
+        DockNoVideoTracksItem().Text(hstring{ L10n("main_no_video_tracks") });
+        DockNoAudioTracksItem().Text(hstring{ L10n("main_no_audio_tracks") });
+        DockNoSubtitlesItem().Text(hstring{ L10n("main_no_subtitles") });
+        DockNoChaptersItem().Text(hstring{ L10n("main_no_chapters") });
+        DockDefaultDeviceItem().Text(hstring{ L10n("main_default_only") });
+
+        // Wave 5a: overflow flyout
+        OverflowOpenFileItem().Text(hstring{ L10n("open_file") });
+        OverflowOpenUrlItem().Text(hstring{ L10n("open_url") });
+        OverflowGoToItem().Text(hstring{ L10n("main_goto_timestamp_ctrlg") });
+        OverflowSaveScreenshotItem().Text(hstring{ L10n("main_save_screenshot_alt") });
+        OverflowVideoFrameSubItem().Text(hstring{ L10n("video_frame") });
+        AspectRatioSubItem().Text(hstring{ L10n("main_aspect_ratio") });
+        AspectAutoItem().Text(hstring{ L10n("main_aspect_auto") });
+        VideoRotateSubItem().Text(hstring{ L10n("main_rotate") });
+        {
+            auto degText = [](std::wstring fmt, const wchar_t* num) {
+                const size_t p = fmt.find(L"{0}");
+                if (p != std::wstring::npos) fmt.replace(p, 3, num);
+                return fmt;
+            };
+            Rotate0Item().Text(hstring{ degText(L10n("main_deg_template"), L"0") });
+            Rotate90Item().Text(hstring{ degText(L10n("main_deg_template"), L"90") });
+            Rotate180Item().Text(hstring{ degText(L10n("main_deg_template"), L"180") });
+            Rotate270Item().Text(hstring{ degText(L10n("main_deg_template"), L"270") });
+        }
+        OverflowZoomInItem().Text(hstring{ L10n("main_zoom_in") });
+        OverflowZoomOutItem().Text(hstring{ L10n("main_zoom_out") });
+        OverflowZoomResetItem().Text(hstring{ L10n("main_zoom_reset") });
+        OverflowColorEqItem().Text(hstring{ L10n("main_color_eq_menu") });
+        OverflowAbRepeatSubItem().Text(hstring{ L10n("ab_repeat") });
+        OverflowSetPointAItem().Text(hstring{ L10n("main_set_point_a") });
+        OverflowSetPointBItem().Text(hstring{ L10n("main_set_point_b") });
+        OverflowClearAbLoopItem().Text(hstring{ L10n("main_clear_ab_loop") });
+        OverflowStopItem().Text(hstring{ L10n("stop") });
+        OverflowDisplayStatsSubItem().Text(hstring{ L10n("display_stats") });
+        VsrToggleItem().Text(hstring{ L10n("main_vsr_toggle") });
+        OverflowMenuBarItem().Text(hstring{ L10n("menu_bar") });
+        OverflowMediaInfoItem().Text(hstring{ L10n("media_info") });
+        OverflowOptionsItem().Text(hstring{ L10n("main_options_dots") });
     }
 
     void MainWindow::AiPipeline_Click(IInspectable const&, RoutedEventArgs const&)
@@ -3948,30 +4116,35 @@ namespace winrt::MpcWin11::implementation
         panel.MinWidth(380);
 
         CheckBox cbAsr;
-        cbAsr.Content(box_value(L"Subtitles ASR (Parakeet TDT 0.6B v3 INT8 + Silero VAD)"));
+        cbAsr.Content(box_value(hstring{ L10n("main_ai_asr") }));
         cbAsr.IsChecked(true);
         panel.Children().Append(cbAsr);
 
         CheckBox cbTranslate;
-        cbTranslate.Content(box_value(L"Translate subtitles (Hy-MT2-1.8B Q4_K_M GGUF)"));
+        cbTranslate.Content(box_value(hstring{ L10n("main_ai_translate_opt") }));
         cbTranslate.IsChecked(s.AiTranslateSubtitles);
         panel.Children().Append(cbTranslate);
 
         CheckBox cbChapters;
-        cbChapters.Content(box_value(L"Generate chapters / timecodes (Qwen3.5-4B GGUF)"));
+        cbChapters.Content(box_value(hstring{ L10n("main_ai_chapters_opt") }));
         cbChapters.IsChecked(s.AiGenerateChapters);
         panel.Children().Append(cbChapters);
 
         CheckBox cbTranscript;
-        cbTranscript.Content(box_value(L"Export timestamped transcript (.transcript.txt)"));
+        cbTranscript.Content(box_value(hstring{ L10n("main_ai_transcript_opt") }));
         cbTranscript.IsChecked(s.AiExportTranscript);
         panel.Children().Append(cbTranscript);
 
         ComboBox langCombo;
-        langCombo.Header(box_value(L"Target language"));
+        langCombo.Header(box_value(hstring{ L10n("main_ai_target_lang") }));
         langCombo.HorizontalAlignment(HorizontalAlignment::Stretch);
+        std::wstring autoLangLabel = L10n("main_ai_auto_lang");
+        if (const size_t autoPos = autoLangLabel.find(L"{0}"); autoPos != std::wstring::npos)
+        {
+            autoLangLabel.replace(autoPos, 3, ::MpcWin11::Core::Localization::CurrentLanguageCode());
+        }
         const std::vector<std::pair<std::wstring, std::wstring>> langs = {
-            { L"Auto (" + ::MpcWin11::Core::Localization::CurrentLanguageCode() + L")", L"auto" },
+            { autoLangLabel, L"auto" },
             { L"Русский (ru)", L"ru" },
             { L"English (en)", L"en" },
             { L"Українська (uk)", L"uk" },
@@ -4036,7 +4209,7 @@ namespace winrt::MpcWin11::implementation
     {
         if (m_aiRunning.exchange(true))
         {
-            ShowInfoBar(InfoBarSeverity::Warning, L"AI Pipeline already running", L"Wait for the active AI job to finish.");
+            ShowInfoBar(InfoBarSeverity::Warning, hstring{ ::MpcWin11::Core::L10n("main_ai_already_running") }, hstring{ ::MpcWin11::Core::L10n("main_ai_already_running_msg") });
             return;
         }
 
@@ -4079,7 +4252,7 @@ namespace winrt::MpcWin11::implementation
             cmd += L" --transcript-dir \"" + sanitizeArg(m_settingsStore.Data().AiTranscriptDirectory) + L"\"";
         }
 
-        ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("ai_running") }, L"Starting local Windows AI pipeline...");
+        ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("ai_running") }, hstring{ ::MpcWin11::Core::L10n("main_ai_starting") });
 
         auto weak = get_weak();
         auto dispatcher = DispatcherQueue();
@@ -4127,7 +4300,7 @@ namespace winrt::MpcWin11::implementation
                     {
                         if (auto strong = weak.get())
                         {
-                            strong->ShowInfoBar(InfoBarSeverity::Error, L"AI Pipeline error", L"Failed to launch python scripts/ai_pipeline.py.");
+                            strong->ShowInfoBar(InfoBarSeverity::Error, hstring{ ::MpcWin11::Core::L10n("main_ai_error_title") }, hstring{ ::MpcWin11::Core::L10n("main_ai_launch_failed") });
                         }
                     });
                 }
@@ -4265,15 +4438,31 @@ namespace winrt::MpcWin11::implementation
                         {
                             strong->UpdateChaptersUi(aiChapters);
                         }
-                        std::wstring doneMsg = lastSubtitle.empty() ? L"Completed." : (L"Loaded: " + std::filesystem::path(lastSubtitle).filename().wstring());
-                        if (!lastTranscript.empty()) doneMsg += L" | Transcript saved";
-                        if (!aiChapters.empty()) doneMsg += L" | " + std::to_wstring(aiChapters.size()) + L" chapters";
+                        std::wstring doneMsg;
+                        if (lastSubtitle.empty())
+                        {
+                            doneMsg = ::MpcWin11::Core::L10n("main_ai_completed");
+                        }
+                        else
+                        {
+                            doneMsg = ::MpcWin11::Core::L10n("main_ai_loaded");
+                            const size_t loadedPos = doneMsg.find(L"{0}");
+                            if (loadedPos != std::wstring::npos) doneMsg.replace(loadedPos, 3, std::filesystem::path(lastSubtitle).filename().wstring());
+                        }
+                        if (!lastTranscript.empty()) doneMsg += ::MpcWin11::Core::L10n("main_ai_transcript_saved_suffix");
+                        if (!aiChapters.empty())
+                        {
+                            std::wstring chaptersMsg = ::MpcWin11::Core::L10n("main_ai_chapters_suffix");
+                            const size_t chaptersPos = chaptersMsg.find(L"{0}");
+                            if (chaptersPos != std::wstring::npos) chaptersMsg.replace(chaptersPos, 3, std::to_wstring(aiChapters.size()));
+                            doneMsg += chaptersMsg;
+                        }
                         strong->ShowInfoBar(InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("ai_done") }, hstring{ doneMsg });
                     }
                     else
                     {
-                        strong->ShowInfoBar(InfoBarSeverity::Error, L"AI Pipeline failed",
-                            lastError.empty() ? L"Check Python / ffmpeg / network availability." : hstring{ lastError });
+                        strong->ShowInfoBar(InfoBarSeverity::Error, hstring{ ::MpcWin11::Core::L10n("main_ai_failed_title") },
+                            lastError.empty() ? hstring{ ::MpcWin11::Core::L10n("main_ai_failed_hint") } : hstring{ lastError });
                     }
                 });
             }
@@ -4292,12 +4481,17 @@ namespace winrt::MpcWin11::implementation
         ScrollViewer::SetVerticalScrollBarVisibility(infoBox, ScrollBarVisibility::Auto);
 
         std::wstring backendName = m_useNativeMediaPlayer
-            ? L"Windows Media Foundation (D3D11)"
-            : (m_backend ? m_backend->Name() : L"None");
+            ? ::MpcWin11::Core::L10n("main_backend_mf")
+            : (m_backend ? m_backend->Name() : ::MpcWin11::Core::L10n("main_backend_none"));
 
         if (m_currentMediaPath.empty())
         {
-            infoBox.Text(hstring{ L"No media loaded.\nBackend: " + backendName });
+            std::wstring noMediaText = ::MpcWin11::Core::L10n("main_no_media_loaded");
+            if (const size_t noMediaPos = noMediaText.find(L"{0}"); noMediaPos != std::wstring::npos)
+            {
+                noMediaText.replace(noMediaPos, 3, backendName);
+            }
+            infoBox.Text(hstring{ noMediaText });
         }
         else
         {
@@ -4338,22 +4532,27 @@ namespace winrt::MpcWin11::implementation
             wchar_t rateBuf[32] = {};
             std::swprintf(rateBuf, 32, L"%.2gx", m_playbackRate);
 
+            auto miField = [](std::wstring fmt, std::wstring const& value) {
+                const size_t p = fmt.find(L"{0}");
+                if (p != std::wstring::npos) fmt.replace(p, 3, value);
+                return fmt;
+            };
             std::wstring text =
-                L"Path: " + m_currentMediaPath +
-                L"\nSize: " + sizeStr +
-                L"\nResolution: " + resStr +
-                L"\nDuration: " + FormatTime(m_durationSeconds) +
-                L"\nPosition: " + FormatTime(m_lastPositionSeconds) +
-                L"\nSpeed: " + rateBuf +
-                L"\nBackend: " + backendName;
+                miField(::MpcWin11::Core::L10n("main_mi_path"), m_currentMediaPath) +
+                miField(::MpcWin11::Core::L10n("main_mi_size"), sizeStr) +
+                miField(::MpcWin11::Core::L10n("main_mi_resolution"), resStr) +
+                miField(::MpcWin11::Core::L10n("main_mi_duration"), FormatTime(m_durationSeconds)) +
+                miField(::MpcWin11::Core::L10n("main_mi_position"), FormatTime(m_lastPositionSeconds)) +
+                miField(::MpcWin11::Core::L10n("main_mi_speed"), rateBuf) +
+                miField(::MpcWin11::Core::L10n("main_mi_backend"), backendName);
             infoBox.Text(hstring{ text });
         }
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
-        dialog.Title(box_value(L"MediaInfo / Properties"));
+        dialog.Title(box_value(hstring{ ::MpcWin11::Core::L10n("main_media_info_title") }));
         dialog.Content(infoBox);
-        dialog.CloseButtonText(L"Close");
+        dialog.CloseButtonText(hstring{ ::MpcWin11::Core::L10n("close") });
         dialog.ShowAsync();
     }
 
@@ -4452,14 +4651,14 @@ namespace winrt::MpcWin11::implementation
             // Compact overlay unavailable in this host: stay in normal mode.
             m_isMiniPlayer = false;
             MiniPlayerItem().IsChecked(false);
-            ShowInfoBar(InfoBarSeverity::Warning, L"Mini player unavailable", ex.message());
+            ShowInfoBar(InfoBarSeverity::Warning, hstring{ ::MpcWin11::Core::L10n("main_mini_unavailable") }, ex.message());
             return;
         }
         catch (...)
         {
             m_isMiniPlayer = false;
             MiniPlayerItem().IsChecked(false);
-            ShowInfoBar(InfoBarSeverity::Warning, L"Mini player unavailable", L"Compact overlay presenter rejected the request.");
+            ShowInfoBar(InfoBarSeverity::Warning, hstring{ ::MpcWin11::Core::L10n("main_mini_unavailable") }, hstring{ ::MpcWin11::Core::L10n("main_mini_unavailable_msg") });
             return;
         }
         m_isMiniPlayer = true;
@@ -4832,21 +5031,28 @@ namespace winrt::MpcWin11::implementation
         panel.Children().Append(title);
 
         std::wstring backendName = m_useNativeMediaPlayer
-            ? L"Windows Media Foundation (D3D11)"
-            : (m_backend ? m_backend->Name() : L"None");
+            ? ::MpcWin11::Core::L10n("main_backend_mf")
+            : (m_backend ? m_backend->Name() : ::MpcWin11::Core::L10n("main_backend_none"));
         TextBlock details;
-        details.Text(hstring{
-            L"100% Native WinUI 3 shell (Windows App SDK)\nLicense: GPL-3.0\nActive backend: " + backendName +
-            L"\nConfig: " + m_settingsStore.GetSettingsFilePath() });
+        std::wstring aboutDetails = ::MpcWin11::Core::L10n("main_about_details");
+        if (const size_t backendPos = aboutDetails.find(L"{0}"); backendPos != std::wstring::npos)
+        {
+            aboutDetails.replace(backendPos, 3, backendName);
+        }
+        if (const size_t configPos = aboutDetails.find(L"{1}"); configPos != std::wstring::npos)
+        {
+            aboutDetails.replace(configPos, 3, m_settingsStore.GetSettingsFilePath());
+        }
+        details.Text(hstring{ aboutDetails });
         details.TextWrapping(TextWrapping::Wrap);
         details.IsTextSelectionEnabled(true);
         panel.Children().Append(details);
 
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
-        dialog.Title(box_value(L"About"));
+        dialog.Title(box_value(hstring{ ::MpcWin11::Core::L10n("nav_about") }));
         dialog.Content(panel);
-        dialog.CloseButtonText(L"Close");
+        dialog.CloseButtonText(hstring{ ::MpcWin11::Core::L10n("close") });
         dialog.ShowAsync();
     }
 

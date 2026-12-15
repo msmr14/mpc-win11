@@ -40,23 +40,23 @@
                 <Grid x:Name="VideoViewportGrid" AutomationProperties.Name="Video viewport" Background="Black" IsTabStop="True" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged" PointerPressed="VideoViewportGrid_PointerPressed">
                     <Grid.ContextFlyout>
                         <MenuFlyout>
-                            <MenuFlyoutItem Text="Play / Pause" Click="PlayPause_Click">
+                            <MenuFlyoutItem x:Name="CtxPlayPauseItem" Text="Play / Pause" Click="PlayPause_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE768;" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem Text="Stop" Click="Stop_Click">
+                            <MenuFlyoutItem x:Name="CtxStopItem" Text="Stop" Click="Stop_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE71A;" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="Open File..." Click="OpenFile_Click">
+                            <MenuFlyoutItem x:Name="CtxOpenFileItem" Text="Open File..." Click="OpenFile_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE8E5;" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem Text="Open URL..." Click="OpenUrl_Click">
+                            <MenuFlyoutItem x:Name="CtxOpenUrlItem" Text="Open URL..." Click="OpenUrl_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE8A7;" />
                                 </MenuFlyoutItem.Icon>
@@ -74,12 +74,12 @@
                                 </ToggleMenuFlyoutItem.Icon>
                             </ToggleMenuFlyoutItem>
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="MediaInfo / Properties..." Click="MediaInfo_Click">
+                            <MenuFlyoutItem x:Name="CtxMediaInfoItem" Text="MediaInfo / Properties..." Click="MediaInfo_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE946;" />
                                 </MenuFlyoutItem.Icon>
                             </MenuFlyoutItem>
-                            <MenuFlyoutItem Text="Options..." Click="OpenSettings_Click">
+                            <MenuFlyoutItem x:Name="CtxOptionsItem" Text="Options..." Click="OpenSettings_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE713;" />
                                 </MenuFlyoutItem.Icon>
@@ -259,12 +259,12 @@
                             DragItemsCompleted="PlaylistListView_DragItemsCompleted">
                             <ListView.ContextFlyout>
                                 <MenuFlyout>
-                                    <MenuFlyoutItem Text="Play" Click="PlaylistPlaySelected_Click">
+                                    <MenuFlyoutItem x:Name="PlaylistPlayCtxItem" Text="Play" Click="PlaylistPlaySelected_Click">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE768;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
-                                    <MenuFlyoutItem Text="Remove" Click="PlaylistRemove_Click">
+                                    <MenuFlyoutItem x:Name="PlaylistRemoveCtxItem" Text="Remove" Click="PlaylistRemove_Click">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE74D;" />
                                         </MenuFlyoutItem.Icon>
@@ -273,7 +273,7 @@
                                         </MenuFlyoutItem.KeyboardAccelerators>
                                     </MenuFlyoutItem>
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="Clear Playlist" Click="PlaylistClear_Click" />
+                                    <MenuFlyoutItem x:Name="PlaylistClearCtxItem" Text="Clear Playlist" Click="PlaylistClear_Click" />
                                 </MenuFlyout>
                             </ListView.ContextFlyout>
                             <ListView.ItemTemplate>
@@ -304,40 +304,40 @@
             </TitleBar>
 
             <MenuBar x:Name="MainMenuBar" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}">
-                <MenuBarItem Title="File">
-                    <MenuFlyoutItem Text="Quick Open File..." KeyboardAcceleratorTextOverride="Ctrl+O" Click="OpenFile_Click">
+                <MenuBarItem x:Name="FileMenuBarItem" Title="File">
+                    <MenuFlyoutItem x:Name="FileQuickOpenItem" Text="Quick Open File..." KeyboardAcceleratorTextOverride="Ctrl+O" Click="OpenFile_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE8E5;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Open File / URL..." KeyboardAcceleratorTextOverride="Ctrl+Q" Click="OpenUrl_Click">
+                    <MenuFlyoutItem x:Name="FileOpenUrlItem" Text="Open File / URL..." KeyboardAcceleratorTextOverride="Ctrl+Q" Click="OpenUrl_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE8A7;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Open Directory..." KeyboardAcceleratorTextOverride="Ctrl+Shift+O" Click="OpenFolder_Click">
+                    <MenuFlyoutItem x:Name="FileOpenDirectoryItem" Text="Open Directory..." KeyboardAcceleratorTextOverride="Ctrl+Shift+O" Click="OpenFolder_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE838;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                     <MenuFlyoutSubItem x:Name="OpenRecentSubItem" Text="Open Recent" />
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Close" Click="CloseMedia_Click" />
-                    <MenuFlyoutItem Text="Save Image..." Click="SaveImage_Click">
+                    <MenuFlyoutItem x:Name="FileCloseItem" Text="Close" Click="CloseMedia_Click" />
+                    <MenuFlyoutItem x:Name="FileSaveImageItem" Text="Save Image..." Click="SaveImage_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE722;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="MediaInfo / Properties..." Click="MediaInfo_Click">
+                    <MenuFlyoutItem x:Name="FileMediaInfoItem" Text="MediaInfo / Properties..." Click="MediaInfo_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE946;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Exit" Click="Exit_Click" />
+                    <MenuFlyoutItem x:Name="FileExitItem" Text="Exit" Click="Exit_Click" />
                 </MenuBarItem>
 
-                <MenuBarItem Title="View">
+                <MenuBarItem x:Name="ViewMenuBarItem" Title="View">
                     <ToggleMenuFlyoutItem x:Name="ToggleCaptionMenuItem" Text="Caption &amp; Menu" KeyboardAcceleratorTextOverride="Ctrl+0" IsChecked="False" Click="ToggleMenuBar_Click" />
                     <ToggleMenuFlyoutItem x:Name="ToggleSeekBarItem" Text="Seek Bar" IsChecked="True" Click="ToggleSeekBar_Click" />
                     <ToggleMenuFlyoutItem x:Name="ToggleControlsItem" Text="Controls" IsChecked="True" Click="ToggleControls_Click" />
@@ -345,43 +345,43 @@
                     <MenuFlyoutSeparator />
                     <ToggleMenuFlyoutItem x:Name="ToggleFullscreenItem" Text="Fullscreen" IsChecked="False" Click="ToggleFullscreen_Click" />
                     <ToggleMenuFlyoutItem x:Name="ToggleOnTopItem" Text="Always on Top" KeyboardAcceleratorTextOverride="Ctrl+A" IsChecked="False" Click="ToggleOnTop_Click" />
-                    <MenuFlyoutSubItem Text="Display Stats (Ctrl+J)">
+                    <MenuFlyoutSubItem x:Name="DisplayStatsSubItem" Text="Display Stats (Ctrl+J)">
                         <RadioMenuFlyoutItem x:Name="StatsOffMenuItem" Text="Off" GroupName="DisplayStatsMenu" Tag="0" IsChecked="True" Click="DisplayStatsMode_Click" />
                         <RadioMenuFlyoutItem x:Name="StatsFullMenuItem" Text="Full" GroupName="DisplayStatsMenu" Tag="1" Click="DisplayStatsMode_Click" />
                         <RadioMenuFlyoutItem x:Name="StatsCompactMenuItem" Text="Compact" GroupName="DisplayStatsMenu" Tag="2" Click="DisplayStatsMode_Click" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Options..." Click="OpenSettings_Click">
+                    <MenuFlyoutItem x:Name="ViewOptionsItem" Text="Options..." Click="OpenSettings_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE713;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                 </MenuBarItem>
 
-                <MenuBarItem Title="Play">
-                    <MenuFlyoutItem Text="Play / Pause" KeyboardAcceleratorTextOverride="Space" Click="PlayPause_Click">
+                <MenuBarItem x:Name="PlayMenuBarItem" Title="Play">
+                    <MenuFlyoutItem x:Name="PlayMenuPlayPauseItem" Text="Play / Pause" KeyboardAcceleratorTextOverride="Space" Click="PlayPause_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE768;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Stop" KeyboardAcceleratorTextOverride="Ctrl+S" Click="Stop_Click">
+                    <MenuFlyoutItem x:Name="PlayMenuStopItem" Text="Stop" KeyboardAcceleratorTextOverride="Ctrl+S" Click="Stop_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE71A;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Previous" KeyboardAcceleratorTextOverride="PageUp" Click="Previous_Click">
+                    <MenuFlyoutItem x:Name="PlayMenuPreviousItem" Text="Previous" KeyboardAcceleratorTextOverride="PageUp" Click="Previous_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE892;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Next" KeyboardAcceleratorTextOverride="PageDown" Click="Next_Click">
+                    <MenuFlyoutItem x:Name="PlayMenuNextItem" Text="Next" KeyboardAcceleratorTextOverride="PageDown" Click="Next_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE893;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutSubItem Text="Playback Rate">
+                    <MenuFlyoutSubItem x:Name="PlaybackRateSubItem" Text="Playback Rate">
                         <RadioMenuFlyoutItem x:Name="PlaybackRate05Item" Text="0.5x" GroupName="PlaybackRate" Tag="0.5" Click="PlaybackRate_Click" />
                         <RadioMenuFlyoutItem x:Name="PlaybackRate075Item" Text="0.75x" GroupName="PlaybackRate" Tag="0.75" Click="PlaybackRate_Click" />
                         <RadioMenuFlyoutItem x:Name="PlaybackRate10Item" Text="1.0x (Normal)" GroupName="PlaybackRate" Tag="1.0" IsChecked="True" Click="PlaybackRate_Click" />
@@ -389,7 +389,7 @@
                         <RadioMenuFlyoutItem x:Name="PlaybackRate15Item" Text="1.5x" GroupName="PlaybackRate" Tag="1.5" Click="PlaybackRate_Click" />
                         <RadioMenuFlyoutItem x:Name="PlaybackRate20Item" Text="2.0x" GroupName="PlaybackRate" Tag="2.0" Click="PlaybackRate_Click" />
                     </MenuFlyoutSubItem>
-                    <MenuFlyoutSubItem Text="Repeat">
+                    <MenuFlyoutSubItem x:Name="RepeatSubItem" Text="Repeat">
                         <RadioMenuFlyoutItem x:Name="RepeatOffItem" Text="Off" GroupName="RepeatMode" Tag="none" IsChecked="True" Click="RepeatMode_Click" />
                         <RadioMenuFlyoutItem x:Name="RepeatOneItem" Text="Repeat One" GroupName="RepeatMode" Tag="one" Click="RepeatMode_Click" />
                         <RadioMenuFlyoutItem x:Name="RepeatAllItem" Text="Repeat All" GroupName="RepeatMode" Tag="all" Click="RepeatMode_Click" />
@@ -398,30 +398,30 @@
                     <ToggleMenuFlyoutItem x:Name="MenuMuteItem" Text="Mute" IsChecked="False" Click="Mute_Click" />
                 </MenuBarItem>
 
-                <MenuBarItem Title="Navigate">
-                    <MenuFlyoutItem Text="Step Backward" Click="StepBackward_Click" />
-                    <MenuFlyoutItem Text="Step Forward" Click="StepForward_Click" />
+                <MenuBarItem x:Name="NavigateMenuBarItem" Title="Navigate">
+                    <MenuFlyoutItem x:Name="NavigateStepBackwardItem" Text="Step Backward" Click="StepBackward_Click" />
+                    <MenuFlyoutItem x:Name="NavigateStepForwardItem" Text="Step Forward" Click="StepForward_Click" />
                     <MenuFlyoutSeparator />
                     <MenuFlyoutSubItem x:Name="VideoTrackSubMenu" Text="Video Track">
-                        <MenuFlyoutItem Text="(No Tracks)" IsEnabled="False" />
+                        <MenuFlyoutItem x:Name="MenuNoTracksVideoItem" Text="(No Tracks)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSubItem x:Name="AudioTrackSubMenu" Text="Audio Track">
-                        <MenuFlyoutItem Text="(No Tracks)" IsEnabled="False" />
+                        <MenuFlyoutItem x:Name="MenuNoTracksAudioItem" Text="(No Tracks)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSubItem x:Name="SubtitleTrackSubMenu" Text="Subtitle Track">
-                        <MenuFlyoutItem Text="(No Subtitles)" IsEnabled="False" />
+                        <MenuFlyoutItem x:Name="MenuNoSubtitlesItem" Text="(No Subtitles)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSubItem x:Name="ChaptersSubMenu" Text="Chapters">
-                        <MenuFlyoutItem Text="(No Chapters)" IsEnabled="False" />
+                        <MenuFlyoutItem x:Name="MenuNoChaptersItem" Text="(No Chapters)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
-                    <MenuFlyoutItem Text="Load Subtitle File..." KeyboardAcceleratorTextOverride="Ctrl+L" Click="LoadSubtitle_Click" />
+                    <MenuFlyoutItem x:Name="NavigateLoadSubItem" Text="Load Subtitle File..." KeyboardAcceleratorTextOverride="Ctrl+L" Click="LoadSubtitle_Click" />
                     <MenuFlyoutItem x:Name="MenuAiSubtitlesItem" Text="AI Subtitles, Translate &amp; Chapters..." KeyboardAcceleratorTextOverride="Ctrl+Shift+S" Click="AiPipeline_Click" />
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Go To..." KeyboardAcceleratorTextOverride="Ctrl+G" Click="GoToTime_Click" />
+                    <MenuFlyoutItem x:Name="NavigateGoToItem" Text="Go To..." KeyboardAcceleratorTextOverride="Ctrl+G" Click="GoToTime_Click" />
                 </MenuBarItem>
 
-                <MenuBarItem Title="Help">
-                    <MenuFlyoutItem Text="About MPC-HC Win11..." Click="About_Click">
+                <MenuBarItem x:Name="HelpMenuBarItem" Title="Help">
+                    <MenuFlyoutItem x:Name="HelpAboutItem" Text="About MPC-HC Win11..." Click="About_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE946;" />
                         </MenuFlyoutItem.Icon>
@@ -618,19 +618,19 @@
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
                                 <MenuFlyoutSubItem x:Name="DockVideoTrackSubMenu" Text="Video Track">
-                                    <MenuFlyoutItem Text="(No Video Tracks)" IsEnabled="False" />
+                                    <MenuFlyoutItem x:Name="DockNoVideoTracksItem" Text="(No Video Tracks)" IsEnabled="False" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSubItem x:Name="DockAudioTrackSubMenu" Text="Audio Track">
-                                    <MenuFlyoutItem Text="(No Audio Tracks)" IsEnabled="False" />
+                                    <MenuFlyoutItem x:Name="DockNoAudioTracksItem" Text="(No Audio Tracks)" IsEnabled="False" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSubItem x:Name="DockSubtitleTrackSubMenu" Text="Subtitles">
-                                    <MenuFlyoutItem Text="(No Subtitles)" IsEnabled="False" />
+                                    <MenuFlyoutItem x:Name="DockNoSubtitlesItem" Text="(No Subtitles)" IsEnabled="False" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSubItem x:Name="DockChaptersSubMenu" Text="Chapters">
-                                    <MenuFlyoutItem Text="(No Chapters)" IsEnabled="False" />
+                                    <MenuFlyoutItem x:Name="DockNoChaptersItem" Text="(No Chapters)" IsEnabled="False" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSubItem x:Name="DockAudioDeviceSubMenu" Text="Audio Output Device">
-                                    <MenuFlyoutItem Text="(Default)" IsEnabled="False" />
+                                    <MenuFlyoutItem x:Name="DockDefaultDeviceItem" Text="(Default)" IsEnabled="False" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem x:Name="DockLoadSubItem" Text="Load External Subtitle..." Click="LoadSubtitle_Click">
@@ -788,29 +788,29 @@
                         <FontIcon Glyph="&#xE712;" FontSize="16" />
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
-                                <MenuFlyoutItem Text="Open File..." Click="OpenFile_Click">
+                                <MenuFlyoutItem x:Name="OverflowOpenFileItem" Text="Open File..." Click="OpenFile_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE8E5;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Open URL..." Click="OpenUrl_Click">
+                                <MenuFlyoutItem x:Name="OverflowOpenUrlItem" Text="Open URL..." Click="OpenUrl_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE8A7;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Go To Timestamp... (Ctrl+G)" Click="GoToTime_Click">
+                                <MenuFlyoutItem x:Name="OverflowGoToItem" Text="Go To Timestamp... (Ctrl+G)" Click="GoToTime_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE823;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <ToggleMenuFlyoutItem x:Name="MiniPlayerItem" Text="Mini player" KeyboardAcceleratorTextOverride="Ctrl+Shift+P" IsChecked="False" Click="MiniPlayer_Click" />
-                                <MenuFlyoutItem Text="Save Screenshot... (Alt+I)" Click="SaveImage_Click">
+                                <MenuFlyoutItem x:Name="OverflowSaveScreenshotItem" Text="Save Screenshot... (Alt+I)" Click="SaveImage_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE722;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutSubItem Text="Video Frame">
+                                <MenuFlyoutSubItem x:Name="OverflowVideoFrameSubItem" Text="Video Frame">
                                     <MenuFlyoutSubItem x:Name="AspectRatioSubItem" Text="Aspect Ratio">
                                         <RadioMenuFlyoutItem x:Name="AspectAutoItem" Text="Auto (Default)" GroupName="AspectRatio" Tag="" IsChecked="True" Click="AspectRatio_Click" />
                                         <RadioMenuFlyoutItem x:Name="Aspect16x9Item" Text="16:9" GroupName="AspectRatio" Tag="16:9" Click="AspectRatio_Click" />
@@ -829,21 +829,21 @@
                                     <MenuFlyoutItem x:Name="OverflowZoomOutItem" Text="Zoom Out (-10%)" Click="ZoomOut_Click" />
                                     <MenuFlyoutItem x:Name="OverflowZoomResetItem" Text="Reset Zoom" Click="ZoomReset_Click" />
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="Color / EQ..." Click="ColorEq_Click" />
+                                    <MenuFlyoutItem x:Name="OverflowColorEqItem" Text="Color / EQ..." Click="ColorEq_Click" />
                                 </MenuFlyoutSubItem>
-                                <MenuFlyoutSubItem Text="A-B Repeat">
-                                    <MenuFlyoutItem Text="Set Point A ([)" Click="AbLoopSetA_Click" />
-                                    <MenuFlyoutItem Text="Set Point B (])" Click="AbLoopSetB_Click" />
+                                <MenuFlyoutSubItem x:Name="OverflowAbRepeatSubItem" Text="A-B Repeat">
+                                    <MenuFlyoutItem x:Name="OverflowSetPointAItem" Text="Set Point A ([)" Click="AbLoopSetA_Click" />
+                                    <MenuFlyoutItem x:Name="OverflowSetPointBItem" Text="Set Point B (])" Click="AbLoopSetB_Click" />
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="Clear A-B Loop (\)" Click="AbLoopClear_Click" />
+                                    <MenuFlyoutItem x:Name="OverflowClearAbLoopItem" Text="Clear A-B Loop (\)" Click="AbLoopClear_Click" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Stop" Click="Stop_Click">
+                                <MenuFlyoutItem x:Name="OverflowStopItem" Text="Stop" Click="Stop_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE71A;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutSubItem Text="Display Stats (Ctrl+J)">
+                                <MenuFlyoutSubItem x:Name="OverflowDisplayStatsSubItem" Text="Display Stats (Ctrl+J)">
                                     <RadioMenuFlyoutItem x:Name="OverflowStatsOffItem" Text="Off" GroupName="DisplayStatsOverflow" Tag="0" IsChecked="True" Click="DisplayStatsMode_Click" />
                                     <RadioMenuFlyoutItem x:Name="OverflowStatsFullItem" Text="Full" GroupName="DisplayStatsOverflow" Tag="1" Click="DisplayStatsMode_Click" />
                                     <RadioMenuFlyoutItem x:Name="OverflowStatsCompactItem" Text="Compact" GroupName="DisplayStatsOverflow" Tag="2" Click="DisplayStatsMode_Click" />
@@ -853,14 +853,14 @@
                                         <FontIcon Glyph="&#xE7F4;" />
                                     </ToggleMenuFlyoutItem.Icon>
                                 </ToggleMenuFlyoutItem>
-                                <MenuFlyoutItem Text="Menu Bar (Ctrl+0)" Click="ToggleMenuBar_Click" />
-                                <MenuFlyoutItem Text="MediaInfo / Properties..." Click="MediaInfo_Click">
+                                <MenuFlyoutItem x:Name="OverflowMenuBarItem" Text="Menu Bar (Ctrl+0)" Click="ToggleMenuBar_Click" />
+                                <MenuFlyoutItem x:Name="OverflowMediaInfoItem" Text="MediaInfo / Properties..." Click="MediaInfo_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE946;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Options..." Click="OpenSettings_Click">
+                                <MenuFlyoutItem x:Name="OverflowOptionsItem" Text="Options..." Click="OpenSettings_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE713;" />
                                     </MenuFlyoutItem.Icon>
