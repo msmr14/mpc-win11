@@ -48,7 +48,15 @@ namespace MpcWin11::Playback
         void SelectTrack(const std::wstring& kind, int64_t trackId) override;
         void LoadExternalSubtitle(const std::wstring& path) override;
         void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) override;
-        void SetNvidiaVsrEnabled(bool enabled);
+        void SetNvidiaVsrEnabled(bool enabled) override;
+        bool TakeScreenshot(const std::wstring& path) override;
+        void SetAspectRatio(const std::wstring& aspect) override;
+        void SetVideoRotate(int degrees) override;
+        void SetVideoZoom(double zoom) override;
+        void SetAudioDelayMs(int32_t delayMs) override;
+        void SetSubtitleDelayMs(int32_t delayMs) override;
+        void SetAbLoop(double aSeconds, double bSeconds) override;
+        void ClearAbLoop() override;
 
         void Shutdown() override;
 
@@ -59,6 +67,7 @@ namespace MpcWin11::Playback
 
 #ifdef MPC_HAS_LIBMPV
         void EventLoop();
+        void EmitTrackList();
         bool AttachSwapChainFromMpv();
         void DetachSwapChain();
 

@@ -63,6 +63,14 @@ namespace MpcWin11::Playback
         virtual void LoadExternalSubtitle(const std::wstring& path) = 0;
         virtual void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) = 0;
         virtual void SetNvidiaVsrEnabled(bool) {}
+        virtual bool TakeScreenshot(const std::wstring&) { return false; }
+        virtual void SetAspectRatio(const std::wstring&) {}
+        virtual void SetVideoRotate(int) {}
+        virtual void SetVideoZoom(double) {}
+        virtual void SetAudioDelayMs(int32_t) {}
+        virtual void SetSubtitleDelayMs(int32_t) {}
+        virtual void SetAbLoop(double, double) {}
+        virtual void ClearAbLoop() {}
 
         virtual void Shutdown() = 0;
     };

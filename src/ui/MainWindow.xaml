@@ -9,24 +9,14 @@
     </Window.SystemBackdrop>
 
     <Grid x:Name="RootGrid" AllowDrop="True" DragOver="RootGrid_DragOver" Drop="RootGrid_Drop" SizeChanged="RootGrid_SizeChanged" PointerMoved="RootGrid_PointerMoved" KeyDown="RootGrid_KeyDown">
-        <Grid.Resources>
-            <!-- 100% native WinUI 3 AcrylicBrush tuned for crisp frosted glass blur over video -->
-            <AcrylicBrush
-                x:Key="DockAcrylicBrush"
-                TintColor="#18181C"
-                TintOpacity="0.38"
-                TintLuminosityOpacity="0.48"
-                FallbackColor="#202024" />
-        </Grid.Resources>
-
-        <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView -->
+        <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView (100% system AcrylicInAppFillColorDefaultBrush) -->
         <SplitView
             x:Name="ContentSplitView"
             PanePlacement="Right"
             DisplayMode="Overlay"
             OpenPaneLength="276"
             IsPaneOpen="False"
-            PaneBackground="{StaticResource DockAcrylicBrush}">
+            PaneBackground="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
 
             <SplitView.Content>
                 <Grid x:Name="VideoViewportGrid" Background="Transparent" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged">
@@ -306,6 +296,9 @@
                     <MenuFlyoutItem Text="Step Backward" KeyboardAcceleratorTextOverride="Ctrl+Left" Click="StepBackward_Click" />
                     <MenuFlyoutItem Text="Step Forward" KeyboardAcceleratorTextOverride="Ctrl+Right" Click="StepForward_Click" />
                     <MenuFlyoutSeparator />
+                    <MenuFlyoutSubItem x:Name="VideoTrackSubMenu" Text="Video Track">
+                        <MenuFlyoutItem Text="(No Tracks)" IsEnabled="False" />
+                    </MenuFlyoutSubItem>
                     <MenuFlyoutSubItem x:Name="AudioTrackSubMenu" Text="Audio Track">
                         <MenuFlyoutItem Text="(No Tracks)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
@@ -313,6 +306,8 @@
                         <MenuFlyoutItem Text="(No Subtitles)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutItem Text="Load Subtitle File..." KeyboardAcceleratorTextOverride="Ctrl+L" Click="LoadSubtitle_Click" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Text="Go To..." KeyboardAcceleratorTextOverride="Ctrl+G" Click="GoToTime_Click" />
                 </MenuBarItem>
 
                 <MenuBarItem Title="Help">
@@ -332,15 +327,16 @@
                 Margin="12,4,12,0" />
         </StackPanel>
 
-        <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport bar (auto-hides during playback) -->
+        <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport island (system theme brush + side margins) -->
         <Border
             x:Name="TransportDock"
             VerticalAlignment="Bottom"
             HorizontalAlignment="Stretch"
-            Margin="12,0,12,12"
-            Padding="8,4"
+            MaxWidth="1160"
+            Margin="28,0,28,16"
+            Padding="10,4"
             CornerRadius="{ThemeResource OverlayCornerRadius}"
-            Background="{StaticResource DockAcrylicBrush}"
+            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
             BorderThickness="1"
             PointerEntered="TransportDock_PointerEntered"
@@ -431,8 +427,41 @@
                     VerticalAlignment="Center"
                     Margin="0,0,6,0" />
 
-                <!-- Right: Speed selector + Mute + compact Volume + Playlist + Fullscreen + Overflow Menu -->
+                <!-- Right: Tracks (Video/Audio/Subs) + Speed + Mute + compact Volume + Playlist + Fullscreen + Overflow Menu -->
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
+                    <Button
+                        x:Name="TracksButton"
+                        Width="32" Height="32"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        ToolTipService.ToolTip="Audio, Video &amp; Subtitles"
+                        AutomationProperties.Name="Tracks and Subtitles">
+                        <FontIcon Glyph="&#xED1E;" FontSize="14" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="TopEdgeAlignedRight">
+                                <MenuFlyoutSubItem x:Name="DockVideoTrackSubMenu" Text="Video Track">
+                                    <MenuFlyoutItem Text="(No Video Tracks)" IsEnabled="False" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="DockAudioTrackSubMenu" Text="Audio Track">
+                                    <MenuFlyoutItem Text="(No Audio Tracks)" IsEnabled="False" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="DockSubtitleTrackSubMenu" Text="Subtitles">
+                                    <MenuFlyoutItem Text="(No Subtitles)" IsEnabled="False" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="Load External Subtitle..." Click="LoadSubtitle_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE8E5;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button
                         x:Name="SpeedButton"
                         Height="32"
@@ -541,6 +570,42 @@
                                         <FontIcon Glyph="&#xE8A7;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem Text="Go To Timestamp... (Ctrl+G)" Click="GoToTime_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE823;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Save Screenshot... (Alt+I)" Click="SaveImage_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE722;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSubItem Text="Video Frame">
+                                    <MenuFlyoutSubItem Text="Aspect Ratio">
+                                        <RadioMenuFlyoutItem Text="Auto (Default)" GroupName="AspectRatio" Tag="" IsChecked="True" Click="AspectRatio_Click" />
+                                        <RadioMenuFlyoutItem Text="16:9" GroupName="AspectRatio" Tag="16:9" Click="AspectRatio_Click" />
+                                        <RadioMenuFlyoutItem Text="4:3" GroupName="AspectRatio" Tag="4:3" Click="AspectRatio_Click" />
+                                        <RadioMenuFlyoutItem Text="21:9" GroupName="AspectRatio" Tag="21:9" Click="AspectRatio_Click" />
+                                        <RadioMenuFlyoutItem Text="1:1" GroupName="AspectRatio" Tag="1:1" Click="AspectRatio_Click" />
+                                    </MenuFlyoutSubItem>
+                                    <MenuFlyoutSubItem Text="Rotate">
+                                        <RadioMenuFlyoutItem Text="0 deg" GroupName="VideoRotate" Tag="0" IsChecked="True" Click="RotateVideo_Click" />
+                                        <RadioMenuFlyoutItem Text="90 deg" GroupName="VideoRotate" Tag="90" Click="RotateVideo_Click" />
+                                        <RadioMenuFlyoutItem Text="180 deg" GroupName="VideoRotate" Tag="180" Click="RotateVideo_Click" />
+                                        <RadioMenuFlyoutItem Text="270 deg" GroupName="VideoRotate" Tag="270" Click="RotateVideo_Click" />
+                                    </MenuFlyoutSubItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Zoom In (+10%)" Click="ZoomIn_Click" />
+                                    <MenuFlyoutItem Text="Zoom Out (-10%)" Click="ZoomOut_Click" />
+                                    <MenuFlyoutItem Text="Reset Zoom" Click="ZoomReset_Click" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem Text="A-B Repeat">
+                                    <MenuFlyoutItem Text="Set Point A ([)" Click="AbLoopSetA_Click" />
+                                    <MenuFlyoutItem Text="Set Point B (])" Click="AbLoopSetB_Click" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Clear A-B Loop (\)" Click="AbLoopClear_Click" />
+                                </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Text="Stop" Click="Stop_Click">
                                     <MenuFlyoutItem.Icon>

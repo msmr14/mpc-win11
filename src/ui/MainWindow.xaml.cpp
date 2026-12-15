@@ -9,6 +9,7 @@
 #include "../playback/MfFallbackBackend.h"
 #include "../../resource.h"
 
+#include <ShlObj.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -911,6 +912,8 @@ namespace winrt::MpcWin11::implementation
             m_backend->SetVolume(settings.DefaultVolume);
             m_backend->SetMuted(m_isMuted);
             m_backend->SetNvidiaVsrEnabled(settings.EnableNvidiaVsr);
+            m_backend->SetAudioDelayMs(settings.AudioDelayMs);
+            m_backend->SetSubtitleDelayMs(settings.SubtitleDelayMs);
         }
     }
 
@@ -1121,6 +1124,7 @@ namespace winrt::MpcWin11::implementation
         }
         else if (m_backend)
         {
+            m_pendingMpvResume = m_settingsStore.Data().RememberPosition;
             m_backend->Open(uriOrPath, m_settingsStore.Data().AutoPlayOnOpen);
         }
     }
@@ -1175,6 +1179,15 @@ namespace winrt::MpcWin11::implementation
             BufferingProgressBar().Visibility(Visibility::Visible);
             break;
         case ::MpcWin11::Playback::PlaybackState::Playing:
+            if (!m_useNativeMediaPlayer && m_pendingMpvResume && m_backend && !m_currentMediaPath.empty())
+            {
+                m_pendingMpvResume = false;
+                double saved = m_settingsStore.GetSavedPosition(m_currentMediaPath);
+                if (saved >= 1.0 && (m_durationSeconds <= 0.0 || saved < m_durationSeconds - 3.0))
+                {
+                    m_backend->Seek(saved, false);
+                }
+            }
             StatusTextBlock().Text(L"Playing");
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE769");
@@ -1220,41 +1233,79 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::UpdateTracksUi(std::vector<::MpcWin11::Playback::TrackInfo> const& tracks)
     {
-        AudioTrackSubMenu().Items().Clear();
-        SubtitleTrackSubMenu().Items().Clear();
-
-        for (auto const& track : tracks)
+        auto populate = [this, &tracks](MenuFlyoutSubItem const& menu, std::wstring const& targetKind, std::wstring const& groupName, bool addOffOption)
         {
-            RadioMenuFlyoutItem item;
-            std::wstring label = track.Title.empty() ? track.Language : track.Title;
-            if (!track.Codec.empty())
-            {
-                label += L" (" + track.Codec + L")";
-            }
-            item.Text(hstring{ label });
-            item.IsChecked(track.IsSelected);
+            menu.Items().Clear();
+            bool anySelected = false;
+            int count = 0;
 
-            std::wstring kind = track.Kind;
-            int64_t id = track.Id;
-            item.Click([this, kind, id](IInspectable const&, RoutedEventArgs const&)
+            for (auto const& track : tracks)
             {
-                if (m_backend)
+                if (track.Kind != targetKind) continue;
+                ++count;
+                if (track.IsSelected) anySelected = true;
+
+                RadioMenuFlyoutItem item;
+                std::wstring label = L"#" + std::to_wstring(track.Id);
+                if (!track.Title.empty()) label += L" " + track.Title;
+                if (!track.Language.empty()) label += L" [" + track.Language + L"]";
+                if (!track.Codec.empty()) label += L" (" + track.Codec + L")";
+                item.Text(hstring{ label });
+                item.GroupName(hstring{ groupName });
+                item.IsChecked(track.IsSelected);
+
+                int64_t id = track.Id;
+                auto weak = get_weak();
+                item.Click([weak, targetKind, id](IInspectable const&, RoutedEventArgs const&)
                 {
-                    m_backend->SelectTrack(kind, id);
-                }
-            });
+                    if (auto strong = weak.get())
+                    {
+                        if (strong->m_backend)
+                        {
+                            strong->m_backend->SelectTrack(targetKind, id);
+                        }
+                    }
+                });
+                menu.Items().Append(item);
+            }
 
-            if (kind == L"audio")
+            if (addOffOption && count > 0)
             {
-                item.GroupName(L"AudioTracks");
-                AudioTrackSubMenu().Items().Append(item);
+                menu.Items().Append(MenuFlyoutSeparator{});
+                RadioMenuFlyoutItem offItem;
+                offItem.Text(L"Off");
+                offItem.GroupName(hstring{ groupName });
+                offItem.IsChecked(!anySelected);
+                auto weak = get_weak();
+                offItem.Click([weak, targetKind](IInspectable const&, RoutedEventArgs const&)
+                {
+                    if (auto strong = weak.get())
+                    {
+                        if (strong->m_backend)
+                        {
+                            strong->m_backend->SelectTrack(targetKind, 0);
+                        }
+                    }
+                });
+                menu.Items().Append(offItem);
             }
-            else if (kind == L"sub")
+
+            if (count == 0)
             {
-                item.GroupName(L"SubtitleTracks");
-                SubtitleTrackSubMenu().Items().Append(item);
+                MenuFlyoutItem emptyItem;
+                emptyItem.Text(L"(None)");
+                emptyItem.IsEnabled(false);
+                menu.Items().Append(emptyItem);
             }
-        }
+        };
+
+        populate(VideoTrackSubMenu(), L"video", L"MenuVideoTracks", false);
+        populate(AudioTrackSubMenu(), L"audio", L"MenuAudioTracks", true);
+        populate(SubtitleTrackSubMenu(), L"sub", L"MenuSubtitleTracks", true);
+
+        populate(DockVideoTrackSubMenu(), L"video", L"DockVideoTracks", false);
+        populate(DockAudioTrackSubMenu(), L"audio", L"DockAudioTracks", true);
+        populate(DockSubtitleTrackSubMenu(), L"sub", L"DockSubtitleTracks", true);
     }
 
     std::wstring MainWindow::FormatTime(double seconds, bool forceHours)
@@ -1421,6 +1472,20 @@ namespace winrt::MpcWin11::implementation
             if (ctrl)
             {
                 LoadSubtitle_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::G:
+            if (ctrl)
+            {
+                GoToTime_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::I:
+            if (alt)
+            {
+                SaveImage_Click(nullptr, nullptr);
                 e.Handled(true);
             }
             break;
@@ -1713,7 +1778,161 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::SaveImage_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        ShowInfoBar(InfoBarSeverity::Informational, L"Snapshot", L"Screenshot export requires the libmpv backend (build with -WithLibMpv).");
+        if (m_useNativeMediaPlayer || !m_backend)
+        {
+            ShowInfoBar(InfoBarSeverity::Informational, L"Snapshot", L"Switch backend to libmpv in Options -> Output & VSR to save screenshots.");
+            return;
+        }
+        PWSTR picsPath = nullptr;
+        std::wstring outDir;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Pictures, 0, nullptr, &picsPath)) && picsPath)
+        {
+            outDir = picsPath;
+            CoTaskMemFree(picsPath);
+        }
+        else
+        {
+            outDir = m_settingsStore.GetDataDirectory();
+        }
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        wchar_t fname[96] = {};
+        swprintf_s(fname, L"\\MPC-HC_%04u%02u%02u_%02u%02u%02u.png",
+            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        std::wstring fullPath = outDir + fname;
+        if (m_backend->TakeScreenshot(fullPath))
+        {
+            ShowInfoBar(InfoBarSeverity::Success, L"Screenshot saved", hstring{ fullPath });
+        }
+        else
+        {
+            ShowInfoBar(InfoBarSeverity::Error, L"Screenshot failed", L"No active video frame to capture.");
+        }
+    }
+
+    void MainWindow::GoToTime_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        TextBox timeBox;
+        timeBox.PlaceholderText(L"HH:MM:SS or seconds (e.g. 01:23:45 or 90)");
+        timeBox.Text(hstring{ FormatTime(m_lastPositionSeconds, m_durationSeconds >= 3600.0) });
+
+        ContentDialog dialog;
+        dialog.XamlRoot(RootGrid().XamlRoot());
+        dialog.Title(box_value(L"Go To Timestamp"));
+        dialog.Content(timeBox);
+        dialog.PrimaryButtonText(L"Go");
+        dialog.CloseButtonText(L"Cancel");
+        dialog.DefaultButton(ContentDialogButton::Primary);
+
+        auto weak = get_weak();
+        dialog.PrimaryButtonClick([weak, timeBox](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
+        {
+            auto strong = weak.get();
+            if (!strong) return;
+            std::wstring raw{ timeBox.Text().c_str() };
+            double target = -1.0;
+            int h = 0, m = 0;
+            double s = 0.0;
+            if (swscanf_s(raw.c_str(), L"%d:%d:%lf", &h, &m, &s) == 3)
+            {
+                target = h * 3600.0 + m * 60.0 + s;
+            }
+            else if (swscanf_s(raw.c_str(), L"%d:%lf", &m, &s) == 2)
+            {
+                target = m * 60.0 + s;
+            }
+            else if (swscanf_s(raw.c_str(), L"%lf", &s) == 1)
+            {
+                target = s;
+            }
+            if (target >= 0.0)
+            {
+                if (strong->m_durationSeconds > 0.0 && target > strong->m_durationSeconds)
+                {
+                    target = strong->m_durationSeconds;
+                }
+                if (strong->m_useNativeMediaPlayer && strong->m_mediaPlayer)
+                {
+                    strong->m_mediaPlayer.PlaybackSession().Position(
+                        winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(target * 10000000.0) });
+                    strong->UpdatePositionUi(target, strong->m_durationSeconds);
+                }
+                else if (strong->m_backend)
+                {
+                    strong->m_backend->Seek(target, true);
+                }
+            }
+        });
+        dialog.ShowAsync();
+    }
+
+    void MainWindow::AspectRatio_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        if (auto item = sender.try_as<RadioMenuFlyoutItem>())
+        {
+            if (auto tag = item.Tag().try_as<hstring>())
+            {
+                if (m_backend)
+                {
+                    m_backend->SetAspectRatio(std::wstring{ tag->c_str() });
+                }
+            }
+        }
+    }
+
+    void MainWindow::RotateVideo_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        if (auto item = sender.try_as<RadioMenuFlyoutItem>())
+        {
+            if (auto tag = item.Tag().try_as<hstring>())
+            {
+                int deg = static_cast<int>(std::wcstol(tag->c_str(), nullptr, 10));
+                if (m_backend)
+                {
+                    m_backend->SetVideoRotate(deg);
+                }
+            }
+        }
+    }
+
+    void MainWindow::ZoomIn_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        m_videoZoom = (m_videoZoom + 0.1 < 2.0) ? (m_videoZoom + 0.1) : 2.0;
+        if (m_backend) m_backend->SetVideoZoom(m_videoZoom);
+    }
+
+    void MainWindow::ZoomOut_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        m_videoZoom = (m_videoZoom - 0.1 > -1.0) ? (m_videoZoom - 0.1) : -1.0;
+        if (m_backend) m_backend->SetVideoZoom(m_videoZoom);
+    }
+
+    void MainWindow::ZoomReset_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        m_videoZoom = 0.0;
+        if (m_backend) m_backend->SetVideoZoom(0.0);
+    }
+
+    void MainWindow::AbLoopSetA_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        m_abLoopA = m_lastPositionSeconds;
+        if (m_backend) m_backend->SetAbLoop(m_abLoopA, m_abLoopB);
+        ShowInfoBar(InfoBarSeverity::Informational, L"A-B Loop", hstring{ L"Point A set at " + FormatTime(m_abLoopA) });
+    }
+
+    void MainWindow::AbLoopSetB_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        m_abLoopB = m_lastPositionSeconds;
+        if (m_backend) m_backend->SetAbLoop(m_abLoopA, m_abLoopB);
+        ShowInfoBar(InfoBarSeverity::Informational, L"A-B Loop", hstring{ L"Loop active: " + FormatTime(m_abLoopA >= 0 ? m_abLoopA : 0.0) + L" -> " + FormatTime(m_abLoopB) });
+    }
+
+    void MainWindow::AbLoopClear_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        m_abLoopA = -1.0;
+        m_abLoopB = -1.0;
+        if (m_backend) m_backend->ClearAbLoop();
+        ShowInfoBar(InfoBarSeverity::Informational, L"A-B Loop", L"A-B loop cleared.");
     }
 
     void MainWindow::MediaInfo_Click(IInspectable const&, RoutedEventArgs const&)
