@@ -284,6 +284,8 @@ namespace MpcWin11::Config
         getBool("enableTaskbarProgress", m_settings.EnableTaskbarProgress);
         getInt("windowWidth", m_settings.WindowWidth);
         getInt("windowHeight", m_settings.WindowHeight);
+        getInt("windowX", m_settings.WindowX);
+        getInt("windowY", m_settings.WindowY);
 
         // 4. Mouse
         getBool("singleClickPlayPause", m_settings.SingleClickPlayPause);
@@ -451,6 +453,8 @@ namespace MpcWin11::Config
         wb("enableTaskbarProgress", m_settings.EnableTaskbarProgress);
         wi("windowWidth", m_settings.WindowWidth);
         wi("windowHeight", m_settings.WindowHeight);
+        wi("windowX", m_settings.WindowX);
+        wi("windowY", m_settings.WindowY);
 
         wb("singleClickPlayPause", m_settings.SingleClickPlayPause);
         wb("doubleClickFullscreen", m_settings.DoubleClickFullscreen);

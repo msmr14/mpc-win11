@@ -13,6 +13,8 @@
 
 #include <ShlObj.h>
 #include <algorithm>
+#include <climits>
+#include <limits>
 #include <cmath>
 #include <cstdio>
 #include <thread>
@@ -71,8 +73,7 @@ namespace winrt::MpcWin11::implementation
                                 {
                                     if (auto strong = weak.get())
                                     {
-                                        if (IsIconic(hWnd)) ShowWindow(hWnd, SW_RESTORE);
-                                        SetForegroundWindow(hWnd);
+                                        ActivateExistingWindow(hWnd);
                                         if (openMedia)
                                         {
                                             strong->OpenMediaUri(path, true);
@@ -116,6 +117,37 @@ namespace winrt::MpcWin11::implementation
             }
             return DefSubclassProc(hWnd, uMsg, wParam, lParam);
         }
+    }
+
+    void ActivateExistingWindow(HWND hwnd)
+    {
+        if (!hwnd || !IsWindow(hwnd))
+        {
+            return;
+        }
+        if (IsIconic(hwnd))
+        {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        else if (!IsWindowVisible(hwnd))
+        {
+            ShowWindow(hwnd, SW_SHOW);
+        }
+        BringWindowToTop(hwnd);
+        if (SetForegroundWindow(hwnd))
+        {
+            return;
+        }
+        // Foreground lock refused (this process is not the foreground process):
+        // flash the taskbar button so the user can activate the window themselves.
+        // Deliberately no AttachThreadInput hack — keep this path minimal and safe.
+        FLASHWINFO flash{};
+        flash.cbSize = sizeof(flash);
+        flash.hwnd = hwnd;
+        flash.dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG;
+        flash.uCount = 5;
+        flash.dwTimeout = 0;
+        FlashWindowEx(&flash);
     }
 
     MainWindow::MainWindow()
@@ -745,9 +777,34 @@ namespace winrt::MpcWin11::implementation
         {
             return;
         }
+        // Thumbbar buttons are 20 DIP; pick the nearest physical size available
+        // in the multi-size tb_*.ico resources (16/20/24/32/48) for this window's DPI.
+        const UINT windowDpi = GetDpiForWindow(hwnd);
+        const int desiredPx = static_cast<int>(std::lround(20.0 * (windowDpi ? windowDpi : 96u) / 96.0));
+        constexpr int kAvailableIconSizes[] = { 16, 20, 24, 32, 48 };
+        int iconSize = kAvailableIconSizes[0];
+        int bestDiff = INT_MAX;
+        for (int candidate : kAvailableIconSizes)
+        {
+            const int diff = std::abs(candidate - desiredPx);
+            if (diff <= bestDiff)
+            {
+                bestDiff = diff;
+                iconSize = candidate;
+            }
+        }
+        if (m_thumbImageList)
+        {
+            int existingCx = 0, existingCy = 0;
+            if (!ImageList_GetIconSize(m_thumbImageList, &existingCx, &existingCy) || existingCx != iconSize || existingCy != iconSize)
+            {
+                ImageList_Destroy(m_thumbImageList);
+                m_thumbImageList = nullptr;
+            }
+        }
         if (!m_thumbImageList)
         {
-            m_thumbImageList = ImageList_Create(20, 20, ILC_COLOR32, 6, 0);
+            m_thumbImageList = ImageList_Create(iconSize, iconSize, ILC_COLOR32, 6, 0);
             if (!m_thumbImageList)
             {
                 return;
@@ -758,7 +815,7 @@ namespace winrt::MpcWin11::implementation
                 HICON hIco = static_cast<HICON>(::LoadImageW(
                     GetModuleHandleW(nullptr),
                     MAKEINTRESOURCEW(resId),
-                    IMAGE_ICON, 20, 20, LR_DEFAULTCOLOR));
+                    IMAGE_ICON, iconSize, iconSize, LR_DEFAULTCOLOR));
                 if (hIco)
                 {
                     ImageList_AddIcon(m_thumbImageList, hIco);
@@ -1056,19 +1113,61 @@ namespace winrt::MpcWin11::implementation
                 int32_t physW = static_cast<int32_t>(logicalW * dpiScale);
                 int32_t physH = static_cast<int32_t>(logicalH * dpiScale);
 
-                auto displayArea = DisplayArea::GetFromWindowId(m_appWindow.Id(), DisplayAreaFallback::Primary);
-                if (displayArea)
+                // Restore the saved logical position when the resulting rect still
+                // intersects the work area of any attached display; otherwise
+                // fall back to centering on the primary display (previous behavior).
+                bool restoredPosition = false;
+                if (settings.RememberWindowSize
+                    && settings.WindowX != std::numeric_limits<int32_t>::min()
+                    && settings.WindowY != std::numeric_limits<int32_t>::min())
                 {
-                    auto work = displayArea.WorkArea();
-                    if (physW > work.Width - 40) physW = work.Width - 40;
-                    if (physH > work.Height - 40) physH = work.Height - 40;
-                    const int32_t posX = work.X + (work.Width - physW) / 2;
-                    const int32_t posY = work.Y + (work.Height - physH) / 2;
-                    m_appWindow.MoveAndResize({ posX, posY, physW, physH });
+                    try
+                    {
+                        const int32_t savedPhysX = static_cast<int32_t>(std::lround(settings.WindowX * dpiScale));
+                        const int32_t savedPhysY = static_cast<int32_t>(std::lround(settings.WindowY * dpiScale));
+                        for (auto const& area : DisplayArea::FindAll())
+                        {
+                            if (!area)
+                            {
+                                continue;
+                            }
+                            auto work = area.WorkArea();
+                            int32_t candW = physW;
+                            int32_t candH = physH;
+                            if (work.Width > 40 && candW > work.Width - 40) candW = work.Width - 40;
+                            if (work.Height > 40 && candH > work.Height - 40) candH = work.Height - 40;
+                            const bool intersects = savedPhysX < work.X + work.Width && savedPhysX + candW > work.X
+                                && savedPhysY < work.Y + work.Height && savedPhysY + candH > work.Y;
+                            if (intersects)
+                            {
+                                m_appWindow.MoveAndResize({ savedPhysX, savedPhysY, candW, candH });
+                                restoredPosition = true;
+                                break;
+                            }
+                        }
+                    }
+                    catch (...)
+                    {
+                        restoredPosition = false;
+                    }
                 }
-                else
+
+                if (!restoredPosition)
                 {
-                    m_appWindow.Resize({ physW, physH });
+                    auto displayArea = DisplayArea::GetFromWindowId(m_appWindow.Id(), DisplayAreaFallback::Primary);
+                    if (displayArea)
+                    {
+                        auto work = displayArea.WorkArea();
+                        if (physW > work.Width - 40) physW = work.Width - 40;
+                        if (physH > work.Height - 40) physH = work.Height - 40;
+                        const int32_t posX = work.X + (work.Width - physW) / 2;
+                        const int32_t posY = work.Y + (work.Height - physH) / 2;
+                        m_appWindow.MoveAndResize({ posX, posY, physW, physH });
+                    }
+                    else
+                    {
+                        m_appWindow.Resize({ physW, physH });
+                    }
                 }
             }
 
@@ -1242,15 +1341,29 @@ namespace winrt::MpcWin11::implementation
         if (m_appWindow && !m_isFullscreen)
         {
             HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
-            const double rawScale = hwnd ? static_cast<double>(GetDpiForWindow(hwnd)) / 96.0 : 1.0;
-            const double dpiScale = rawScale > 1.0 ? rawScale : 1.0;
-            auto size = m_appWindow.Size();
-            const int32_t logicalW = static_cast<int32_t>(std::lround(size.Width / dpiScale));
-            const int32_t logicalH = static_cast<int32_t>(std::lround(size.Height / dpiScale));
-            if (logicalW >= 480 && logicalH >= 300)
+            bool isMinimized = hwnd && IsIconic(hwnd);
+            if (!isMinimized)
             {
-                settings.WindowWidth = logicalW;
-                settings.WindowHeight = logicalH;
+                if (auto presenter = m_appWindow.Presenter().try_as<OverlappedPresenter>())
+                {
+                    isMinimized = presenter.State() == OverlappedPresenterState::Minimized;
+                }
+            }
+            if (!isMinimized)
+            {
+                const double rawScale = hwnd ? static_cast<double>(GetDpiForWindow(hwnd)) / 96.0 : 1.0;
+                const double dpiScale = rawScale > 1.0 ? rawScale : 1.0;
+                auto size = m_appWindow.Size();
+                const int32_t logicalW = static_cast<int32_t>(std::lround(size.Width / dpiScale));
+                const int32_t logicalH = static_cast<int32_t>(std::lround(size.Height / dpiScale));
+                if (logicalW >= 480 && logicalH >= 300)
+                {
+                    settings.WindowWidth = logicalW;
+                    settings.WindowHeight = logicalH;
+                }
+                auto position = m_appWindow.Position();
+                settings.WindowX = static_cast<int32_t>(std::lround(position.X / dpiScale));
+                settings.WindowY = static_cast<int32_t>(std::lround(position.Y / dpiScale));
             }
         }
 
@@ -3706,12 +3819,16 @@ namespace winrt::MpcWin11::implementation
                     auto& runtime = strong->m_settingsStore.Data();
                     const int32_t savedWidth = runtime.WindowWidth;
                     const int32_t savedHeight = runtime.WindowHeight;
+                    const int32_t savedX = runtime.WindowX;
+                    const int32_t savedY = runtime.WindowY;
                     const std::wstring savedLastDir = runtime.LastOpenDirectory;
                     const bool savedPlaylistPanel = runtime.ShowPlaylistPanel;
                     strong->m_settingsStore.Load();
                     auto& restored = strong->m_settingsStore.Data();
                     restored.WindowWidth = savedWidth;
                     restored.WindowHeight = savedHeight;
+                    restored.WindowX = savedX;
+                    restored.WindowY = savedY;
                     restored.LastOpenDirectory = savedLastDir;
                     restored.ShowPlaylistPanel = savedPlaylistPanel;
                     strong->m_settingsStore.LoadPositions();
@@ -3727,12 +3844,16 @@ namespace winrt::MpcWin11::implementation
                     auto& runtime = strong->m_settingsStore.Data();
                     const int32_t savedWidth = runtime.WindowWidth;
                     const int32_t savedHeight = runtime.WindowHeight;
+                    const int32_t savedX = runtime.WindowX;
+                    const int32_t savedY = runtime.WindowY;
                     const std::wstring savedLastDir = runtime.LastOpenDirectory;
                     const bool savedPlaylistPanel = runtime.ShowPlaylistPanel;
                     strong->m_settingsStore.Load();
                     auto& restored = strong->m_settingsStore.Data();
                     restored.WindowWidth = savedWidth;
                     restored.WindowHeight = savedHeight;
+                    restored.WindowX = savedX;
+                    restored.WindowY = savedY;
                     restored.LastOpenDirectory = savedLastDir;
                     restored.ShowPlaylistPanel = savedPlaylistPanel;
                     strong->m_settingsStore.LoadPositions();

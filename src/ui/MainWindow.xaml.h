@@ -8,6 +8,10 @@
 
 namespace winrt::MpcWin11::implementation
 {
+    // Reliably bring an existing main window forward (restore + foreground,
+    // FlashWindowEx fallback when the foreground lock refuses).
+    void ActivateExistingWindow(HWND hwnd);
+
     struct MainWindow : MainWindowT<MainWindow>
     {
         MainWindow();

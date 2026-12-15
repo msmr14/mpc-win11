@@ -26,17 +26,17 @@
             <KeyboardAccelerator Key="Number7" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
             <KeyboardAccelerator Key="Enter" Modifiers="Menu" Invoked="RootGridAccelerator_Invoked" />
         </Grid.KeyboardAccelerators>
-        <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView (100% system AcrylicInAppFillColorDefaultBrush) -->
+        <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView (solid Layer fill pane) -->
         <SplitView
             x:Name="ContentSplitView"
             PanePlacement="Right"
             DisplayMode="Overlay"
             OpenPaneLength="276"
             IsPaneOpen="False"
-            PaneBackground="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
+            PaneBackground="{ThemeResource LayerFillColorDefaultBrush}">
 
             <SplitView.Content>
-                <Grid x:Name="VideoViewportGrid" AutomationProperties.Name="Video viewport" Background="Transparent" IsTabStop="True" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged" PointerPressed="VideoViewportGrid_PointerPressed">
+                <Grid x:Name="VideoViewportGrid" AutomationProperties.Name="Video viewport" Background="Black" IsTabStop="True" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged" PointerPressed="VideoViewportGrid_PointerPressed">
                     <Grid.ContextFlyout>
                         <MenuFlyout>
                             <MenuFlyoutItem Text="Play / Pause" Click="PlayPause_Click">
@@ -104,7 +104,7 @@
 
             <SplitView.Pane>
                 <Border
-                    BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                     BorderThickness="1,0,0,0"
                     Padding="12,42,12,68">
                     <Grid>
@@ -219,15 +219,23 @@
             </SplitView.Pane>
         </SplitView>
 
-        <!-- Layer 1: Borderless floating native TitleBar + optional MenuBar + InfoBar -->
+        <!-- Layer 1: Borderless floating native TitleBar + optional MenuBar + InfoBar.
+             TitleBar/MenuBar carry a LayerFill strip: over the black viewport base
+             their template text/caption glyphs would otherwise be black-on-black
+             (light theme), and Mica cannot show through the opaque viewport. -->
         <StackPanel VerticalAlignment="Top">
             <TitleBar
                 x:Name="AppTitleBar"
                 Title="MPC-HC"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
                 IsBackButtonVisible="False"
-                IsPaneToggleButtonVisible="False" />
+                IsPaneToggleButtonVisible="False">
+                <TitleBar.IconSource>
+                    <ImageIconSource ImageSource="ms-appx:///Assets/app.png" />
+                </TitleBar.IconSource>
+            </TitleBar>
 
-            <MenuBar x:Name="MainMenuBar" Visibility="Collapsed" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
+            <MenuBar x:Name="MainMenuBar" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}">
                 <MenuBarItem Title="File">
                     <MenuFlyoutItem Text="Quick Open File..." KeyboardAcceleratorTextOverride="Ctrl+O" Click="OpenFile_Click">
                         <MenuFlyoutItem.Icon>
@@ -357,9 +365,6 @@
                 IsOpen="False"
                 IsClosable="True"
                 Severity="Informational"
-                Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
-                BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                BorderThickness="1"
                 HorizontalAlignment="Center"
                 MaxWidth="760"
                 Margin="16,6,16,0" />
@@ -378,6 +383,9 @@
             Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
             BorderThickness="1">
+            <Border.Shadow>
+                <ThemeShadow />
+            </Border.Shadow>
             <TextBlock
                 x:Name="StatsOverlayText"
                 FontFamily="Cascadia Mono, Consolas"
@@ -398,6 +406,9 @@
             Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
             BorderThickness="1">
+            <Border.Shadow>
+                <ThemeShadow />
+            </Border.Shadow>
             <TextBlock
                 x:Name="SeekHoverText"
                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -418,6 +429,9 @@
             BorderThickness="1"
             PointerEntered="TransportDock_PointerEntered"
             PointerExited="TransportDock_PointerExited">
+            <Border.Shadow>
+                <ThemeShadow />
+            </Border.Shadow>
             <Grid x:Name="ControlsContainer" MinHeight="40">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -765,6 +779,9 @@
                 BorderThickness="1"
                 CornerRadius="{ThemeResource OverlayCornerRadius}"
                 Padding="16,10">
+                <Border.Shadow>
+                    <ThemeShadow />
+                </Border.Shadow>
                 <StackPanel Spacing="6" MinWidth="160">
                     <TextBlock
                         x:Name="StatusTextBlock"

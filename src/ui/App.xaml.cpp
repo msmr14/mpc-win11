@@ -95,8 +95,7 @@ namespace winrt::MpcWin11::implementation
                     }
                     else
                     {
-                        if (IsIconic(existingHwnd)) ShowWindow(existingHwnd, SW_RESTORE);
-                        SetForegroundWindow(existingHwnd);
+                        ActivateExistingWindow(existingHwnd);
                     }
                     if (argv) LocalFree(argv);
                     Exit();

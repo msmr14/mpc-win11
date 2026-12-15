@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <unordered_map>
 
@@ -50,6 +51,9 @@ namespace MpcWin11::Config
         bool EnableTaskbarProgress = true;
         int32_t WindowWidth = 960;
         int32_t WindowHeight = 540;
+        // Logical (DIP) top-left; INT32_MIN = never saved / position unknown.
+        int32_t WindowX = std::numeric_limits<int32_t>::min();
+        int32_t WindowY = std::numeric_limits<int32_t>::min();
 
         // 4. Player -> Mouse
         bool SingleClickPlayPause = true;
