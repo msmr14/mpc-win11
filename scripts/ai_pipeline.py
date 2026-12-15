@@ -190,7 +190,7 @@ def fmt_hms(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}"
 
 
-def run_asr(wav_path: Path, parakeet_dir: Path, vad_path: Path):
+def run_asr(wav_path: Path, parakeet_dir: Path, vad_path: Path, device: str = "cpu"):
     try:
         import sherpa_onnx
         import numpy as np
@@ -200,18 +200,36 @@ def run_asr(wav_path: Path, parakeet_dir: Path, vad_path: Path):
         import sherpa_onnx
         import numpy as np
 
-    emit("PROGRESS", "35|Running Silero VAD + Parakeet TDT 0.6B v3 INT8...")
-    recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
-        encoder=str(parakeet_dir / "encoder.int8.onnx"),
-        decoder=str(parakeet_dir / "decoder.int8.onnx"),
-        joiner=str(parakeet_dir / "joiner.int8.onnx"),
-        tokens=str(parakeet_dir / "tokens.txt"),
-        num_threads=max(2, (os.cpu_count() or 4) // 2),
-        sample_rate=16000,
-        feature_dim=80,
-        decoding_method="greedy_search",
-        model_type="nemo_transducer",
-    )
+    emit("PROGRESS", "28|Loading Parakeet TDT 0.6B v3 INT8 + Silero VAD...")
+    threads = min(8, max(2, os.cpu_count() or 4))
+    provider = "cuda" if device == "cuda" else "cpu"
+    try:
+        recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(parakeet_dir / "encoder.int8.onnx"),
+            decoder=str(parakeet_dir / "decoder.int8.onnx"),
+            joiner=str(parakeet_dir / "joiner.int8.onnx"),
+            tokens=str(parakeet_dir / "tokens.txt"),
+            num_threads=threads,
+            sample_rate=16000,
+            feature_dim=80,
+            decoding_method="greedy_search",
+            model_type="nemo_transducer",
+            provider=provider,
+        )
+    except Exception:
+        provider = "cpu"
+        recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(parakeet_dir / "encoder.int8.onnx"),
+            decoder=str(parakeet_dir / "decoder.int8.onnx"),
+            joiner=str(parakeet_dir / "joiner.int8.onnx"),
+            tokens=str(parakeet_dir / "tokens.txt"),
+            num_threads=threads,
+            sample_rate=16000,
+            feature_dim=80,
+            decoding_method="greedy_search",
+            model_type="nemo_transducer",
+            provider="cpu",
+        )
 
     vad_cfg = sherpa_onnx.VadModelConfig()
     vad_cfg.silero_vad.model = str(vad_path)
@@ -222,12 +240,14 @@ def run_asr(wav_path: Path, parakeet_dir: Path, vad_path: Path):
     vad_cfg.sample_rate = 16000
     vad = sherpa_onnx.VoiceActivityDetector(vad_cfg, buffer_size_in_seconds=60)
 
+    emit("PROGRESS", "32|Scanning speech segments (Silero VAD)...")
     with wave.open(str(wav_path), "rb") as wf:
         raw = wf.readframes(wf.getnframes())
     samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    total_dur = len(samples) / 16000.0
 
     win = vad_cfg.silero_vad.window_size
-    segments = []
+    speech_chunks = []
     idx = 0
     while idx < len(samples):
         chunk = samples[idx : idx + win]
@@ -237,27 +257,38 @@ def run_asr(wav_path: Path, parakeet_dir: Path, vad_path: Path):
         idx += win
         while not vad.empty():
             seg = vad.front
-            start_s = seg.start / 16000.0
-            end_s = (seg.start + len(seg.samples)) / 16000.0
-            stream = recognizer.create_stream()
-            stream.accept_waveform(16000, seg.samples)
-            recognizer.decode_stream(stream)
-            text = stream.result.text.strip()
-            if text:
-                segments.append((start_s, end_s, text))
+            speech_chunks.append((seg.start / 16000.0, (seg.start + len(seg.samples)) / 16000.0, seg.samples))
             vad.pop()
     vad.flush()
     while not vad.empty():
         seg = vad.front
-        start_s = seg.start / 16000.0
-        end_s = (seg.start + len(seg.samples)) / 16000.0
-        stream = recognizer.create_stream()
-        stream.accept_waveform(16000, seg.samples)
-        recognizer.decode_stream(stream)
-        text = stream.result.text.strip()
-        if text:
-            segments.append((start_s, end_s, text))
+        speech_chunks.append((seg.start / 16000.0, (seg.start + len(seg.samples)) / 16000.0, seg.samples))
         vad.pop()
+
+    total_chunks = len(speech_chunks)
+    if total_chunks == 0:
+        return []
+
+    emit("PROGRESS", f"35|Transcribing {total_chunks} speech segments ({provider.upper()}, {threads} threads)...")
+    segments = []
+    batch_size = 8
+    for i in range(0, total_chunks, batch_size):
+        batch = speech_chunks[i : i + batch_size]
+        streams = []
+        for _, _, seg_samples in batch:
+            s = recognizer.create_stream()
+            s.accept_waveform(16000, seg_samples)
+            streams.append(s)
+        if streams:
+            recognizer.decode_streams(streams)
+            for (st, en, _), s in zip(batch, streams):
+                txt = s.result.text.strip()
+                if txt:
+                    segments.append((st, en, txt))
+        done = min(i + batch_size, total_chunks)
+        pct = 35 + int(20 * done / total_chunks)
+        cur_time = fmt_hms(batch[-1][1])
+        emit("PROGRESS", f"{pct}|ASR {int(done * 100 / total_chunks)}% ({done}/{total_chunks} segments, {cur_time} / {fmt_hms(total_dur)})")
 
     return segments
 
@@ -369,7 +400,7 @@ def main():
         with tempfile.TemporaryDirectory() as td:
             wav_path = Path(td) / "audio16k.wav"
             extract_wav_16k(media_path, wav_path)
-            segments = run_asr(wav_path, parakeet_dir, vad_path)
+            segments = run_asr(wav_path, parakeet_dir, vad_path, args.device)
 
     if not segments:
         emit("ERROR", "No speech segments detected.")

@@ -330,7 +330,12 @@
                 IsOpen="False"
                 IsClosable="True"
                 Severity="Informational"
-                Margin="12,4,12,0" />
+                Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                BorderThickness="1"
+                HorizontalAlignment="Center"
+                MaxWidth="760"
+                Margin="16,6,16,0" />
         </StackPanel>
 
         <!-- Layer 1.5: Native WinUI 3 Display Stats OSD (Ctrl+J: Off / Full / Compact) -->
