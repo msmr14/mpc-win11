@@ -38,15 +38,34 @@ namespace MpcWin11::Playback
     {
 #ifdef MPC_HAS_LIBMPV
         std::lock_guard<std::mutex> lock(m_mutex);
+        m_vsrEnabled = enabled;
         if (!m_mpv)
         {
             return;
         }
         // Native NVIDIA RTX Video Super Resolution via Direct3D 11 video processor (d3d11vpp)
+        // format=bgra matches MPC Video Renderer RGB VideoProcessorBlt target so NVIDIA's
+        // driver renders both RTX VSR upscaling and the native VSR status indicator.
         if (enabled)
         {
             mpv_set_property_string(m_mpv, "hwdec", "d3d11va");
-            mpv_set_property_string(m_mpv, "vf", "d3d11vpp=scale=2:scaling-mode=nvidia");
+            int64_t w = 0, h = 0;
+            mpv_get_property(m_mpv, "video-params/w", MPV_FORMAT_INT64, &w);
+            mpv_get_property(m_mpv, "video-params/h", MPV_FORMAT_INT64, &h);
+            if (w >= 3840 || h >= 2160)
+            {
+                // Already 4K+: bypass VSR (NVIDIA VSR hard ceiling is 3840x2160)
+                mpv_set_property_string(m_mpv, "vf", "");
+            }
+            else if (w > 1920 || h > 1080)
+            {
+                // 1440p or portrait 1080p: scale=1.5 stays within NVIDIA 4K limit
+                mpv_set_property_string(m_mpv, "vf", "d3d11vpp=scale=1.5:scaling-mode=nvidia:format=bgra");
+            }
+            else
+            {
+                mpv_set_property_string(m_mpv, "vf", "d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
+            }
         }
         else
         {
@@ -157,7 +176,7 @@ namespace MpcWin11::Playback
         mpv_set_option_string(m_mpv, "d3d11-composition-size", "1280x720");
         mpv_set_option_string(m_mpv, "force-window", "yes");
         mpv_set_option_string(m_mpv, "hwdec", "d3d11va");
-        mpv_set_option_string(m_mpv, "vf", "d3d11vpp=scale=2:scaling-mode=nvidia");
+        mpv_set_option_string(m_mpv, "vf", "d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "idle", "yes");
 
@@ -279,6 +298,10 @@ namespace MpcWin11::Playback
                 }
                 if (event->event_id == MPV_EVENT_FILE_LOADED)
                 {
+                    if (m_vsrEnabled)
+                    {
+                        SetNvidiaVsrEnabled(true);
+                    }
                     EmitTrackList();
                     SetState(PlaybackState::Playing);
                 }
@@ -670,6 +693,43 @@ namespace MpcWin11::Playback
         if (!m_mpv) return;
         mpv_set_property_string(m_mpv, "ab-loop-a", "no");
         mpv_set_property_string(m_mpv, "ab-loop-b", "no");
+#endif
+    }
+
+    std::wstring MpvBackend::GetVideoStatsSummary() const
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return {};
+        int64_t inW = 0, inH = 0, outW = 0, outH = 0;
+        mpv_get_property(m_mpv, "video-params/w", MPV_FORMAT_INT64, &inW);
+        mpv_get_property(m_mpv, "video-params/h", MPV_FORMAT_INT64, &inH);
+        mpv_get_property(m_mpv, "video-out-params/w", MPV_FORMAT_INT64, &outW);
+        mpv_get_property(m_mpv, "video-out-params/h", MPV_FORMAT_INT64, &outH);
+        char* hwdec = mpv_get_property_string(m_mpv, "hwdec-current");
+        char* vf = mpv_get_property_string(m_mpv, "vf");
+        std::wstring summary;
+        if (inW > 0 && inH > 0)
+        {
+            summary += L"Input: " + std::to_wstring(inW) + L"x" + std::to_wstring(inH);
+        }
+        if (outW > 0 && outH > 0)
+        {
+            summary += L" -> Output: " + std::to_wstring(outW) + L"x" + std::to_wstring(outH);
+        }
+        if (hwdec)
+        {
+            summary += L"\nHW Decoder: " + Utf8ToWide(hwdec);
+            mpv_free(hwdec);
+        }
+        if (vf)
+        {
+            std::string vfStr{ vf };
+            summary += L"\nVideo Filter / VSR: " + (vfStr.empty() ? L"Off" : Utf8ToWide(vfStr));
+            mpv_free(vf);
+        }
+        return summary;
+#else
+        return {};
 #endif
     }
 

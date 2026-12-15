@@ -57,6 +57,7 @@ namespace MpcWin11::Playback
         void SetSubtitleDelayMs(int32_t delayMs) override;
         void SetAbLoop(double aSeconds, double bSeconds) override;
         void ClearAbLoop() override;
+        std::wstring GetVideoStatsSummary() const override;
 
         void Shutdown() override;
 
@@ -83,5 +84,6 @@ namespace MpcWin11::Playback
         double m_volume = 100.0;
         bool m_muted = false;
         double m_rate = 1.0;
+        bool m_vsrEnabled = true;
     };
 }

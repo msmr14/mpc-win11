@@ -1970,6 +1970,7 @@ namespace winrt::MpcWin11::implementation
             catch (...) {}
 
             std::wstring resStr = L"N/A";
+            std::wstring mpvStats;
             if (m_useNativeMediaPlayer && m_mediaPlayer)
             {
                 auto s = m_mediaPlayer.PlaybackSession();
@@ -1978,6 +1979,14 @@ namespace winrt::MpcWin11::implementation
                 if (vw > 0 && vh > 0)
                 {
                     resStr = std::to_wstring(vw) + L"x" + std::to_wstring(vh);
+                }
+            }
+            else if (m_backend)
+            {
+                mpvStats = m_backend->GetVideoStatsSummary();
+                if (!mpvStats.empty())
+                {
+                    resStr = mpvStats;
                 }
             }
 
