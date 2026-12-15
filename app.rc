@@ -1,3 +1,9 @@
 #include "resource.h"
 
 IDI_APP_ICON ICON "Assets\\app.ico"
+IDI_TB_PREV  ICON "Assets\\tb_prev.ico"
+IDI_TB_STOP  ICON "Assets\\tb_stop.ico"
+IDI_TB_PLAY  ICON "Assets\\tb_play.ico"
+IDI_TB_PAUSE ICON "Assets\\tb_pause.ico"
+IDI_TB_NEXT  ICON "Assets\\tb_next.ico"
+IDI_TB_FULL  ICON "Assets\\tb_full.ico"
