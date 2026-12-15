@@ -7,7 +7,6 @@
 #include "../../resource.h"
 #include "../core/Localization.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
-#include <winrt/Windows.UI.ViewManagement.h>
 #include <ShlObj.h>
 #include <shellapi.h>
 #include <cmath>
@@ -200,27 +199,11 @@ namespace winrt::MpcWin11::implementation
 
     void SettingsWindow::ApplyThemeToWindow(int32_t themeMode)
     {
-        // Apply at both app and per-root level (per-root kept as-is).
-        if (themeMode == 1)
-        {
-            Application::Current().RequestedTheme(ApplicationTheme::Dark);
-            SettingsRootGrid().RequestedTheme(ElementTheme::Dark);
-        }
-        else if (themeMode == 2)
-        {
-            Application::Current().RequestedTheme(ApplicationTheme::Light);
-            SettingsRootGrid().RequestedTheme(ElementTheme::Light);
-        }
-        else
-        {
-            // ApplicationTheme has no Default value (Light/Dark only): resolve the system
-            // theme explicitly, while the per-root theme stays Default as before.
-            auto uiSettings = Windows::UI::ViewManagement::UISettings{};
-            auto bg = uiSettings.GetColorValue(Windows::UI::ViewManagement::UIColorType::Background);
-            const bool systemDark = (static_cast<int>(bg.R) + bg.G + bg.B) / 3 < 128;
-            Application::Current().RequestedTheme(systemDark ? ApplicationTheme::Dark : ApplicationTheme::Light);
-            SettingsRootGrid().RequestedTheme(ElementTheme::Default);
-        }
+        // Per-root only: Application::Current().RequestedTheme is gated by
+        // LimitedAccessFeatures in unpackaged apps and throws (see MainWindow).
+        if (themeMode == 1) SettingsRootGrid().RequestedTheme(ElementTheme::Dark);
+        else if (themeMode == 2) SettingsRootGrid().RequestedTheme(ElementTheme::Light);
+        else SettingsRootGrid().RequestedTheme(ElementTheme::Default);
 
         // Caption foreground must match the effective (ActualTheme) luminance on the backdrop.
         {

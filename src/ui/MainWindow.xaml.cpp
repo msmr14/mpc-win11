@@ -10,7 +10,6 @@
 #include "../playback/MfFallbackBackend.h"
 #include "../../resource.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
-#include <winrt/Windows.UI.ViewManagement.h>
 
 #include <ShlObj.h>
 #include <algorithm>
@@ -1096,27 +1095,15 @@ namespace winrt::MpcWin11::implementation
         TransportDock().Margin(Thickness{ hMargin, 0.0, hMargin, bMargin });
         TransportDock().MaxWidth(settings.DockFullWidth ? std::numeric_limits<double>::infinity() : 1160.0);
 
-        // Apply native ThemeMode (0=System, 1=Dark, 2=Light) at both app and per-root level
-        if (settings.ThemeMode == 1)
-        {
-            Application::Current().RequestedTheme(ApplicationTheme::Dark);
-            RootGrid().RequestedTheme(ElementTheme::Dark);
-        }
-        else if (settings.ThemeMode == 2)
-        {
-            Application::Current().RequestedTheme(ApplicationTheme::Light);
-            RootGrid().RequestedTheme(ElementTheme::Light);
-        }
-        else
-        {
-            // ApplicationTheme has no Default value (Light/Dark only): resolve the system
-            // theme explicitly, while the per-root theme stays Default as before.
-            auto uiSettings = Windows::UI::ViewManagement::UISettings{};
-            auto bg = uiSettings.GetColorValue(Windows::UI::ViewManagement::UIColorType::Background);
-            const bool systemDark = (static_cast<int>(bg.R) + bg.G + bg.B) / 3 < 128;
-            Application::Current().RequestedTheme(systemDark ? ApplicationTheme::Dark : ApplicationTheme::Light);
-            RootGrid().RequestedTheme(ElementTheme::Default);
-        }
+        // Apply native ThemeMode (0=System, 1=Dark, 2=Light) per-root only.
+        // Do NOT set Application::Current().RequestedTheme: in this unpackaged app that
+        // setter is gated by Windows.ApplicationModel.LimitedAccessFeatures and throws
+        // ("Windows.ApplicationModel.LimitedAccessFeatures" unhandled -> XAML FailFast
+        // 0xC000027B at startup, window never appears). Per-root RequestedTheme is the
+        // pre-existing, working mechanism.
+        if (settings.ThemeMode == 1) RootGrid().RequestedTheme(ElementTheme::Dark);
+        else if (settings.ThemeMode == 2) RootGrid().RequestedTheme(ElementTheme::Light);
+        else RootGrid().RequestedTheme(ElementTheme::Default);
 
         // Caption buttons: transparent background (ConfigureWindowChrome) needs a foreground
         // matching the effective (ActualTheme) luminance, otherwise glyphs vanish on Mica.
