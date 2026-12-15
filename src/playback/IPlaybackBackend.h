@@ -71,6 +71,7 @@ namespace MpcWin11::Playback
         virtual void SetSubtitleDelayMs(int32_t) {}
         virtual void SetAbLoop(double, double) {}
         virtual void ClearAbLoop() {}
+        virtual std::wstring GetVideoStatsSummary() const { return {}; }
 
         virtual void Shutdown() = 0;
     };
