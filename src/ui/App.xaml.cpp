@@ -11,6 +11,7 @@ namespace winrt::MpcWin11::implementation
     namespace
     {
         constexpr ULONG_PTR kCopyDataOpenMedia = 0x4D504331;
+        constexpr ULONG_PTR kCopyDataAddToPlaylist = 0x4D504332;
         HANDLE s_singleInstanceMutex = nullptr;
 
         BOOL CALLBACK FindExistingMainWindowProc(HWND hwnd, LPARAM lParam)
@@ -75,13 +76,17 @@ namespace winrt::MpcWin11::implementation
                 {
                     if (argv && argc > 1)
                     {
+                        // Mirror first-launch logic (below): first file opens and plays,
+                        // remaining files are only appended to the playlist (no auto-select).
+                        bool openedFirst = false;
                         for (int i = 1; i < argc; ++i)
                         {
                             if (argv[i] && argv[i][0] != L'\0')
                             {
                                 std::wstring arg{ argv[i] };
                                 COPYDATASTRUCT cds{};
-                                cds.dwData = kCopyDataOpenMedia;
+                                cds.dwData = openedFirst ? kCopyDataAddToPlaylist : kCopyDataOpenMedia;
+                                openedFirst = true;
                                 cds.cbData = static_cast<DWORD>((arg.size() + 1) * sizeof(wchar_t));
                                 cds.lpData = const_cast<wchar_t*>(arg.c_str());
                                 SendMessageW(existingHwnd, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&cds));

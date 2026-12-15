@@ -8,7 +8,7 @@
         <MicaBackdrop Kind="Base" />
     </Window.SystemBackdrop>
 
-    <Grid x:Name="SettingsRootGrid">
+    <Grid x:Name="SettingsRootGrid" KeyDown="SettingsRootGrid_KeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -49,7 +49,7 @@
                         <NavigationViewItem Content="Web Interface" Tag="player_web" />
                     </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Playback" Tag="playback_general" IsExpanded="True">
+                <NavigationViewItem Content="Playback" Tag="playback_general" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xEC4A;" />
                     </NavigationViewItem.Icon>
@@ -62,7 +62,7 @@
                         <NavigationViewItem Content="Capture" Tag="playback_capture" />
                     </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Internal Filters" Tag="internal_general" IsExpanded="True">
+                <NavigationViewItem Content="Internal Filters" Tag="internal_general" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE9F3;" />
                     </NavigationViewItem.Icon>
@@ -76,7 +76,7 @@
                         <FontIcon Glyph="&#xE74C;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Subtitles" Tag="subtitles_general" IsExpanded="True">
+                <NavigationViewItem Content="Subtitles" Tag="subtitles_general" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xED1E;" />
                     </NavigationViewItem.Icon>
@@ -108,7 +108,7 @@
                 <StackPanel Spacing="12" MaxWidth="760" HorizontalAlignment="Stretch">
                     <TextBlock
                         x:Name="SectionTitleText"
-                        Text="Player - General"
+                        Text="Player &gt; General"
                         Style="{StaticResource TitleTextBlockStyle}"
                         Margin="0,0,0,4" />
 

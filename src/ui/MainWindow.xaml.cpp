@@ -9,6 +9,8 @@
 #include "../playback/MpvBackend.h"
 #include "../playback/MfFallbackBackend.h"
 #include "../../resource.h"
+#include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 
 #include <ShlObj.h>
 #include <algorithm>
@@ -36,6 +38,7 @@ namespace winrt::MpcWin11::implementation
         constexpr UINT kThumbBtnFullscreen = 2005;
         constexpr UINT_PTR kThumbSubclassId = 0x4D504331;
         constexpr ULONG_PTR kCopyDataOpenMedia = 0x4D504331;
+        constexpr ULONG_PTR kCopyDataAddToPlaylist = 0x4D504332;
 
         UINT s_taskbarCreatedMsg = 0;
 
@@ -51,10 +54,11 @@ namespace winrt::MpcWin11::implementation
                 else if (uMsg == WM_COPYDATA && lParam != 0)
                 {
                     auto* cds = reinterpret_cast<COPYDATASTRUCT const*>(lParam);
-                    if (cds->dwData == kCopyDataOpenMedia && cds->lpData &&
+                    if ((cds->dwData == kCopyDataOpenMedia || cds->dwData == kCopyDataAddToPlaylist) && cds->lpData &&
                         cds->cbData >= sizeof(wchar_t) && cds->cbData <= 4096 &&
                         (cds->cbData % sizeof(wchar_t)) == 0)
                     {
+                        const bool openMedia = cds->dwData == kCopyDataOpenMedia;
                         size_t wcharCount = cds->cbData / sizeof(wchar_t);
                         const wchar_t* raw = static_cast<const wchar_t*>(cds->lpData);
                         size_t safeLen = wcsnlen(raw, wcharCount);
@@ -64,13 +68,21 @@ namespace winrt::MpcWin11::implementation
                             auto weak = owner->get_weak();
                             if (auto dispatcher = owner->DispatcherQueue())
                             {
-                                dispatcher.TryEnqueue([weak, path = std::move(path), hWnd]()
+                                dispatcher.TryEnqueue([weak, path = std::move(path), hWnd, openMedia]()
                                 {
                                     if (auto strong = weak.get())
                                     {
                                         if (IsIconic(hWnd)) ShowWindow(hWnd, SW_RESTORE);
                                         SetForegroundWindow(hWnd);
-                                        strong->OpenMediaUri(path, true);
+                                        if (openMedia)
+                                        {
+                                            strong->OpenMediaUri(path, true);
+                                        }
+                                        else
+                                        {
+                                            // Forwarded extra file: playlist only, no auto-select/open (cf. App first-launch).
+                                            strong->AddToPlaylist(path);
+                                        }
                                     }
                                 });
                             }
@@ -208,6 +220,10 @@ namespace winrt::MpcWin11::implementation
                         ::SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hIconSmall));
                     }
 
+                    // Mark this HWND as the main window before any optional taskbar init,
+                    // so a second (single-instance-blocked) process can find and forward to it.
+                    SetPropW(hwnd, L"MpcWin11_MainHwnd", reinterpret_cast<HANDLE>(1));
+
                     // Initialize Windows 11 taskbar progress indicator & thumb buttons (ITaskbarList3)
                     winrt::com_ptr<ITaskbarList3> tb;
                     if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(tb.put()))) && tb)
@@ -219,7 +235,6 @@ namespace winrt::MpcWin11::implementation
                             if (SetWindowSubclass(hwnd, ThumbBarSubclassProc, kThumbSubclassId, reinterpret_cast<DWORD_PTR>(this)))
                             {
                                 m_subclassedHwnd = hwnd;
-                                SetPropW(hwnd, L"MpcWin11_MainHwnd", reinterpret_cast<HANDLE>(1));
                             }
                             SetupTaskbarThumbButtons(hwnd);
                             InitializeWindowSmtc(hwnd);
@@ -793,7 +808,45 @@ namespace winrt::MpcWin11::implementation
         m_autoHideTimer.Interval(std::chrono::seconds(delay >= 1 && delay <= 30 ? delay : 3));
         m_autoHideTimer.Tick([this](IInspectable const&, IInspectable const&)
         {
-            if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing
+            // Do not hide while keyboard focus is inside the dock/title bar or a dock flyout is open.
+            bool dockHasFocusOrFlyout = false;
+            if (auto xamlRoot = TransportDock().XamlRoot())
+            {
+                if (auto focused = FocusManager::GetFocusedElement(xamlRoot).try_as<DependencyObject>())
+                {
+                    for (DependencyObject current = focused; current; current = Media::VisualTreeHelper::GetParent(current))
+                    {
+                        if (current == TransportDock().as<DependencyObject>() || current == AppTitleBar().as<DependencyObject>())
+                        {
+                            dockHasFocusOrFlyout = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!dockHasFocusOrFlyout)
+            {
+                if (auto flyout = TracksButton().Flyout())
+                {
+                    if (auto flyoutBase = flyout.try_as<FlyoutBase>())
+                    {
+                        dockHasFocusOrFlyout = flyoutBase.IsOpen();
+                    }
+                }
+            }
+            if (!dockHasFocusOrFlyout)
+            {
+                if (auto flyout = SpeedButton().Flyout())
+                {
+                    if (auto flyoutBase = flyout.try_as<FlyoutBase>())
+                    {
+                        dockHasFocusOrFlyout = flyoutBase.IsOpen();
+                    }
+                }
+            }
+            if (m_settingsStore.Data().AutoHideControls
+                && m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing
+                && !dockHasFocusOrFlyout
                 && !ContentSplitView().IsPaneOpen()
                 && !m_isPointerOverDock)
             {
@@ -866,6 +919,7 @@ namespace winrt::MpcWin11::implementation
         wchar_t label[32] = {};
         std::swprintf(label, 32, L"%.2gx", rate);
         SpeedButton().Content(box_value(hstring{ label }));
+        Automation::AutomationProperties::SetName(SpeedButton(), hstring{ std::wstring{ L"Playback speed " } + label });
 
         if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
@@ -996,6 +1050,8 @@ namespace winrt::MpcWin11::implementation
             if (auto presenter = m_appWindow.Presenter().try_as<OverlappedPresenter>())
             {
                 presenter.IsAlwaysOnTop(settings.AlwaysOnTop);
+                presenter.PreferredMinimumWidth(480);
+                presenter.PreferredMinimumHeight(300);
             }
         }
 
@@ -1040,10 +1096,41 @@ namespace winrt::MpcWin11::implementation
         TransportDock().Margin(Thickness{ hMargin, 0.0, hMargin, bMargin });
         TransportDock().MaxWidth(settings.DockFullWidth ? std::numeric_limits<double>::infinity() : 1160.0);
 
-        // Apply native ThemeMode (0=System, 1=Dark, 2=Light)
-        if (settings.ThemeMode == 1) RootGrid().RequestedTheme(ElementTheme::Dark);
-        else if (settings.ThemeMode == 2) RootGrid().RequestedTheme(ElementTheme::Light);
-        else RootGrid().RequestedTheme(ElementTheme::Default);
+        // Apply native ThemeMode (0=System, 1=Dark, 2=Light) at both app and per-root level
+        if (settings.ThemeMode == 1)
+        {
+            Application::Current().RequestedTheme(ApplicationTheme::Dark);
+            RootGrid().RequestedTheme(ElementTheme::Dark);
+        }
+        else if (settings.ThemeMode == 2)
+        {
+            Application::Current().RequestedTheme(ApplicationTheme::Light);
+            RootGrid().RequestedTheme(ElementTheme::Light);
+        }
+        else
+        {
+            // ApplicationTheme has no Default value (Light/Dark only): resolve the system
+            // theme explicitly, while the per-root theme stays Default as before.
+            auto uiSettings = Windows::UI::ViewManagement::UISettings{};
+            auto bg = uiSettings.GetColorValue(Windows::UI::ViewManagement::UIColorType::Background);
+            const bool systemDark = (static_cast<int>(bg.R) + bg.G + bg.B) / 3 < 128;
+            Application::Current().RequestedTheme(systemDark ? ApplicationTheme::Dark : ApplicationTheme::Light);
+            RootGrid().RequestedTheme(ElementTheme::Default);
+        }
+
+        // Caption buttons: transparent background (ConfigureWindowChrome) needs a foreground
+        // matching the effective (ActualTheme) luminance, otherwise glyphs vanish on Mica.
+        if (m_appWindow)
+        {
+            const bool darkCaption = settings.ThemeMode == 1
+                || (settings.ThemeMode != 2 && RootGrid().ActualTheme() == ElementTheme::Dark);
+            const auto captionForeground = darkCaption ? Colors::White() : Colors::Black();
+            auto captionBar = m_appWindow.TitleBar();
+            captionBar.ButtonForegroundColor(captionForeground);
+            captionBar.ButtonHoverForegroundColor(captionForeground);
+            captionBar.ButtonPressedForegroundColor(captionForeground);
+            captionBar.ButtonInactiveForegroundColor(captionForeground);
+        }
 
         // Apply native video scaling mode (0=Uniform, 1=UniformToFill, 2=Fill)
         if (settings.StretchMode == 1) NativeMediaPlayerElement().Stretch(Media::Stretch::UniformToFill);
@@ -1170,6 +1257,10 @@ namespace winrt::MpcWin11::implementation
         if (m_statsTimer)
         {
             m_statsTimer.Stop();
+        }
+        if (m_infoBarTimer)
+        {
+            m_infoBarTimer.Stop();
         }
         // Terminate any active AI pipeline child tree (python + ffmpeg + llama-server)
         uint32_t aiPid = m_aiChildPid.exchange(0);
@@ -1375,10 +1466,35 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::ShowInfoBar(InfoBarSeverity severity, hstring const& title, hstring const& message)
     {
+        // A persistent message must not be closed by an earlier ephemeral timer.
+        if (m_infoBarTimer)
+        {
+            m_infoBarTimer.Stop();
+        }
         NotificationInfoBar().Severity(severity);
         NotificationInfoBar().Title(title);
         NotificationInfoBar().Message(message);
         NotificationInfoBar().IsOpen(true);
+    }
+
+    void MainWindow::ShowEphemeralInfoBar(InfoBarSeverity severity, hstring const& title, hstring const& message)
+    {
+        ShowInfoBar(severity, title, message);
+        if (!m_infoBarTimer)
+        {
+            m_infoBarTimer = DispatcherTimer{};
+            m_infoBarTimer.Interval(std::chrono::seconds(3));
+            m_infoBarTimer.Tick([this](IInspectable const&, IInspectable const&)
+            {
+                NotificationInfoBar().IsOpen(false);
+                if (m_infoBarTimer)
+                {
+                    m_infoBarTimer.Stop();
+                }
+            });
+        }
+        m_infoBarTimer.Stop();
+        m_infoBarTimer.Start();
     }
 
     void MainWindow::UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state)
@@ -1416,7 +1532,7 @@ namespace winrt::MpcWin11::implementation
         {
             ResetAutoHideTimer();
         }
-        else if (m_autoHideTimer)
+        else if (m_autoHideTimer && m_settingsStore.Data().AutoHideControls)
         {
             m_autoHideTimer.Stop();
             m_autoHideTimer.Start();
@@ -1442,6 +1558,7 @@ namespace winrt::MpcWin11::implementation
             StatusTextBlock().Text(L"Playing");
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE769");
+            Automation::AutomationProperties::SetName(PlayPauseButton(), L"Pause");
             StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
@@ -1449,6 +1566,7 @@ namespace winrt::MpcWin11::implementation
             StatusTextBlock().Text(L"Paused");
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
+            Automation::AutomationProperties::SetName(PlayPauseButton(), L"Play");
             StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
@@ -1456,6 +1574,7 @@ namespace winrt::MpcWin11::implementation
             StatusTextBlock().Text(L"Error");
             AppTitleBar().Subtitle(L"Error");
             PlayPauseIcon().Glyph(L"\uE768");
+            Automation::AutomationProperties::SetName(PlayPauseButton(), L"Play");
             StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
@@ -1465,6 +1584,7 @@ namespace winrt::MpcWin11::implementation
             StatusTextBlock().Text(L"Stopped");
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
+            Automation::AutomationProperties::SetName(PlayPauseButton(), L"Play");
             StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
@@ -1476,8 +1596,19 @@ namespace winrt::MpcWin11::implementation
         m_lastPositionSeconds = seconds;
         m_durationSeconds = duration;
         m_isUpdatingSeekSlider = true;
-        SeekSlider().Maximum(duration > 0.0 ? duration : 100.0);
-        SeekSlider().Value(seconds);
+        if (duration > 0.0)
+        {
+            SeekSlider().Maximum(duration);
+            SeekSlider().IsEnabled(true);
+            SeekSlider().Value(seconds);
+        }
+        else
+        {
+            // No media / unknown duration: no fictitious 0..100 range for the user to scrub.
+            SeekSlider().Maximum(0.0);
+            SeekSlider().Value(0.0);
+            SeekSlider().IsEnabled(false);
+        }
         m_isUpdatingSeekSlider = false;
 
         const bool forceHours = m_settingsStore.Data().TimeAlwaysShowHours || (duration >= 3600.0);
@@ -1907,7 +2038,7 @@ namespace winrt::MpcWin11::implementation
             {
                 m_videoRotate = (m_videoRotate + 90) % 360;
                 if (m_backend) m_backend->SetVideoRotate(m_videoRotate);
-                ShowInfoBar(InfoBarSeverity::Informational, L"Rotate", hstring{ std::to_wstring(m_videoRotate) + L" deg" });
+                ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Rotate", hstring{ std::to_wstring(m_videoRotate) + L" deg" });
                 e.Handled(true);
             }
             else if (ctrl)
@@ -1929,25 +2060,25 @@ namespace winrt::MpcWin11::implementation
         case VirtualKey::F1:
             m_settingsStore.Data().SubtitleDelayMs -= 100;
             if (m_backend) m_backend->SetSubtitleDelayMs(m_settingsStore.Data().SubtitleDelayMs);
-            ShowInfoBar(InfoBarSeverity::Informational, L"Subtitle delay", hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + L" ms" });
+            ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Subtitle delay", hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + L" ms" });
             e.Handled(true);
             break;
         case VirtualKey::F2:
             m_settingsStore.Data().SubtitleDelayMs += 100;
             if (m_backend) m_backend->SetSubtitleDelayMs(m_settingsStore.Data().SubtitleDelayMs);
-            ShowInfoBar(InfoBarSeverity::Informational, L"Subtitle delay", hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + L" ms" });
+            ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Subtitle delay", hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + L" ms" });
             e.Handled(true);
             break;
         case VirtualKey::Add:
             m_settingsStore.Data().AudioDelayMs += 50;
             if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
-            ShowInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+            ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
             e.Handled(true);
             break;
         case VirtualKey::Subtract:
             m_settingsStore.Data().AudioDelayMs -= 50;
             if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
-            ShowInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+            ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
             e.Handled(true);
             break;
         case VirtualKey::NumberPad9:
@@ -2043,14 +2174,14 @@ namespace winrt::MpcWin11::implementation
             {
                 m_settingsStore.Data().AudioDelayMs += 50;
                 if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
-                ShowInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+                ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
                 e.Handled(true);
             }
             else if (vk == VK_OEM_MINUS && !ctrl)
             {
                 m_settingsStore.Data().AudioDelayMs -= 50;
                 if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
-                ShowInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+                ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
                 e.Handled(true);
             }
             break;
@@ -2513,14 +2644,14 @@ namespace winrt::MpcWin11::implementation
     {
         m_abLoopA = m_lastPositionSeconds;
         if (m_backend) m_backend->SetAbLoop(m_abLoopA, m_abLoopB);
-        ShowInfoBar(InfoBarSeverity::Informational, L"A-B Loop", hstring{ L"Point A set at " + FormatTime(m_abLoopA) });
+        ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"A-B Loop", hstring{ L"Point A set at " + FormatTime(m_abLoopA) });
     }
 
     void MainWindow::AbLoopSetB_Click(IInspectable const&, RoutedEventArgs const&)
     {
         m_abLoopB = m_lastPositionSeconds;
         if (m_backend) m_backend->SetAbLoop(m_abLoopA, m_abLoopB);
-        ShowInfoBar(InfoBarSeverity::Informational, L"A-B Loop", hstring{ L"Loop active: " + FormatTime(m_abLoopA >= 0 ? m_abLoopA : 0.0) + L" -> " + FormatTime(m_abLoopB) });
+        ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"A-B Loop", hstring{ L"Loop active: " + FormatTime(m_abLoopA >= 0 ? m_abLoopA : 0.0) + L" -> " + FormatTime(m_abLoopB) });
     }
 
     void MainWindow::AbLoopClear_Click(IInspectable const&, RoutedEventArgs const&)
@@ -2528,7 +2659,7 @@ namespace winrt::MpcWin11::implementation
         m_abLoopA = -1.0;
         m_abLoopB = -1.0;
         if (m_backend) m_backend->ClearAbLoop();
-        ShowInfoBar(InfoBarSeverity::Informational, L"A-B Loop", L"A-B loop cleared.");
+        ShowEphemeralInfoBar(InfoBarSeverity::Informational, L"A-B Loop", L"A-B loop cleared.");
     }
 
     void MainWindow::ToggleDisplayStats_Click(IInspectable const&, RoutedEventArgs const&)
@@ -2578,7 +2709,7 @@ namespace winrt::MpcWin11::implementation
         {
             m_backend->SetNvidiaVsrEnabled(next);
         }
-        ShowInfoBar(
+        ShowEphemeralInfoBar(
             next ? InfoBarSeverity::Success : InfoBarSeverity::Informational,
             L"NVIDIA RTX VSR",
             next ? L"RTX Video Super Resolution enabled (@vsr d3d11vpp BGRA)." : L"RTX Video Super Resolution disabled.");
@@ -3066,6 +3197,16 @@ namespace winrt::MpcWin11::implementation
         }
         if (!m_isFullscreen)
         {
+            // The new OverlappedPresenter does not inherit the fullscreen-presenter state.
+            if (m_appWindow)
+            {
+                if (auto presenter = m_appWindow.Presenter().try_as<OverlappedPresenter>())
+                {
+                    presenter.IsAlwaysOnTop(m_settingsStore.Data().AlwaysOnTop);
+                    presenter.PreferredMinimumWidth(480);
+                    presenter.PreferredMinimumHeight(300);
+                }
+            }
             AppTitleBar().Visibility(Visibility::Visible);
         }
         ToggleFullscreenItem().IsChecked(m_isFullscreen);
@@ -3366,6 +3507,10 @@ namespace winrt::MpcWin11::implementation
     void MainWindow::SeekSlider_ValueChanged(IInspectable const&, RangeBaseValueChangedEventArgs const& e)
     {
         if (m_isUpdatingSeekSlider)
+        {
+            return;
+        }
+        if (m_durationSeconds <= 0.0)
         {
             return;
         }

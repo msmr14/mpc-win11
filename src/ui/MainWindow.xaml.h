@@ -112,6 +112,7 @@ namespace winrt::MpcWin11::implementation
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
         void ShowInfoBar(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
+        void ShowEphemeralInfoBar(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
         void UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state);
         void UpdatePositionUi(double seconds, double duration);
         void UpdateTracksUi(std::vector<::MpcWin11::Playback::TrackInfo> const& tracks);
@@ -130,6 +131,7 @@ namespace winrt::MpcWin11::implementation
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_autoHideTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_singleTapTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_statsTimer{ nullptr };
+        winrt::Microsoft::UI::Xaml::DispatcherTimer m_infoBarTimer{ nullptr };
         HIMAGELIST m_thumbImageList{ nullptr };
         HWND m_subclassedHwnd{ nullptr };
         double m_playbackRate{ 1.0 };

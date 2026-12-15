@@ -7,6 +7,7 @@
 #include "../../resource.h"
 #include "../core/Localization.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 #include <ShlObj.h>
 #include <shellapi.h>
 #include <cmath>
@@ -26,9 +27,41 @@ namespace winrt::MpcWin11::implementation
         m_settingsStore.Load();
         m_working = m_settingsStore.Data();
         ::MpcWin11::Core::Localization::SetLanguage(m_working.UiLanguage);
+
+        // Native Windows 11 SystemBackdrop (0=MicaAlt, 1=MicaBase, 2=DesktopAcrylic), as in MainWindow.
+        if (m_working.BackdropMode == 1)
+        {
+            Media::MicaBackdrop mb;
+            mb.Kind(Microsoft::UI::Composition::SystemBackdrops::MicaKind::Base);
+            SystemBackdrop(mb);
+        }
+        else if (m_working.BackdropMode == 2)
+        {
+            SystemBackdrop(Media::DesktopAcrylicBackdrop{});
+        }
+        else
+        {
+            Media::MicaBackdrop mb;
+            mb.Kind(Microsoft::UI::Composition::SystemBackdrops::MicaKind::BaseAlt);
+            SystemBackdrop(mb);
+        }
+
         ApplyThemeToWindow(m_working.ThemeMode);
         ApplyLocalizationToChrome();
         RenderPage(L"player_general");
+
+        // Initial keyboard focus on the navigation view once the window is activated.
+        if (auto dispatcher = DispatcherQueue())
+        {
+            auto weak = get_weak();
+            dispatcher.TryEnqueue([weak]()
+            {
+                if (auto strong = weak.get())
+                {
+                    strong->SettingsNavView().Focus(::Microsoft::UI::Xaml::FocusState::Programmatic);
+                }
+            });
+        }
         Closed({ this, &SettingsWindow::OnWindowClosed });
     }
 
@@ -50,6 +83,13 @@ namespace winrt::MpcWin11::implementation
                     titleBar.ExtendsContentIntoTitleBar(true);
                     titleBar.ButtonBackgroundColor(Colors::Transparent());
                     titleBar.ButtonInactiveBackgroundColor(Colors::Transparent());
+
+                    if (auto presenter = appWindow.Presenter().try_as<OverlappedPresenter>())
+                    {
+                        // 236px navigation pane + content column must stay usable.
+                        presenter.PreferredMinimumWidth(640);
+                        presenter.PreferredMinimumHeight(480);
+                    }
 
                     HICON hIconBig = static_cast<HICON>(::LoadImageW(
                         GetModuleHandleW(nullptr),
@@ -160,9 +200,75 @@ namespace winrt::MpcWin11::implementation
 
     void SettingsWindow::ApplyThemeToWindow(int32_t themeMode)
     {
-        if (themeMode == 1) SettingsRootGrid().RequestedTheme(ElementTheme::Dark);
-        else if (themeMode == 2) SettingsRootGrid().RequestedTheme(ElementTheme::Light);
-        else SettingsRootGrid().RequestedTheme(ElementTheme::Default);
+        // Apply at both app and per-root level (per-root kept as-is).
+        if (themeMode == 1)
+        {
+            Application::Current().RequestedTheme(ApplicationTheme::Dark);
+            SettingsRootGrid().RequestedTheme(ElementTheme::Dark);
+        }
+        else if (themeMode == 2)
+        {
+            Application::Current().RequestedTheme(ApplicationTheme::Light);
+            SettingsRootGrid().RequestedTheme(ElementTheme::Light);
+        }
+        else
+        {
+            // ApplicationTheme has no Default value (Light/Dark only): resolve the system
+            // theme explicitly, while the per-root theme stays Default as before.
+            auto uiSettings = Windows::UI::ViewManagement::UISettings{};
+            auto bg = uiSettings.GetColorValue(Windows::UI::ViewManagement::UIColorType::Background);
+            const bool systemDark = (static_cast<int>(bg.R) + bg.G + bg.B) / 3 < 128;
+            Application::Current().RequestedTheme(systemDark ? ApplicationTheme::Dark : ApplicationTheme::Light);
+            SettingsRootGrid().RequestedTheme(ElementTheme::Default);
+        }
+
+        // Caption foreground must match the effective (ActualTheme) luminance on the backdrop.
+        {
+            auto windowNative{ try_as<::IWindowNative>() };
+            if (windowNative)
+            {
+                HWND hwnd{ nullptr };
+                if (SUCCEEDED(windowNative->get_WindowHandle(&hwnd)) && hwnd)
+                {
+                    if (auto appWindow = AppWindow::GetFromWindowId(GetWindowIdFromWindow(hwnd)))
+                    {
+                        const bool darkCaption = themeMode == 1
+                            || (themeMode != 2 && SettingsRootGrid().ActualTheme() == ElementTheme::Dark);
+                        const auto captionForeground = darkCaption ? Colors::White() : Colors::Black();
+                        auto captionBar = appWindow.TitleBar();
+                        captionBar.ButtonForegroundColor(captionForeground);
+                        captionBar.ButtonHoverForegroundColor(captionForeground);
+                        captionBar.ButtonPressedForegroundColor(captionForeground);
+                        captionBar.ButtonInactiveForegroundColor(captionForeground);
+                    }
+                }
+            }
+        }
+
+        // Subtitle TextBlocks hold a Lookup() brush snapshot (MakeSettingRow); re-lookup it under
+        // the new theme without rebuilding the page (which would lose focus). Rows are
+        // Expander > StackPanel body > Grid(label stack, control); subtitle is labels[1].
+        if (auto brush = Application::Current().Resources().Lookup(box_value(L"TextFillColorSecondaryBrush")).try_as<Media::Brush>())
+        {
+            for (auto const& groupObj : PageContentHost().Children())
+            {
+                auto expander = groupObj.try_as<Expander>();
+                if (!expander) continue;
+                auto body = expander.Content().try_as<StackPanel>();
+                if (!body) continue;
+                for (auto const& rowObj : body.Children())
+                {
+                    auto row = rowObj.try_as<Grid>();
+                    if (!row || row.Children().Size() < 1) continue;
+                    auto labels = row.Children().GetAt(0).try_as<StackPanel>();
+                    if (!labels || labels.Children().Size() < 2) continue;
+                    if (auto subtitle = labels.Children().GetAt(1).try_as<TextBlock>())
+                    {
+                        subtitle.Foreground(brush);
+                    }
+                }
+            }
+        }
     }
 
     void SettingsWindow::ShowSettingsStatus(InfoBarSeverity severity, hstring const& title, hstring const& message)
@@ -730,10 +836,21 @@ namespace winrt::MpcWin11::implementation
             auto g2 = AddGroup(L"Settings Management");
             AddActionRow(g2, L"Reset all settings to factory defaults", L"Restores all 25 Options pages to clean Windows 11 defaults (click Apply or OK to save)", L"Reset defaults", false, [this]()
             {
-                m_working = ::MpcWin11::Config::AppSettings{};
-                ApplyThemeToWindow(m_working.ThemeMode);
-                RenderPage(m_activeTag);
-                ShowSettingsStatus(InfoBarSeverity::Informational, L"Defaults loaded", L"Click Apply or OK to save, or Cancel to discard.");
+                ContentDialog dialog;
+                dialog.XamlRoot(SettingsRootGrid().XamlRoot());
+                dialog.Title(box_value(L"Reset all settings?"));
+                dialog.Content(box_value(L"All options will return to factory defaults. Nothing is saved until you click Apply or OK."));
+                dialog.PrimaryButtonText(L"Reset defaults");
+                dialog.CloseButtonText(L"Cancel");
+                dialog.DefaultButton(ContentDialogButton::Close);
+                dialog.PrimaryButtonClick([this](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
+                {
+                    m_working = ::MpcWin11::Config::AppSettings{};
+                    ApplyThemeToWindow(m_working.ThemeMode);
+                    RenderPage(m_activeTag);
+                    ShowSettingsStatus(InfoBarSeverity::Informational, L"Defaults loaded", L"Click Apply or OK to save, or Cancel to discard.");
+                });
+                dialog.ShowAsync();
             });
         }
         else if (tag == L"advanced")
@@ -814,6 +931,17 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
+    void SettingsWindow::SettingsRootGrid_KeyDown(IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e)
+    {
+        if (e.Key() == winrt::Windows::System::VirtualKey::Escape)
+        {
+            // Esc == Cancel (same discard semantics as Cancel button / X via OnWindowClosed).
+            m_cancelled = true;
+            e.Handled(true);
+            Close();
+        }
+    }
+
     void SettingsWindow::Ok_Click(IInspectable const&, RoutedEventArgs const&)
     {
         CommitWorkingCopy();
@@ -851,7 +979,33 @@ namespace winrt::MpcWin11::implementation
 
         if (auto label = item.Content().try_as<hstring>())
         {
-            SectionTitleText().Text(*label);
+            // Title as "Parent > Page" (bare "General" is ambiguous across sections).
+            // Sub-item tags are unique per section (a parent shares its first child's tag),
+            // so a sub-item tag match identifies the parent unambiguously.
+            std::wstring title{ label->c_str() };
+            const std::wstring selectedTag{ tag->c_str() };
+            const auto topItems = SettingsNavView().MenuItems();
+            for (uint32_t i = 0; i < topItems.Size() && title == label->c_str(); ++i)
+            {
+                if (auto top = topItems.GetAt(i).try_as<NavigationViewItem>())
+                {
+                    for (auto const& subObj : top.MenuItems())
+                    {
+                        auto sub = subObj.try_as<NavigationViewItem>();
+                        if (!sub) continue;
+                        auto subTag = sub.Tag().try_as<hstring>();
+                        if (subTag && std::wstring{ subTag->c_str() } == selectedTag)
+                        {
+                            if (auto parentLabel = top.Content().try_as<hstring>())
+                            {
+                                title = std::wstring{ parentLabel->c_str() } + L" > " + title;
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            SectionTitleText().Text(hstring{ title });
         }
         RenderPage(std::wstring{ tag->c_str() });
     }

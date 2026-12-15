@@ -427,7 +427,7 @@
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Play / Pause (Space)"
-                        AutomationProperties.Name="Play or Pause"
+                        AutomationProperties.Name="Play"
                         Click="PlayPause_Click">
                         <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="14" />
                     </Button>
@@ -453,8 +453,9 @@
                     <Slider
                         x:Name="SeekSlider"
                         Minimum="0"
-                        Maximum="100"
+                        Maximum="0"
                         Value="0"
+                        IsEnabled="False"
                         StepFrequency="1"
                         SmallChange="5"
                         LargeChange="30"
@@ -535,7 +536,7 @@
                         Content="1.0x"
                         FontSize="12"
                         ToolTipService.ToolTip="Playback speed (Ctrl+Up / Ctrl+Down)"
-                        AutomationProperties.Name="Playback speed">
+                        AutomationProperties.Name="Playback speed 1.0x">
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
                                 <RadioMenuFlyoutItem Text="0.25x" GroupName="DockRate" Tag="0.25" Click="PlaybackRate_Click" />
