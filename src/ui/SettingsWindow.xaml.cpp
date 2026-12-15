@@ -138,6 +138,7 @@ namespace winrt::MpcWin11::implementation
         BackendComboBox().SelectedIndex(s.PreferredBackend == L"mf" ? 1 : 0);
         HwDecToggle().IsOn(s.HardwareDecoding != L"no");
         NvidiaVsrToggle().IsOn(s.EnableNvidiaVsr);
+        NvidiaTrueHdrToggle().IsOn(s.EnableNvidiaTrueHdr);
         StretchComboBox().SelectedIndex(s.StretchMode >= 0 && s.StretchMode <= 2 ? s.StretchMode : 0);
 
         SubtitleDelayNumberBox().Value(static_cast<double>(s.SubtitleDelayMs));
@@ -181,6 +182,7 @@ namespace winrt::MpcWin11::implementation
         s.PreferredBackend = (BackendComboBox().SelectedIndex() == 1) ? L"mf" : L"mpv";
         s.HardwareDecoding = HwDecToggle().IsOn() ? L"auto-safe" : L"no";
         s.EnableNvidiaVsr = NvidiaVsrToggle().IsOn();
+        s.EnableNvidiaTrueHdr = NvidiaTrueHdrToggle().IsOn();
         s.StretchMode = StretchComboBox().SelectedIndex() >= 0 ? StretchComboBox().SelectedIndex() : 0;
 
         double subDelay = SubtitleDelayNumberBox().Value();

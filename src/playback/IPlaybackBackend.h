@@ -27,11 +27,27 @@ namespace MpcWin11::Playback
         bool IsSelected = false;
     };
 
+    struct ChapterInfo
+    {
+        int32_t Index = 0;
+        std::wstring Title;
+        double TimeSeconds = 0.0;
+    };
+
+    struct AudioDeviceInfo
+    {
+        std::wstring Name;
+        std::wstring Description;
+        bool IsSelected = false;
+    };
+
     struct PlaybackCallbacks
     {
         std::function<void(PlaybackState)> OnStateChanged;
         std::function<void(double seconds, double duration)> OnPositionChanged;
         std::function<void(const std::vector<TrackInfo>&)> OnTracksChanged;
+        std::function<void(const std::vector<ChapterInfo>&)> OnChaptersChanged;
+        std::function<void(const std::vector<AudioDeviceInfo>&)> OnAudioDevicesChanged;
         std::function<void(const std::wstring& message)> OnError;
         std::function<void(void* swapChain)> OnSwapChainReady;
         std::function<void()> OnFileEnded;
@@ -63,6 +79,10 @@ namespace MpcWin11::Playback
         virtual void LoadExternalSubtitle(const std::wstring& path) = 0;
         virtual void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) = 0;
         virtual void SetNvidiaVsrEnabled(bool) {}
+        virtual void SetNvidiaTrueHdrEnabled(bool) {}
+        virtual void SelectChapter(int32_t) {}
+        virtual void SelectAudioDevice(const std::wstring&) {}
+        virtual void SetVideoColor(int32_t, int32_t, int32_t, int32_t) {}
         virtual bool TakeScreenshot(const std::wstring&) { return false; }
         virtual void SetAspectRatio(const std::wstring&) {}
         virtual void SetVideoRotate(int) {}

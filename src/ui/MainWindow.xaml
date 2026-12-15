@@ -306,6 +306,9 @@
                     <MenuFlyoutSubItem x:Name="SubtitleTrackSubMenu" Text="Subtitle Track">
                         <MenuFlyoutItem Text="(No Subtitles)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
+                    <MenuFlyoutSubItem x:Name="ChaptersSubMenu" Text="Chapters">
+                        <MenuFlyoutItem Text="(No Chapters)" IsEnabled="False" />
+                    </MenuFlyoutSubItem>
                     <MenuFlyoutItem Text="Load Subtitle File..." KeyboardAcceleratorTextOverride="Ctrl+L" Click="LoadSubtitle_Click" />
                     <MenuFlyoutSeparator />
                     <MenuFlyoutItem Text="Go To..." KeyboardAcceleratorTextOverride="Ctrl+G" Click="GoToTime_Click" />
@@ -346,6 +349,25 @@
                 FontFamily="Cascadia Mono, Consolas"
                 FontSize="12"
                 TextWrapping="NoWrap" />
+        </Border>
+
+        <!-- Layer 1.6: Native WinUI 3 Seekbar hover timestamp & chapter preview badge -->
+        <Border
+            x:Name="SeekHoverCard"
+            Visibility="Collapsed"
+            IsHitTestVisible="False"
+            VerticalAlignment="Bottom"
+            HorizontalAlignment="Left"
+            Margin="28,0,0,66"
+            Padding="8,4"
+            CornerRadius="{ThemeResource ControlCornerRadius}"
+            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+            BorderThickness="1">
+            <TextBlock
+                x:Name="SeekHoverText"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                FontWeight="SemiBold" />
         </Border>
 
         <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport island (system theme brush + side margins) -->
@@ -419,8 +441,8 @@
                     </Button>
                 </StackPanel>
 
-                <!-- Center: Inline native Seek Slider (exact vertical center) -->
-                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="10,0" VerticalAlignment="Center">
+                <!-- Center: Inline native Seek Slider (exact vertical center + hover timestamp preview) -->
+                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Background="Transparent" PointerMoved="SeekBarContainer_PointerMoved" PointerExited="SeekBarContainer_PointerExited">
                     <Slider
                         x:Name="SeekSlider"
                         Minimum="0"
@@ -473,6 +495,12 @@
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSubItem x:Name="DockSubtitleTrackSubMenu" Text="Subtitles">
                                     <MenuFlyoutItem Text="(No Subtitles)" IsEnabled="False" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="DockChaptersSubMenu" Text="Chapters">
+                                    <MenuFlyoutItem Text="(No Chapters)" IsEnabled="False" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="DockAudioDeviceSubMenu" Text="Audio Output Device">
+                                    <MenuFlyoutItem Text="(Default)" IsEnabled="False" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Text="Load External Subtitle..." Click="LoadSubtitle_Click">
@@ -620,6 +648,8 @@
                                     <MenuFlyoutItem Text="Zoom In (+10%)" Click="ZoomIn_Click" />
                                     <MenuFlyoutItem Text="Zoom Out (-10%)" Click="ZoomOut_Click" />
                                     <MenuFlyoutItem Text="Reset Zoom" Click="ZoomReset_Click" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Color / EQ..." Click="ColorEq_Click" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSubItem Text="A-B Repeat">
                                     <MenuFlyoutItem Text="Set Point A ([)" Click="AbLoopSetA_Click" />

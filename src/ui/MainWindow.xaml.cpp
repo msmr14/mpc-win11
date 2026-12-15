@@ -33,6 +33,7 @@ namespace winrt::MpcWin11::implementation
         constexpr UINT kThumbBtnNext = 2004;
         constexpr UINT kThumbBtnFullscreen = 2005;
         constexpr UINT_PTR kThumbSubclassId = 0x4D504331;
+        constexpr ULONG_PTR kCopyDataOpenMedia = 0x4D504331;
 
         UINT s_taskbarCreatedMsg = 0;
 
@@ -44,6 +45,33 @@ namespace winrt::MpcWin11::implementation
                 if (s_taskbarCreatedMsg != 0 && uMsg == s_taskbarCreatedMsg)
                 {
                     owner->SetupTaskbarThumbButtons(hWnd);
+                }
+                else if (uMsg == WM_COPYDATA && lParam != 0)
+                {
+                    auto* cds = reinterpret_cast<COPYDATASTRUCT const*>(lParam);
+                    if (cds->dwData == kCopyDataOpenMedia && cds->lpData && cds->cbData >= sizeof(wchar_t))
+                    {
+                        size_t wcharCount = cds->cbData / sizeof(wchar_t);
+                        std::wstring path(static_cast<const wchar_t*>(cds->lpData), wcharCount);
+                        while (!path.empty() && path.back() == L'\0') path.pop_back();
+                        if (!path.empty())
+                        {
+                            auto weak = owner->get_weak();
+                            if (auto dispatcher = owner->DispatcherQueue())
+                            {
+                                dispatcher.TryEnqueue([weak, path = std::move(path), hWnd]()
+                                {
+                                    if (auto strong = weak.get())
+                                    {
+                                        if (IsIconic(hWnd)) ShowWindow(hWnd, SW_RESTORE);
+                                        SetForegroundWindow(hWnd);
+                                        strong->OpenMediaUri(path, true);
+                                    }
+                                });
+                            }
+                        }
+                        return TRUE;
+                    }
                 }
                 else if (uMsg == WM_COMMAND && HIWORD(wParam) == THBN_CLICKED)
                 {
@@ -109,6 +137,7 @@ namespace winrt::MpcWin11::implementation
     {
         if (m_subclassedHwnd)
         {
+            RemovePropW(m_subclassedHwnd, L"MpcWin11_MainHwnd");
             RemoveWindowSubclass(m_subclassedHwnd, ThumbBarSubclassProc, kThumbSubclassId);
             m_subclassedHwnd = nullptr;
         }
@@ -184,8 +213,10 @@ namespace winrt::MpcWin11::implementation
                             if (SetWindowSubclass(hwnd, ThumbBarSubclassProc, kThumbSubclassId, reinterpret_cast<DWORD_PTR>(this)))
                             {
                                 m_subclassedHwnd = hwnd;
+                                SetPropW(hwnd, L"MpcWin11_MainHwnd", reinterpret_cast<HANDLE>(1));
                             }
                             SetupTaskbarThumbButtons(hwnd);
+                            InitializeWindowSmtc(hwnd);
                         }
                     }
                 }
@@ -347,6 +378,28 @@ namespace winrt::MpcWin11::implementation
             }
         };
 
+        callbacks.OnChaptersChanged = [weak, dispatcher](std::vector<::MpcWin11::Playback::ChapterInfo> const& chapters)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, chapters]()
+                {
+                    if (auto strong = weak.get()) strong->UpdateChaptersUi(chapters);
+                });
+            }
+        };
+
+        callbacks.OnAudioDevicesChanged = [weak, dispatcher](std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, devices]()
+                {
+                    if (auto strong = weak.get()) strong->UpdateAudioDevicesUi(devices);
+                });
+            }
+        };
+
         callbacks.OnError = [weak, dispatcher](std::wstring const& message)
         {
             if (dispatcher)
@@ -364,6 +417,7 @@ namespace winrt::MpcWin11::implementation
         if (m_backend)
         {
             m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks);
+            m_backend->SetNvidiaTrueHdrEnabled(settings.EnableNvidiaTrueHdr);
             m_backend->SetNvidiaVsrEnabled(settings.EnableNvidiaVsr);
         }
 
@@ -506,22 +560,71 @@ namespace winrt::MpcWin11::implementation
         StartAutoHideTimer();
     }
 
+    void MainWindow::InitializeWindowSmtc(HWND hwnd)
+    {
+        if (!hwnd || m_windowSmtc) return;
+        try
+        {
+            auto factory = winrt::get_activation_factory<winrt::Windows::Media::SystemMediaTransportControls>();
+            auto interop = factory.try_as<::ISystemMediaTransportControlsInterop>();
+            if (!interop) return;
+
+            winrt::Windows::Media::SystemMediaTransportControls smtc{ nullptr };
+            if (SUCCEEDED(interop->GetForWindow(
+                hwnd,
+                winrt::guid_of<winrt::Windows::Media::SystemMediaTransportControls>(),
+                winrt::put_abi(smtc))) && smtc)
+            {
+                m_windowSmtc = smtc;
+                m_windowSmtc.IsPlayEnabled(true);
+                m_windowSmtc.IsPauseEnabled(true);
+                m_windowSmtc.IsStopEnabled(true);
+                m_windowSmtc.IsNextEnabled(true);
+                m_windowSmtc.IsPreviousEnabled(true);
+                m_windowSmtc.IsEnabled(m_settingsStore.Data().EnableSmtc);
+
+                auto weak = get_weak();
+                auto dispatcher = DispatcherQueue();
+                m_windowSmtc.ButtonPressed([weak, dispatcher](auto const&, auto const& args)
+                {
+                    if (!dispatcher) return;
+                    auto btn = args.Button();
+                    dispatcher.TryEnqueue([weak, btn]()
+                    {
+                        auto strong = weak.get();
+                        if (!strong) return;
+                        using SmtcBtn = winrt::Windows::Media::SystemMediaTransportControlsButton;
+                        if (btn == SmtcBtn::Play || btn == SmtcBtn::Pause) strong->PlayPause_Click(nullptr, nullptr);
+                        else if (btn == SmtcBtn::Stop) strong->Stop_Click(nullptr, nullptr);
+                        else if (btn == SmtcBtn::Next) strong->Next_Click(nullptr, nullptr);
+                        else if (btn == SmtcBtn::Previous) strong->Previous_Click(nullptr, nullptr);
+                    });
+                });
+            }
+        }
+        catch (...) {}
+    }
+
     void MainWindow::UpdateSmtcMetadata(std::wstring const& title)
     {
-        if (!m_mediaPlayer)
+        auto updateSmtc = [&](winrt::Windows::Media::SystemMediaTransportControls const& smtc)
         {
-            return;
-        }
-        auto smtc = m_mediaPlayer.SystemMediaTransportControls();
-        smtc.IsEnabled(m_settingsStore.Data().EnableSmtc);
-        if (!m_settingsStore.Data().EnableSmtc)
+            if (!smtc) return;
+            smtc.IsEnabled(m_settingsStore.Data().EnableSmtc);
+            if (!m_settingsStore.Data().EnableSmtc) return;
+            auto updater = smtc.DisplayUpdater();
+            updater.Type(winrt::Windows::Media::MediaPlaybackType::Video);
+            updater.VideoProperties().Title(hstring{ title });
+            updater.Update();
+        };
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
-            return;
+            updateSmtc(m_mediaPlayer.SystemMediaTransportControls());
         }
-        auto updater = smtc.DisplayUpdater();
-        updater.Type(winrt::Windows::Media::MediaPlaybackType::Video);
-        updater.VideoProperties().Title(hstring{ title });
-        updater.Update();
+        else if (m_windowSmtc)
+        {
+            updateSmtc(m_windowSmtc);
+        }
     }
 
     void MainWindow::UpdateTaskbarProgress(double seconds, double duration)
@@ -884,6 +987,10 @@ namespace winrt::MpcWin11::implementation
             m_mediaPlayer.AutoPlay(settings.AutoPlayOnOpen);
             m_mediaPlayer.SystemMediaTransportControls().IsEnabled(settings.EnableSmtc);
         }
+        if (m_windowSmtc)
+        {
+            m_windowSmtc.IsEnabled(settings.EnableSmtc);
+        }
 
         UpdateTaskbarState(m_playbackState);
 
@@ -911,6 +1018,7 @@ namespace winrt::MpcWin11::implementation
         {
             m_backend->SetVolume(settings.DefaultVolume);
             m_backend->SetMuted(m_isMuted);
+            m_backend->SetNvidiaTrueHdrEnabled(settings.EnableNvidiaTrueHdr);
             m_backend->SetNvidiaVsrEnabled(settings.EnableNvidiaVsr);
             m_backend->SetAudioDelayMs(settings.AudioDelayMs);
             m_backend->SetSubtitleDelayMs(settings.SubtitleDelayMs);
@@ -1155,6 +1263,14 @@ namespace winrt::MpcWin11::implementation
     {
         m_playbackState = state;
         UpdateTaskbarState(state);
+        if (!m_useNativeMediaPlayer && m_windowSmtc && m_settingsStore.Data().EnableSmtc)
+        {
+            using SmtcStatus = winrt::Windows::Media::MediaPlaybackStatus;
+            if (state == ::MpcWin11::Playback::PlaybackState::Playing) m_windowSmtc.PlaybackStatus(SmtcStatus::Playing);
+            else if (state == ::MpcWin11::Playback::PlaybackState::Paused) m_windowSmtc.PlaybackStatus(SmtcStatus::Paused);
+            else if (state == ::MpcWin11::Playback::PlaybackState::Loading) m_windowSmtc.PlaybackStatus(SmtcStatus::Changing);
+            else m_windowSmtc.PlaybackStatus(SmtcStatus::Stopped);
+        }
         if (m_positionTimer)
         {
             if (state == ::MpcWin11::Playback::PlaybackState::Playing)
@@ -1310,6 +1426,111 @@ namespace winrt::MpcWin11::implementation
         populate(DockVideoTrackSubMenu(), L"video", L"DockVideoTracks", false);
         populate(DockAudioTrackSubMenu(), L"audio", L"DockAudioTracks", true);
         populate(DockSubtitleTrackSubMenu(), L"sub", L"DockSubtitleTracks", true);
+    }
+
+    void MainWindow::UpdateChaptersUi(std::vector<::MpcWin11::Playback::ChapterInfo> const& chapters)
+    {
+        m_chapters = chapters;
+        auto populate = [this, &chapters](MenuFlyoutSubItem const& menu)
+        {
+            menu.Items().Clear();
+            if (chapters.empty())
+            {
+                MenuFlyoutItem emptyItem;
+                emptyItem.Text(L"(No Chapters)");
+                emptyItem.IsEnabled(false);
+                menu.Items().Append(emptyItem);
+                return;
+            }
+            for (auto const& ch : chapters)
+            {
+                MenuFlyoutItem item;
+                std::wstring label = FormatTime(ch.TimeSeconds, m_durationSeconds >= 3600.0) + L"  " + ch.Title;
+                item.Text(hstring{ label });
+                int32_t idx = ch.Index;
+                auto weak = get_weak();
+                item.Click([weak, idx](IInspectable const&, RoutedEventArgs const&)
+                {
+                    if (auto strong = weak.get())
+                    {
+                        if (strong->m_backend) strong->m_backend->SelectChapter(idx);
+                    }
+                });
+                menu.Items().Append(item);
+            }
+        };
+        populate(ChaptersSubMenu());
+        populate(DockChaptersSubMenu());
+    }
+
+    void MainWindow::UpdateAudioDevicesUi(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices)
+    {
+        auto menu = DockAudioDeviceSubMenu();
+        menu.Items().Clear();
+        if (devices.empty())
+        {
+            MenuFlyoutItem emptyItem;
+            emptyItem.Text(L"(Default)");
+            emptyItem.IsEnabled(false);
+            menu.Items().Append(emptyItem);
+            return;
+        }
+        for (auto const& dev : devices)
+        {
+            RadioMenuFlyoutItem item;
+            item.Text(hstring{ dev.Description });
+            item.GroupName(L"AudioOutputDevices");
+            item.IsChecked(dev.IsSelected);
+            std::wstring devName = dev.Name;
+            auto weak = get_weak();
+            item.Click([weak, devName](IInspectable const&, RoutedEventArgs const&)
+            {
+                if (auto strong = weak.get())
+                {
+                    if (strong->m_backend) strong->m_backend->SelectAudioDevice(devName);
+                }
+            });
+            menu.Items().Append(item);
+        }
+    }
+
+    void MainWindow::SeekBarContainer_PointerMoved(IInspectable const&, PointerRoutedEventArgs const& e)
+    {
+        if (m_durationSeconds <= 0.0)
+        {
+            SeekHoverCard().Visibility(Visibility::Collapsed);
+            return;
+        }
+        double width = SeekBarContainer().ActualWidth();
+        if (width <= 1.0) return;
+
+        auto ptInBar = e.GetCurrentPoint(SeekBarContainer()).Position();
+        double ratio = std::clamp(static_cast<double>(ptInBar.X) / width, 0.0, 1.0);
+        double hoverSec = ratio * m_durationSeconds;
+
+        std::wstring label = FormatTime(hoverSec, m_durationSeconds >= 3600.0);
+        for (auto it = m_chapters.rbegin(); it != m_chapters.rend(); ++it)
+        {
+            if (hoverSec >= it->TimeSeconds)
+            {
+                label += L"  " + it->Title;
+                break;
+            }
+        }
+        SeekHoverText().Text(hstring{ label });
+
+        auto ptInRoot = e.GetCurrentPoint(RootGrid()).Position();
+        double rootW = RootGrid().ActualWidth();
+        double left = static_cast<double>(ptInRoot.X) - 36.0;
+        if (left < 16.0) left = 16.0;
+        if (rootW > 180.0 && left > rootW - 180.0) left = rootW - 180.0;
+        SeekHoverCard().Margin(Thickness{ left, 0.0, 0.0, 66.0 });
+        SeekHoverCard().Visibility(Visibility::Visible);
+    }
+
+    void MainWindow::SeekBarContainer_PointerExited(IInspectable const&, PointerRoutedEventArgs const&)
+    {
+        SeekHoverCard().Visibility(Visibility::Collapsed);
     }
 
     std::wstring MainWindow::FormatTime(double seconds, bool forceHours)
@@ -2057,6 +2278,70 @@ namespace winrt::MpcWin11::implementation
     {
         m_videoZoom = 0.0;
         if (m_backend) m_backend->SetVideoZoom(0.0);
+    }
+
+    void MainWindow::ColorEq_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        StackPanel panel;
+        panel.Spacing(10);
+        panel.MinWidth(340);
+
+        auto makeSlider = [&](const wchar_t* header, int32_t initialVal) -> Slider
+        {
+            Slider s;
+            s.Header(box_value(header));
+            s.Minimum(-100);
+            s.Maximum(100);
+            s.Value(static_cast<double>(initialVal));
+            s.StepFrequency(1);
+            panel.Children().Append(s);
+            return s;
+        };
+
+        Slider bri = makeSlider(L"Brightness", m_colorBrightness);
+        Slider con = makeSlider(L"Contrast", m_colorContrast);
+        Slider sat = makeSlider(L"Saturation", m_colorSaturation);
+        Slider gam = makeSlider(L"Gamma", m_colorGamma);
+
+        auto weak = get_weak();
+        auto applyColor = [weak, bri, con, sat, gam](IInspectable const&, RangeBaseValueChangedEventArgs const&)
+        {
+            if (auto strong = weak.get())
+            {
+                strong->m_colorBrightness = static_cast<int32_t>(bri.Value());
+                strong->m_colorContrast = static_cast<int32_t>(con.Value());
+                strong->m_colorSaturation = static_cast<int32_t>(sat.Value());
+                strong->m_colorGamma = static_cast<int32_t>(gam.Value());
+                if (strong->m_backend)
+                {
+                    strong->m_backend->SetVideoColor(
+                        strong->m_colorBrightness,
+                        strong->m_colorContrast,
+                        strong->m_colorSaturation,
+                        strong->m_colorGamma);
+                }
+            }
+        };
+        bri.ValueChanged(applyColor);
+        con.ValueChanged(applyColor);
+        sat.ValueChanged(applyColor);
+        gam.ValueChanged(applyColor);
+
+        ContentDialog dialog;
+        dialog.XamlRoot(RootGrid().XamlRoot());
+        dialog.Title(box_value(L"Color / Video Equalizer"));
+        dialog.Content(panel);
+        dialog.PrimaryButtonText(L"Reset");
+        dialog.CloseButtonText(L"Close");
+        dialog.PrimaryButtonClick([weak, bri, con, sat, gam](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+        {
+            args.Cancel(true);
+            bri.Value(0);
+            con.Value(0);
+            sat.Value(0);
+            gam.Value(0);
+        });
+        dialog.ShowAsync();
     }
 
     void MainWindow::AbLoopSetA_Click(IInspectable const&, RoutedEventArgs const&)

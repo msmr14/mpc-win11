@@ -25,6 +25,8 @@ namespace winrt::MpcWin11::implementation
         void VideoViewportGrid_PointerWheelChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void TransportDock_PointerEntered(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void TransportDock_PointerExited(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void SeekBarContainer_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void SeekBarContainer_PointerExited(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
         void AddToPlaylist(std::wstring const& uriOrPath);
         void SetupTaskbarThumbButtons(HWND hwnd);
@@ -65,6 +67,7 @@ namespace winrt::MpcWin11::implementation
         void ZoomIn_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void ZoomOut_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void ZoomReset_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void ColorEq_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void AbLoopSetA_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void AbLoopSetB_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void AbLoopClear_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
@@ -92,6 +95,7 @@ namespace winrt::MpcWin11::implementation
         void RefreshPlaylistView();
         void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);
         void InitializeNativeMediaPlayer();
+        void InitializeWindowSmtc(HWND hwnd);
         void StartPositionTimer();
         void StartAutoHideTimer();
         void ResetAutoHideTimer();
@@ -108,6 +112,8 @@ namespace winrt::MpcWin11::implementation
         void UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state);
         void UpdatePositionUi(double seconds, double duration);
         void UpdateTracksUi(std::vector<::MpcWin11::Playback::TrackInfo> const& tracks);
+        void UpdateChaptersUi(std::vector<::MpcWin11::Playback::ChapterInfo> const& chapters);
+        void UpdateAudioDevicesUi(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices);
         static std::wstring FormatTime(double seconds, bool forceHours = false);
         void AttachExternalSubtitleToNativePlayer(std::wstring const& subPath);
 
@@ -115,6 +121,7 @@ namespace winrt::MpcWin11::implementation
         winrt::Microsoft::UI::Xaml::Window m_settingsWindow{ nullptr };
         winrt::com_ptr<ITaskbarList3> m_taskbarList;
         winrt::Windows::Media::Playback::MediaPlayer m_mediaPlayer{ nullptr };
+        winrt::Windows::Media::SystemMediaTransportControls m_windowSmtc{ nullptr };
         winrt::Windows::Media::Core::MediaSource m_currentMediaSource{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_positionTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_autoHideTimer{ nullptr };
@@ -125,7 +132,12 @@ namespace winrt::MpcWin11::implementation
         double m_playbackRate{ 1.0 };
         double m_videoZoom{ 0.0 };
         int32_t m_videoRotate{ 0 };
+        int32_t m_colorBrightness{ 0 };
+        int32_t m_colorContrast{ 0 };
+        int32_t m_colorSaturation{ 0 };
+        int32_t m_colorGamma{ 0 };
         int32_t m_statsMode{ 0 }; // 0=Off, 1=Full, 2=Compact
+        std::vector<::MpcWin11::Playback::ChapterInfo> m_chapters;
         double m_abLoopA{ -1.0 };
         double m_abLoopB{ -1.0 };
         bool m_pendingMpvResume{ false };
