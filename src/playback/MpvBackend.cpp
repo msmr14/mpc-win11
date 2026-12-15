@@ -1,4 +1,5 @@
 #include "MpvBackend.h"
+#include "../config/SettingsStore.h"
 
 #include <Windows.h>
 #include <algorithm>
@@ -74,15 +75,25 @@ namespace MpcWin11::Playback
             double maxScaleH = 2160.0 / static_cast<double>(h);
             double ceiling = (maxScaleW < maxScaleH) ? maxScaleW : maxScaleH;
 
-            // Match display/viewport target if larger than source, else use a crisp 1.5x-2.0x factor
-            double targetW = static_cast<double>(m_viewWidth > 0 ? m_viewWidth : 1920);
-            double targetH = static_cast<double>(m_viewHeight > 0 ? m_viewHeight : 1080);
-            double fitScale = (targetW / static_cast<double>(w) > targetH / static_cast<double>(h))
-                ? (targetW / static_cast<double>(w))
-                : (targetH / static_cast<double>(h));
-            if (fitScale < 1.5) fitScale = 1.5;
-            if (fitScale > 2.0) fitScale = 2.0;
-            scale = (fitScale < ceiling) ? fitScale : ceiling;
+            if (m_vsrScaleMode == 1)
+            {
+                scale = (1.5 < ceiling) ? 1.5 : ceiling;
+            }
+            else if (m_vsrScaleMode == 2)
+            {
+                scale = (2.0 < ceiling) ? 2.0 : ceiling;
+            }
+            else
+            {
+                double targetW = static_cast<double>(m_viewWidth > 0 ? m_viewWidth : 1920);
+                double targetH = static_cast<double>(m_viewHeight > 0 ? m_viewHeight : 1080);
+                double fitScale = (targetW / static_cast<double>(w) > targetH / static_cast<double>(h))
+                    ? (targetW / static_cast<double>(w))
+                    : (targetH / static_cast<double>(h));
+                if (fitScale < 1.5) fitScale = 1.5;
+                if (fitScale > 2.0) fitScale = 2.0;
+                scale = (fitScale < ceiling) ? fitScale : ceiling;
+            }
             if (scale <= 1.05)
             {
                 return;
@@ -116,6 +127,134 @@ namespace MpcWin11::Playback
         {
             SetNvidiaVsrEnabled(true);
         }
+    }
+
+    void MpvBackend::ApplyAppSettings(const ::MpcWin11::Config::AppSettings& s)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+
+        auto setStr = [&](const char* prop, const std::wstring& val)
+        {
+            if (!val.empty())
+            {
+                std::string u8 = WideToUtf8(val);
+                mpv_set_property_string(m_mpv, prop, u8.c_str());
+            }
+        };
+        auto setBool = [&](const char* prop, bool val)
+        {
+            mpv_set_property_string(m_mpv, prop, val ? "yes" : "no");
+        };
+        auto setInt = [&](const char* prop, int64_t val)
+        {
+            mpv_set_property_async(m_mpv, 0, prop, MPV_FORMAT_INT64, &val);
+        };
+        auto setDbl = [&](const char* prop, double val)
+        {
+            mpv_set_property_async(m_mpv, 0, prop, MPV_FORMAT_DOUBLE, &val);
+        };
+
+        // Playback & Languages
+        setBool("keep-open", s.KeepOpenAtEnd);
+        setStr("alang", s.PreferredAudioLang);
+        setStr("slang", s.PreferredSubLang);
+
+        // Video Output & Processing
+        setStr("hwdec", s.EnableNvidiaVsr ? L"d3d11va" : s.HardwareDecoding);
+        setStr("scale", s.VideoScaler);
+        setBool("deband", s.EnableDeband);
+        setStr("dither-depth", s.DitherDepth);
+        setStr("tone-mapping", s.ToneMapping);
+        setStr("deinterlace", s.DeinterlaceMode);
+
+        // Shaders
+        if (s.EnableGlslShaders && !s.ActiveShaderPreset.empty())
+        {
+            setStr("glsl-shaders", s.ActiveShaderPreset);
+        }
+        else
+        {
+            mpv_set_property_string(m_mpv, "glsl-shaders", "");
+        }
+
+        // Screenshot options
+        setStr("screenshot-format", s.ScreenshotFormat);
+        setInt("screenshot-jpeg-quality", std::clamp(s.ScreenshotQuality, 1, 100));
+
+        // Demuxer / Cache
+        std::string cacheBytes = std::to_string(std::clamp(s.DemuxerCacheMb, 16, 2048)) + "MiB";
+        mpv_set_property_string(m_mpv, "demuxer-max-bytes", cacheBytes.c_str());
+        setDbl("demuxer-readahead-secs", static_cast<double>(std::clamp(s.ReadAheadSeconds, 1, 600)));
+
+        // Audio Switcher
+        setBool("audio-exclusive", s.AudioExclusive);
+        setBool("audio-pitch-correction", s.AudioPitchCorrection);
+        setStr("audio-channels", s.AudioChannels);
+        setDbl("volume-max", static_cast<double>(std::clamp(s.MaxVolumePercent, 100, 200)));
+        SetAudioDelayMs(s.AudioDelayMs);
+
+        // Audio Filters (Normalize + Custom)
+        std::string afChain;
+        if (s.AudioNormalize) afChain = "lavfi=[dynaudnorm]";
+        if (!s.CustomAudioFilter.empty())
+        {
+            if (!afChain.empty()) afChain += ",";
+            afChain += WideToUtf8(s.CustomAudioFilter);
+        }
+        mpv_set_property_string(m_mpv, "af", afChain.c_str());
+
+        // Subtitles (General, Default Style, Misc)
+        setStr("sub-auto", s.AutoLoadSubtitles ? s.SubAutoMode : L"no");
+        setBool("sub-visibility", s.SubVisibleByDefault);
+        SetSubtitleDelayMs(s.SubtitleDelayMs);
+        setStr("sub-file-paths", s.SubSearchPaths);
+        setStr("sub-font", s.SubFontFamily);
+        setInt("sub-font-size", std::clamp(s.SubFontSize, 16, 120));
+        setBool("sub-bold", s.SubBold);
+        setInt("sub-border-size", std::clamp(s.SubBorderSize, 0, 10));
+        setInt("sub-shadow-offset", std::clamp(s.SubShadowOffset, 0, 10));
+        setInt("sub-pos", std::clamp(s.SubVerticalPos, 0, 100));
+        setStr("sub-ass-override", s.SubAssOverride);
+        setBool("sub-scale-by-window", s.SubScaleByWindow);
+        setDbl("sub-scale", std::clamp(s.SubScaleFactor, 0.25, 3.0));
+        setBool("sub-fix-timing", s.SubFixTiming);
+
+        // Color / Misc
+        SetVideoColor(s.ColorBrightness, s.ColorContrast, s.ColorSaturation, s.ColorGamma);
+
+        // Advanced
+        setStr("video-sync", s.VideoSyncMode);
+        setBool("interpolation", s.EnableInterpolation);
+        setBool("icc-profile-auto", s.IccProfileAuto);
+        setBool("gpu-shader-cache", s.GpuShaderCache);
+
+        // IPC Pipe
+        if (s.EnableIpcServer && !s.IpcPipeName.empty())
+        {
+            setStr("input-ipc-server", s.IpcPipeName);
+        }
+        else
+        {
+            mpv_set_property_string(m_mpv, "input-ipc-server", "");
+        }
+
+        // VSR + True HDR + Scale mode
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_vsrScaleMode = s.NvidiaVsrScaleMode;
+            m_trueHdrEnabled = s.EnableNvidiaTrueHdr;
+            m_customVideoFilter = s.CustomVideoFilter;
+        }
+        SetNvidiaVsrEnabled(s.EnableNvidiaVsr);
+        if (!s.CustomVideoFilter.empty())
+        {
+            std::string cmd = "no-osd vf add \"" + WideToUtf8(s.CustomVideoFilter) + "\"";
+            mpv_command_string(m_mpv, cmd.c_str());
+        }
+#else
+        (void)s;
+#endif
     }
 
     std::string MpvBackend::WideToUtf8(const std::wstring& wide)
