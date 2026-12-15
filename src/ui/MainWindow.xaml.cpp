@@ -1064,6 +1064,16 @@ namespace winrt::MpcWin11::implementation
         VolumeSlider().Value(settings.DefaultVolume);
         m_isUpdatingVolumeSlider = false;
 
+        if (applyWindowGeometry)
+        {
+            SetPlaybackRate(std::clamp(settings.DefaultPlaybackRate, 0.25, 4.0));
+        }
+        else
+        {
+            // Sync in-memory position history with disk (e.g. after Clear History in SettingsWindow)
+            m_settingsStore.LoadPositions();
+        }
+
         if (m_backend)
         {
             m_backend->SetVolume(settings.DefaultVolume);
@@ -1112,19 +1122,12 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)
     {
+        // Always release display/system sleep inhibition on exit
         SetThreadExecutionState(ES_CONTINUOUS);
         if (m_cursorHidden)
         {
             while (ShowCursor(TRUE) < 0) {}
             m_cursorHidden = false;
-        }
-        if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing && m_settingsStore.Data().PreventDisplaySleep)
-        {
-            SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
-        }
-        else
-        {
-            SetThreadExecutionState(ES_CONTINUOUS);
         }
         if (m_positionTimer)
         {
@@ -1142,12 +1145,30 @@ namespace winrt::MpcWin11::implementation
         {
             m_statsTimer.Stop();
         }
-        SaveCurrentSettings();
+        // Terminate any active AI pipeline child tree (python + ffmpeg + llama-server)
+        uint32_t aiPid = m_aiChildPid.exchange(0);
+        if (aiPid != 0)
+        {
+            std::wstring killCmd = L"taskkill /F /T /PID " + std::to_wstring(aiPid);
+            STARTUPINFOW ksi{};
+            ksi.cb = sizeof(ksi);
+            ksi.dwFlags = STARTF_USESHOWWINDOW;
+            ksi.wShowWindow = SW_HIDE;
+            PROCESS_INFORMATION kpi{};
+            if (CreateProcessW(nullptr, killCmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &ksi, &kpi))
+            {
+                WaitForSingleObject(kpi.hProcess, 1500);
+                CloseHandle(kpi.hThread);
+                CloseHandle(kpi.hProcess);
+            }
+        }
+        // Close SettingsWindow before saving MainWindow state so uncommitted settings cannot overwrite it
         if (m_settingsWindow)
         {
             m_settingsWindow.Close();
             m_settingsWindow = nullptr;
         }
+        SaveCurrentSettings();
         if (m_backend)
         {
             m_backend->Shutdown();
@@ -2419,6 +2440,10 @@ namespace winrt::MpcWin11::implementation
                 strong->m_colorContrast = static_cast<int32_t>(con.Value());
                 strong->m_colorSaturation = static_cast<int32_t>(sat.Value());
                 strong->m_colorGamma = static_cast<int32_t>(gam.Value());
+                strong->m_settingsStore.Data().ColorBrightness = strong->m_colorBrightness;
+                strong->m_settingsStore.Data().ColorContrast = strong->m_colorContrast;
+                strong->m_settingsStore.Data().ColorSaturation = strong->m_colorSaturation;
+                strong->m_settingsStore.Data().ColorGamma = strong->m_colorGamma;
                 if (strong->m_backend)
                 {
                     strong->m_backend->SetVideoColor(
@@ -2641,21 +2666,49 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang)
     {
-        wchar_t exeBuf[MAX_PATH] = {};
-        GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
+        if (m_aiRunning.exchange(true))
+        {
+            ShowInfoBar(InfoBarSeverity::Warning, L"AI Pipeline already running", L"Wait for the active AI job to finish.");
+            return;
+        }
+
+        auto sanitizeArg = [](const std::wstring& s) -> std::wstring
+        {
+            std::wstring out;
+            out.reserve(s.size());
+            for (wchar_t c : s)
+            {
+                if (c != L'"' && c != L'\r' && c != L'\n') out.push_back(c);
+            }
+            return out;
+        };
+
+        std::wstring exeBuf(32768, L'\0');
+        DWORD exeLen = GetModuleFileNameW(nullptr, exeBuf.data(), static_cast<DWORD>(exeBuf.size()));
+        exeBuf.resize(exeLen);
         std::filesystem::path scriptPath = std::filesystem::path(exeBuf).parent_path() / L"scripts" / L"ai_pipeline.py";
 
-        std::wstring cmd = L"python -u \"" + scriptPath.wstring() + L"\" --input \"" + m_currentMediaPath + L"\"";
+        std::wstring dev = m_settingsStore.Data().AiComputeDevice;
+        if (dev != L"cuda" && dev != L"vulkan" && dev != L"cpu") dev = L"cuda";
+
+        std::wstring safeLang;
+        for (wchar_t c : targetLang)
+        {
+            if ((c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || c == L'-') safeLang.push_back(c);
+        }
+        if (safeLang.empty()) safeLang = L"en";
+
+        std::wstring cmd = L"python -u \"" + sanitizeArg(scriptPath.wstring()) + L"\" --input \"" + sanitizeArg(m_currentMediaPath) + L"\"";
         cmd += L" --start-sec " + std::to_wstring(static_cast<int64_t>(m_lastPositionSeconds > 1.0 ? m_lastPositionSeconds : 0.0));
         if (doAsr) cmd += L" --asr";
         if (doTranslate) cmd += L" --translate";
         if (doChapters) cmd += L" --chapters";
         if (doTranscript) cmd += L" --transcript";
-        cmd += L" --target-lang " + targetLang;
-        cmd += L" --device " + (m_settingsStore.Data().AiComputeDevice.empty() ? L"cuda" : m_settingsStore.Data().AiComputeDevice);
+        cmd += L" --target-lang " + safeLang;
+        cmd += L" --device " + dev;
         if (!m_settingsStore.Data().AiTranscriptDirectory.empty())
         {
-            cmd += L" --transcript-dir \"" + m_settingsStore.Data().AiTranscriptDirectory + L"\"";
+            cmd += L" --transcript-dir \"" + sanitizeArg(m_settingsStore.Data().AiTranscriptDirectory) + L"\"";
         }
 
         ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("ai_running") }, L"Starting local Windows AI pipeline...");
@@ -2664,11 +2717,24 @@ namespace winrt::MpcWin11::implementation
         auto dispatcher = DispatcherQueue();
         std::thread([weak, dispatcher, cmd]()
         {
+            auto clearRunning = [&]()
+            {
+                if (auto strong = weak.get())
+                {
+                    strong->m_aiChildPid.store(0);
+                    strong->m_aiRunning.store(false);
+                }
+            };
+
             SECURITY_ATTRIBUTES sa{};
             sa.nLength = sizeof(sa);
             sa.bInheritHandle = TRUE;
             HANDLE hRead = nullptr, hWrite = nullptr;
-            if (!CreatePipe(&hRead, &hWrite, &sa, 0)) return;
+            if (!CreatePipe(&hRead, &hWrite, &sa, 0))
+            {
+                clearRunning();
+                return;
+            }
             SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
 
             STARTUPINFOW si{};
@@ -2686,6 +2752,7 @@ namespace winrt::MpcWin11::implementation
             if (!ok)
             {
                 CloseHandle(hRead);
+                clearRunning();
                 if (dispatcher)
                 {
                     dispatcher.TryEnqueue([weak]()
@@ -2697,6 +2764,11 @@ namespace winrt::MpcWin11::implementation
                     });
                 }
                 return;
+            }
+
+            if (auto strong = weak.get())
+            {
+                strong->m_aiChildPid.store(pi.dwProcessId);
             }
 
             std::string buffer;
@@ -2794,6 +2866,11 @@ namespace winrt::MpcWin11::implementation
                     if (!line.empty()) processLine(line);
                 }
             }
+            if (!buffer.empty())
+            {
+                if (buffer.back() == '\r') buffer.pop_back();
+                if (!buffer.empty()) processLine(buffer);
+            }
 
             WaitForSingleObject(pi.hProcess, INFINITE);
             DWORD exitCode = 1;
@@ -2801,6 +2878,7 @@ namespace winrt::MpcWin11::implementation
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
             CloseHandle(hRead);
+            clearRunning();
 
             if (dispatcher)
             {
@@ -2926,7 +3004,9 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::ToggleSeekBar_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        SeekBarContainer().Visibility(ToggleSeekBarItem().IsChecked() ? Visibility::Visible : Visibility::Collapsed);
+        bool show = ToggleSeekBarItem().IsChecked();
+        m_settingsStore.Data().ShowSeekBar = show;
+        SeekBarContainer().Visibility(show ? Visibility::Visible : Visibility::Collapsed);
     }
 
     void MainWindow::ToggleControls_Click(IInspectable const&, RoutedEventArgs const&)
@@ -3150,6 +3230,7 @@ namespace winrt::MpcWin11::implementation
             next = RepeatMode::One;
         }
         m_playlistManager.SetRepeatMode(next);
+        m_settingsStore.Data().RepeatModeIndex = (next == RepeatMode::One) ? 1 : (next == RepeatMode::All ? 2 : 0);
     }
 
     void MainWindow::Mute_Click(IInspectable const&, RoutedEventArgs const&)

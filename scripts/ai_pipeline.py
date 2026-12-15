@@ -79,20 +79,45 @@ def download_file(url: str, dst: Path, label: str) -> bool:
         return False
 
 
+def safe_extract_tar(tar_path: Path, dest_dir: Path):
+    base = os.path.realpath(dest_dir)
+    with tarfile.open(tar_path, "r:bz2") as tf:
+        for member in tf.getmembers():
+            if member.issym() or member.islnk():
+                raise RuntimeError(f"Blocked symlink/hardlink in tar archive: {member.name}")
+            target = os.path.abspath(os.path.join(base, member.name))
+            if os.path.commonpath([base, target]) != base:
+                raise RuntimeError(f"Blocked path traversal in tar archive: {member.name}")
+        if sys.version_info >= (3, 12):
+            tf.extractall(dest_dir, filter="data")
+        else:
+            tf.extractall(dest_dir)
+
+
+def safe_extract_zip(zip_path: Path, dest_dir: Path):
+    base = os.path.realpath(dest_dir)
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for member in zf.infolist():
+            target = os.path.abspath(os.path.join(base, member.filename))
+            if os.path.commonpath([base, target]) != base:
+                raise RuntimeError(f"Blocked Zip Slip traversal in archive: {member.filename}")
+            zf.extract(member, dest_dir)
+
+
 def ensure_parakeet_and_vad(ai_dir: Path):
     models_dir = ai_dir / "models"
     vad_path = models_dir / "silero_vad.onnx"
     parakeet_dir = models_dir / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
-    if not vad_path.exists():
+    if not vad_path.exists() or vad_path.stat().st_size < 100 * 1024:
         if not download_file(SILERO_VAD_URL, vad_path, "Silero VAD ONNX"):
             raise RuntimeError("Failed to download silero_vad.onnx")
-    if not (parakeet_dir / "encoder.int8.onnx").exists():
+    required_files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
+    if not all((parakeet_dir / f).exists() for f in required_files):
         tar_path = models_dir / "parakeet-v3-int8.tar.bz2"
         if not download_file(PARAKEET_URL, tar_path, "Parakeet TDT 0.6B v3 INT8 ONNX"):
             raise RuntimeError("Failed to download Parakeet v3 INT8 ONNX")
         emit("PROGRESS", "15|Extracting Parakeet v3 INT8 ONNX...")
-        with tarfile.open(tar_path, "r:bz2") as tf:
-            tf.extractall(models_dir)
+        safe_extract_tar(tar_path, models_dir)
         tar_path.unlink(missing_ok=True)
     return parakeet_dir, vad_path
 
@@ -131,8 +156,7 @@ def ensure_llama_bin(ai_dir: Path, device: str, exe_name: str = "llama-server.ex
     zip_path = bin_dir / chosen["name"]
     if not download_file(chosen["browser_download_url"], zip_path, chosen["name"]):
         raise RuntimeError("Failed to download llama.cpp")
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        zf.extractall(bin_dir)
+    safe_extract_zip(zip_path, bin_dir)
     zip_path.unlink(missing_ok=True)
 
     found = list(bin_dir.rglob(exe_name))
@@ -155,10 +179,8 @@ def ensure_gguf(ai_dir: Path, candidates, label: str) -> Path:
 
 
 def fmt_srt_time(seconds: float) -> str:
-    if seconds < 0:
-        seconds = 0.0
-    ms = int(round((seconds - int(seconds)) * 1000))
-    total = int(seconds)
+    total_ms = int(round(max(0.0, seconds) * 1000.0))
+    total, ms = divmod(total_ms, 1000)
     return f"{total // 3600:02d}:{(total % 3600) // 60:02d}:{total % 60:02d},{ms:03d}"
 
 
@@ -192,6 +214,11 @@ class LlamaServerSession:
         self.proc = None
 
     def __enter__(self):
+        import socket
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+
         ngl = "0" if self.device == "cpu" else "99"
         cmd = [
             str(self.server_exe),
@@ -207,17 +234,21 @@ class LlamaServerSession:
             stderr=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
-        health_url = f"http://127.0.0.1:{self.port}/health"
-        for _ in range(120):
-            if self.proc.poll() is not None:
-                raise RuntimeError("llama-server exited unexpectedly")
-            try:
-                with urllib.request.urlopen(health_url, timeout=1) as r:
-                    if r.status == 200:
-                        return self
-            except Exception:
-                time.sleep(0.25)
-        raise RuntimeError("llama-server startup timed out")
+        try:
+            health_url = f"http://127.0.0.1:{self.port}/health"
+            for _ in range(120):
+                if self.proc.poll() is not None:
+                    raise RuntimeError("llama-server exited unexpectedly")
+                try:
+                    with urllib.request.urlopen(health_url, timeout=1) as r:
+                        if r.status == 200:
+                            return self
+                except Exception:
+                    time.sleep(0.25)
+            raise RuntimeError("llama-server startup timed out")
+        except Exception:
+            self.__exit__()
+            raise
 
     def complete(self, prompt: str, max_tokens: int = 768) -> str:
         payload = json.dumps({
@@ -250,10 +281,10 @@ def stream_live_asr(media_path: Path, parakeet_dir: Path, vad_path: Path, base_s
         import sherpa_onnx
         import numpy as np
     except ImportError:
-        emit("PROGRESS", "10|Installing sherpa-onnx + numpy...")
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "sherpa-onnx", "numpy"])
-        import sherpa_onnx
-        import numpy as np
+        raise RuntimeError(
+            "Missing Python packages 'sherpa-onnx' and 'numpy'. "
+            "Run 'Setup AI Models' in Options or: pip install sherpa-onnx numpy"
+        )
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -452,6 +483,12 @@ def main():
 
     ai_dir = get_ai_dir()
     if args.setup_only:
+        try:
+            import sherpa_onnx  # noqa: F401
+            import numpy  # noqa: F401
+        except ImportError:
+            emit("PROGRESS", "5|Installing sherpa-onnx and numpy...")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "sherpa-onnx", "numpy"])
         ensure_parakeet_and_vad(ai_dir)
         ensure_llama_bin(ai_dir, args.device, "llama-server.exe")
         ensure_gguf(ai_dir, HYMT_URLS, "Hy-MT2-1.8B Q4_K_M")
@@ -464,7 +501,8 @@ def main():
         emit("ERROR", f"Media file not found: {media_path}")
         sys.exit(1)
 
-    base_srt = media_path.with_suffix(".srt")
+    # Non-destructive AI output filenames so existing user .srt files are never overwritten
+    base_srt = media_path.with_name(f"{media_path.stem}.ai.srt")
     parakeet_dir, vad_path = ensure_parakeet_and_vad(ai_dir)
     segments = stream_live_asr(media_path, parakeet_dir, vad_path, base_srt, args.device, args.start_sec)
     if not segments:
@@ -476,14 +514,14 @@ def main():
 
     if args.transcript:
         tr_dir = Path(args.transcript_dir) if args.transcript_dir else media_path.parent
-        tr_path = tr_dir / f"{media_path.stem}.transcript.txt"
+        tr_path = tr_dir / f"{media_path.stem}.ai.transcript.txt"
         write_transcript(segments, tr_path)
         emit("TRANSCRIPT", str(tr_path))
 
     if args.translate:
         server_exe = ensure_llama_bin(ai_dir, args.device, "llama-server.exe")
         hymt_model = ensure_gguf(ai_dir, HYMT_URLS, "Hy-MT2-1.8B Q4_K_M")
-        tr_srt = media_path.with_name(f"{media_path.stem}.{args.target_lang}.srt")
+        tr_srt = media_path.with_name(f"{media_path.stem}.ai.{args.target_lang}.srt")
         translate_segments_live(segments, args.target_lang, server_exe, hymt_model, tr_srt, args.device)
         emit("SUBTITLE", str(tr_srt))
 
@@ -492,7 +530,7 @@ def main():
         qwen_model = ensure_gguf(ai_dir, QWEN_URLS, "Qwen3.5-4B Q4_K_M")
         chapters = generate_chapters_fast(segments, args.target_lang, server_exe, qwen_model, args.device)
         if chapters:
-            ch_path = media_path.with_name(f"{media_path.stem}.chapters.txt")
+            ch_path = media_path.with_name(f"{media_path.stem}.ai.chapters.txt")
             ch_path.write_text("\n".join(f"{fmt_hms(s)} {t}" for s, t in chapters) + "\n", encoding="utf-8")
             emit("CHAPTERS", str(ch_path))
             for sec, title in chapters:

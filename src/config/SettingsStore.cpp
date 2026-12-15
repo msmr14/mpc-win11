@@ -56,11 +56,41 @@ namespace MpcWin11::Config
         return m_settings;
     }
 
+    namespace
+    {
+        bool AtomicWriteUtf8File(const std::wstring& targetPath, const std::string& body)
+        {
+            const std::wstring tmpPath = targetPath + L".tmp";
+            HANDLE hFile = CreateFileW(
+                tmpPath.c_str(),
+                GENERIC_WRITE,
+                0,
+                nullptr,
+                CREATE_ALWAYS,
+                FILE_ATTRIBUTE_NORMAL,
+                nullptr);
+            if (hFile == INVALID_HANDLE_VALUE)
+            {
+                return false;
+            }
+            DWORD written = 0;
+            BOOL writeOk = body.empty() ? TRUE : WriteFile(hFile, body.data(), static_cast<DWORD>(body.size()), &written, nullptr);
+            BOOL flushOk = writeOk ? FlushFileBuffers(hFile) : FALSE;
+            CloseHandle(hFile);
+            if (!writeOk || !flushOk || written != body.size())
+            {
+                DeleteFileW(tmpPath.c_str());
+                return false;
+            }
+            return MoveFileExW(tmpPath.c_str(), targetPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        }
+    }
+
     std::wstring SettingsStore::GetExecutableDirectory()
     {
-        wchar_t buffer[MAX_PATH] = {};
-        DWORD len = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
-        std::wstring full(buffer, len);
+        std::wstring full(32768, L'\0');
+        DWORD len = GetModuleFileNameW(nullptr, full.data(), static_cast<DWORD>(full.size()));
+        full.resize(len);
         size_t pos = full.find_last_of(L"\\/");
         return (pos == std::wstring::npos) ? full : full.substr(0, pos);
     }
@@ -549,23 +579,7 @@ namespace MpcWin11::Config
         ws("lastOpenDirectory", m_settings.LastOpenDirectory, true);
         out << "}\n";
 
-        std::wstring tmpPath = m_settingsPath + L".tmp";
-        {
-            std::ofstream file(tmpPath, std::ios::binary | std::ios::trunc);
-            if (!file.is_open())
-            {
-                return false;
-            }
-            std::string body = out.str();
-            file.write(body.data(), static_cast<std::streamsize>(body.size()));
-            file.flush();
-            if (!file.good())
-            {
-                return false;
-            }
-        }
-
-        return MoveFileExW(tmpPath.c_str(), m_settingsPath.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+        return AtomicWriteUtf8File(m_settingsPath, out.str());
     }
 
     bool SettingsStore::LoadPositions()
@@ -645,22 +659,7 @@ namespace MpcWin11::Config
         }
         out << "}\n";
 
-        std::wstring tmpPath = m_positionsPath + L".tmp";
-        {
-            std::ofstream file(tmpPath, std::ios::binary | std::ios::trunc);
-            if (!file.is_open())
-            {
-                return false;
-            }
-            std::string body = out.str();
-            file.write(body.data(), static_cast<std::streamsize>(body.size()));
-            file.flush();
-            if (!file.good())
-            {
-                return false;
-            }
-        }
-        return MoveFileExW(tmpPath.c_str(), m_positionsPath.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+        return AtomicWriteUtf8File(m_positionsPath, out.str());
     }
 
     std::wstring SettingsStore::NormalizePathKey(const std::wstring& path)

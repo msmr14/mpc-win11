@@ -1,11 +1,20 @@
 param(
-    [string]$ExePath = "C:\Users\n300l\.gemini\antigravity\scratch\mpc-win11\build\x64\Release-prod\MpcWin11.exe"
+    [string]$ExePath = ""
 )
 
-if (-not (Test-Path $ExePath)) {
-    throw "Executable not found: $ExePath"
+if ([string]::IsNullOrWhiteSpace($ExePath)) {
+    $candidates = @(
+        (Join-Path $PSScriptRoot '..\MpcWin11.exe'),
+        (Join-Path $PSScriptRoot '..\build\x64\Release\MpcWin11.exe')
+    )
+    $ExePath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 
+if ([string]::IsNullOrWhiteSpace($ExePath) -or -not (Test-Path $ExePath)) {
+    throw "MpcWin11.exe not found. Pass -ExePath <path-to-MpcWin11.exe>."
+}
+
+$ExePath = [System.IO.Path]::GetFullPath($ExePath)
 $exeName = Split-Path -Leaf $ExePath
 $progId = "MpcWin11.Media"
 $openCmd = "`"$ExePath`" `"%1`""
@@ -51,4 +60,4 @@ public static class ShellNotify {
 "@ -ErrorAction SilentlyContinue
 [ShellNotify]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
 
-Write-Host "Registered $progId and $exeName for Open With (ProgID + OpenWithProgids + SupportedTypes + SHChangeNotify) for $($extensions.Count) extensions."
+Write-Host "Registered $progId and $exeName for Open With for $($extensions.Count) extensions."

@@ -10,11 +10,52 @@
 #include <dxgi1_2.h>
 #include <microsoft.ui.xaml.media.dxinterop.h>
 #include <mpv/client.h>
+#pragma comment(lib, "dxgi.lib")
 #endif
 
 namespace MpcWin11::Playback
 {
-    MpvBackend::MpvBackend() = default;
+    namespace
+    {
+        bool DetectNvidiaAdapter()
+        {
+#ifdef MPC_HAS_LIBMPV
+            IDXGIFactory1* factory = nullptr;
+            if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))) || !factory)
+            {
+                return false;
+            }
+            bool found = false;
+            for (UINT i = 0; ; ++i)
+            {
+                IDXGIAdapter1* adapter = nullptr;
+                if (factory->EnumAdapters1(i, &adapter) == DXGI_ERROR_NOT_FOUND)
+                {
+                    break;
+                }
+                if (adapter)
+                {
+                    DXGI_ADAPTER_DESC1 desc{};
+                    if (SUCCEEDED(adapter->GetDesc1(&desc)) && desc.VendorId == 0x10DE)
+                    {
+                        found = true;
+                    }
+                    adapter->Release();
+                }
+                if (found) break;
+            }
+            factory->Release();
+            return found;
+#else
+            return false;
+#endif
+        }
+    }
+
+    MpvBackend::MpvBackend()
+        : m_hasNvidiaGpu(DetectNvidiaAdapter())
+    {
+    }
 
     MpvBackend::~MpvBackend()
     {
@@ -44,17 +85,17 @@ namespace MpcWin11::Playback
         {
             return;
         }
-        // Always cleanly remove any prior @vsr filter first using mpv's vf command API (silent: no-osd)
-        mpv_command_string(m_mpv, "no-osd vf remove @vsr");
-        if (!enabled)
+        // Always cleanly remove any prior @vsr filter first without touching custom user filters
+        const char* rmVsr[] = { "no-osd", "vf", "remove", "@vsr", nullptr };
+        mpv_command(m_mpv, rmVsr);
+        if (!enabled || !m_hasNvidiaGpu)
         {
-            mpv_command_string(m_mpv, "no-osd vf clr \"\"");
+            std::string hw = m_userHwdec.empty() ? "auto-safe" : WideToUtf8(m_userHwdec);
+            mpv_set_property_string(m_mpv, "hwdec", hw.c_str());
             return;
         }
 
         // Native NVIDIA RTX Video Super Resolution via Direct3D 11 video processor (d3d11vpp)
-        // format=bgra matches MPC Video Renderer RGB VideoProcessorBlt target so NVIDIA's
-        // driver renders both RTX VSR upscaling and the native VSR status indicator.
         mpv_set_property_string(m_mpv, "hwdec", "d3d11va");
 
         int64_t w = 0, h = 0;
@@ -100,16 +141,17 @@ namespace MpcWin11::Playback
             }
         }
 
-        char cmd[224] = {};
+        char spec[224] = {};
         if (m_trueHdrEnabled)
         {
-            std::snprintf(cmd, sizeof(cmd), "no-osd vf set \"@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:nvidia-true-hdr=yes\"", scale);
+            std::snprintf(spec, sizeof(spec), "@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:nvidia-true-hdr=yes", scale);
         }
         else
         {
-            std::snprintf(cmd, sizeof(cmd), "no-osd vf set \"@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:format=bgra\"", scale);
+            std::snprintf(spec, sizeof(spec), "@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:format=bgra", scale);
         }
-        mpv_command_string(m_mpv, cmd);
+        const char* addVsr[] = { "no-osd", "vf", "add", spec, nullptr };
+        mpv_command(m_mpv, addVsr);
 #else
         (void)enabled;
 #endif
@@ -161,7 +203,8 @@ namespace MpcWin11::Playback
         setStr("slang", s.PreferredSubLang);
 
         // Video Output & Processing
-        setStr("hwdec", s.EnableNvidiaVsr ? L"d3d11va" : s.HardwareDecoding);
+        const bool useVsr = s.EnableNvidiaVsr && m_hasNvidiaGpu;
+        setStr("hwdec", useVsr ? L"d3d11va" : (s.HardwareDecoding.empty() ? L"auto-safe" : s.HardwareDecoding));
         setStr("scale", s.VideoScaler);
         setBool("deband", s.EnableDeband);
         setStr("dither-depth", s.DitherDepth);
@@ -239,18 +282,23 @@ namespace MpcWin11::Playback
             mpv_set_property_string(m_mpv, "input-ipc-server", "");
         }
 
-        // VSR + True HDR + Scale mode
+        // VSR + True HDR + Scale mode + Screenshot subs + Custom VF (non-duplicating, injection-safe)
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_vsrScaleMode = s.NvidiaVsrScaleMode;
             m_trueHdrEnabled = s.EnableNvidiaTrueHdr;
+            m_userHwdec = s.HardwareDecoding.empty() ? L"auto-safe" : s.HardwareDecoding;
+            m_screenshotIncludeSubs = s.ScreenshotIncludeSubs;
             m_customVideoFilter = s.CustomVideoFilter;
         }
         SetNvidiaVsrEnabled(s.EnableNvidiaVsr);
+        const char* rmCustom[] = { "no-osd", "vf", "remove", "@custom", nullptr };
+        mpv_command(m_mpv, rmCustom);
         if (!s.CustomVideoFilter.empty())
         {
-            std::string cmd = "no-osd vf add \"" + WideToUtf8(s.CustomVideoFilter) + "\"";
-            mpv_command_string(m_mpv, cmd.c_str());
+            std::string spec = "@custom:" + WideToUtf8(s.CustomVideoFilter);
+            const char* addCustom[] = { "no-osd", "vf", "add", spec.c_str(), nullptr };
+            mpv_command(m_mpv, addCustom);
         }
 #else
         (void)s;
@@ -349,7 +397,8 @@ namespace MpcWin11::Playback
             return false;
         }
 
-        // Configure gpu-next (libplacebo) D3D11 composition swapchain + zero-copy D3D11VA for NVIDIA RTX VSR.
+        // Configure gpu-next (libplacebo) D3D11 composition swapchain.
+        // Only enable zero-copy d3d11va + NVIDIA VSR filter when an NVIDIA GPU is detected via DXGI.
         mpv_set_option_string(m_mpv, "vo", "gpu-next");
         mpv_set_option_string(m_mpv, "gpu-api", "d3d11");
         mpv_set_option_string(m_mpv, "gpu-context", "d3d11");
@@ -358,8 +407,15 @@ namespace MpcWin11::Playback
         mpv_set_option_string(m_mpv, "force-window", "yes");
         mpv_set_option_string(m_mpv, "osd-level", "0");
         mpv_set_option_string(m_mpv, "osc", "no");
-        mpv_set_option_string(m_mpv, "hwdec", "d3d11va");
-        mpv_set_option_string(m_mpv, "vf", "@vsr:d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
+        if (m_hasNvidiaGpu)
+        {
+            mpv_set_option_string(m_mpv, "hwdec", "d3d11va");
+            mpv_set_option_string(m_mpv, "vf", "@vsr:d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
+        }
+        else
+        {
+            mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
+        }
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "idle", "yes");
 
@@ -899,8 +955,14 @@ namespace MpcWin11::Playback
     {
 #ifdef MPC_HAS_LIBMPV
         if (!m_mpv || path.empty()) return false;
+        bool includeSubs = true;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            includeSubs = m_screenshotIncludeSubs;
+        }
         std::string utf8 = WideToUtf8(path);
-        const char* args[] = { "screenshot-to-file", utf8.c_str(), "subtitles", nullptr };
+        const char* mode = includeSubs ? "subtitles" : "video";
+        const char* args[] = { "screenshot-to-file", utf8.c_str(), mode, nullptr };
         return mpv_command(m_mpv, args) >= 0;
 #else
         (void)path;
@@ -1103,10 +1165,10 @@ namespace MpcWin11::Playback
         std::wstring primaries = getStr("video-params/primaries");
         std::wstring gamma = getStr("video-params/gamma");
 
-        wchar_t buf[1024] = {};
+        wchar_t buf[2048] = {};
         if (compact)
         {
-            swprintf_s(buf,
+            _snwprintf_s(buf, _countof(buf), _TRUNCATE,
                 L"Frame: %lldx%lld -> %lldx%lld (%ls) | %.2f fps (Display %.1f Hz)\n"
                 L"HWDec: %ls | VSR: %ls | Dropped: %lld (VO) / %lld (Dec) | Sync: %+.1f ms",
                 inW, inH, outW, outH, pixfmt.c_str(), vFps, dFps,
@@ -1115,7 +1177,7 @@ namespace MpcWin11::Playback
             return buf;
         }
 
-        swprintf_s(buf,
+        _snwprintf_s(buf, _countof(buf), _TRUNCATE,
             L"Renderer: libmpv gpu-next (D3D11 Composition / libplacebo)\n"
             L"Video: %ls | %lldx%lld -> %lldx%lld (%ls) | %.0f kbps\n"
             L"Color: %ls / %ls | HWDec: %ls\n"
@@ -1213,7 +1275,7 @@ namespace MpcWin11::Playback
             joined << WideToUtf8(shaderPaths[i]);
         }
         std::string value = joined.str();
-        mpv_set_option_string(m_mpv, "glsl-shaders", value.c_str());
+        mpv_set_property_string(m_mpv, "glsl-shaders", value.c_str());
 #else
         (void)shaderPaths;
 #endif

@@ -1,49 +1,35 @@
-# Fetches the latest shinchiro/mpv-winbuild-cmake x86_64 dev archive
-# and extracts libmpv headers, libmpv-2.dll, and import library into third_party/libmpv/.
+# Fetches the pinned shinchiro/mpv-winbuild-cmake generic x86_64 dev archive,
+# verifies its SHA256 checksum, extracts libmpv headers + libmpv-2.dll,
+# and generates the MSVC import library (mpv.lib) into third_party/libmpv/.
 
 [CmdletBinding()]
 param(
     [string]$Destination = (Join-Path $PSScriptRoot '..\third_party\libmpv'),
-    [switch]$PreferGenericX64
+    [string]$ReleaseTag = '20261210',
+    [string]$AssetName = 'mpv-dev-x86_64-20261210-git-afd386480c.7z',
+    [string]$ExpectedSha256 = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
 )
 
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
 $destFull = [System.IO.Path]::GetFullPath($Destination)
-$apiUrl = 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest'
-
-Write-Host "Querying latest release: $apiUrl" -ForegroundColor Cyan
-$headers = @{
-    'User-Agent' = 'mpc-win11-fetch-libmpv/1.0'
-    'Accept'     = 'application/vnd.github+json'
-}
-$release = Invoke-RestMethod -Uri $apiUrl -Headers $headers -Method Get
-
-$asset = $null
-if (-not $PreferGenericX64) {
-    $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-v3-.*\.7z$' } | Select-Object -First 1
-}
-if (-not $asset) {
-    $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-(?!v3-).*\.7z$' } | Select-Object -First 1
-}
-if (-not $asset) {
-    Write-Error "No matching mpv-dev-x86_64 archive found in release $($release.tag_name)."
-    exit 1
-}
-
-Write-Host "Selected asset: $($asset.name) (tag: $($release.tag_name))" -ForegroundColor Green
+$downloadUrl = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$ReleaseTag/$AssetName"
 
 $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("mpc-win11-libmpv-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
 try {
-    $archivePath = Join-Path $tempDir $asset.name
-    Write-Host "Downloading $($asset.browser_download_url)..." -ForegroundColor Cyan
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archivePath -UseBasicParsing
+    $archivePath = Join-Path $tempDir $AssetName
+    Write-Host "Downloading pinned libmpv ($ReleaseTag / $AssetName)..." -ForegroundColor Cyan
+    Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath -UseBasicParsing
 
-    $hash = Get-FileHash -Path $archivePath -Algorithm SHA256
-    Write-Host "Archive SHA256: $($hash.Hash)" -ForegroundColor Yellow
+    $actualSha256 = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $expectedLower = $ExpectedSha256.ToLowerInvariant()
+    Write-Host "Archive SHA256: $actualSha256" -ForegroundColor Yellow
+    if ($actualSha256 -ne $expectedLower) {
+        throw "SHA256 mismatch for $AssetName! Expected $expectedLower, got $actualSha256"
+    }
+    Write-Host "SHA256 verified OK." -ForegroundColor Green
 
     $sevenZip = Get-Command 7z -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
     if (-not $sevenZip) {
@@ -53,14 +39,8 @@ try {
         )
         $sevenZip = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     }
-
     if (-not $sevenZip) {
-        Write-Warning '7-Zip (7z.exe) was not found. Install it (e.g. choco install 7zip -y) and extract manually.'
-        Write-Host "Downloaded archive kept at: $archivePath"
-        Write-Host "Target directory: $destFull"
-        # Prevent cleanup so the user can extract it manually.
-        $tempDir = $null
-        exit 2
+        throw '7-Zip (7z.exe) was not found. Install 7-Zip (e.g. winget install 7zip.7zip) and re-run.'
     }
 
     $extractDir = Join-Path $tempDir 'extracted'
@@ -68,8 +48,7 @@ try {
     Write-Host "Extracting archive using $sevenZip..." -ForegroundColor Cyan
     & $sevenZip x $archivePath "-o$extractDir" -y | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        Write-Error "7z extraction failed with exit code $LASTEXITCODE."
-        exit $LASTEXITCODE
+        throw "7z extraction failed with exit code $LASTEXITCODE."
     }
 
     $includeDest = Join-Path $destFull 'include\mpv'
@@ -83,21 +62,47 @@ try {
     }
 
     $dll = Get-ChildItem -Path $extractDir -Recurse -Filter 'libmpv-2.dll' -File | Select-Object -First 1
-    if ($dll) {
-        Copy-Item -Path $dll.FullName -Destination (Join-Path $destFull 'libmpv-2.dll') -Force
-        $dllHash = Get-FileHash -Path (Join-Path $destFull 'libmpv-2.dll') -Algorithm SHA256
-        Write-Host "libmpv-2.dll SHA256: $($dllHash.Hash)" -ForegroundColor Yellow
+    if (-not $dll) {
+        throw "libmpv-2.dll not found inside $AssetName."
+    }
+    Copy-Item -Path $dll.FullName -Destination (Join-Path $destFull 'libmpv-2.dll') -Force
+
+    foreach ($name in @('libmpv.dll.a', 'mpv.def', 'mpv.lib', 'libmpv-2.lib')) {
+        $f = Get-ChildItem -Path $extractDir -Recurse -Filter $name -File | Select-Object -First 1
+        if ($f) {
+            Copy-Item -Path $f.FullName -Destination (Join-Path $destFull $name) -Force
+        }
     }
 
-    $importLibs = Get-ChildItem -Path $extractDir -Recurse -File | Where-Object {
-        $_.Name -in @('libmpv.dll.a', 'mpv.lib', 'libmpv-2.lib')
-    }
-    foreach ($lib in $importLibs) {
-        Copy-Item -Path $lib.FullName -Destination (Join-Path $destFull $lib.Name) -Force
+    # Generate MSVC import library mpv.lib from mpv.def if not already provided
+    $mpvDef = Join-Path $destFull 'mpv.def'
+    $mpvLib = Join-Path $destFull 'mpv.lib'
+    if ((Test-Path $mpvDef) -and -not (Test-Path $mpvLib)) {
+        $libExe = Get-Command lib.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+        if (-not $libExe) {
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            if (Test-Path $vswhere) {
+                $vsRoot = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+                if ($vsRoot) {
+                    $libExe = Get-ChildItem -Path "$vsRoot\VC\Tools\MSVC" -Recurse -Filter 'lib.exe' -ErrorAction SilentlyContinue |
+                        Where-Object { $_.FullName -match 'Hostx64\\x64\\lib\.exe$' } |
+                        Select-Object -First 1 -ExpandProperty FullName
+                }
+            }
+        }
+        if ($libExe) {
+            Write-Host "Generating MSVC import library mpv.lib via $libExe..." -ForegroundColor Cyan
+            & $libExe "/def:$mpvDef" "/out:$mpvLib" '/machine:x64' | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "lib.exe failed generating mpv.lib (exit $LASTEXITCODE)."
+            }
+        }
+        else {
+            Write-Warning "lib.exe not found; run from a VS Developer Prompt to generate mpv.lib from mpv.def."
+        }
     }
 
-    Write-Host "libmpv dev files extracted to: $destFull" -ForegroundColor Green
-    Write-Host "Repo root: $repoRoot"
+    Write-Host "Pinned libmpv ready in: $destFull" -ForegroundColor Green
 }
 finally {
     if ($tempDir -and (Test-Path $tempDir)) {
