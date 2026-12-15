@@ -112,34 +112,34 @@ namespace winrt::MpcWin11::implementation
             return;
         }
 
+        auto label = item.Content().try_as<hstring>();
+        if (label)
+        {
+            SectionTitleText().Text(*label);
+        }
+
         if (*tag == L"player")
         {
-            SectionTitleText().Text(L"Player");
             PlayerSection().Visibility(Visibility::Visible);
         }
         else if (*tag == L"playback")
         {
-            SectionTitleText().Text(L"Playback");
             PlaybackSection().Visibility(Visibility::Visible);
         }
         else if (*tag == L"output")
         {
-            SectionTitleText().Text(L"Output");
             OutputSection().Visibility(Visibility::Visible);
         }
         else if (*tag == L"subtitles")
         {
-            SectionTitleText().Text(L"Subtitles");
             SubtitlesSection().Visibility(Visibility::Visible);
         }
         else if (*tag == L"audio")
         {
-            SectionTitleText().Text(L"Audio");
             AudioSection().Visibility(Visibility::Visible);
         }
         else if (*tag == L"advanced")
         {
-            SectionTitleText().Text(L"Advanced");
             AdvancedSection().Visibility(Visibility::Visible);
         }
     }

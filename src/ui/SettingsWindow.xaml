@@ -31,29 +31,67 @@
             SelectionChanged="SettingsNavView_SelectionChanged">
 
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Player" Tag="player" IsSelected="True">
+                <NavigationViewItem Content="Player" Tag="player" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE768;" />
                     </NavigationViewItem.Icon>
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="General" Tag="player" IsSelected="True" />
+                        <NavigationViewItem Content="Toolbar" Tag="player" />
+                        <NavigationViewItem Content="Toolbar Layout" Tag="player" />
+                        <NavigationViewItem Content="User Interface" Tag="player" />
+                        <NavigationViewItem Content="Formats" Tag="advanced" />
+                        <NavigationViewItem Content="Keys" Tag="advanced" />
+                        <NavigationViewItem Content="Mouse" Tag="player" />
+                        <NavigationViewItem Content="Logo" Tag="player" />
+                        <NavigationViewItem Content="Web Interface" Tag="advanced" />
+                    </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Playback" Tag="playback">
+                <NavigationViewItem Content="Playback" Tag="playback" IsExpanded="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xEC4A;" />
                     </NavigationViewItem.Icon>
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="General" Tag="playback" />
+                        <NavigationViewItem Content="DVD" Tag="playback" />
+                        <NavigationViewItem Content="Output" Tag="output" />
+                        <NavigationViewItem Content="Shaders" Tag="output" />
+                        <NavigationViewItem Content="Fullscreen" Tag="playback" />
+                        <NavigationViewItem Content="Capture" Tag="output" />
+                    </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Output" Tag="output">
+                <NavigationViewItem Content="Internal Filters" Tag="output" IsExpanded="True">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE7F4;" />
+                        <FontIcon Glyph="&#xE9F3;" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="General" Tag="output" />
+                        <NavigationViewItem Content="Audio Switcher" Tag="audio" />
+                    </NavigationViewItem.MenuItems>
+                </NavigationViewItem>
+                <NavigationViewItem Content="External Filters" Tag="output">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE74C;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Subtitles" Tag="subtitles">
+                <NavigationViewItem Content="Subtitles" Tag="subtitles" IsExpanded="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xED1E;" />
                     </NavigationViewItem.Icon>
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="General" Tag="subtitles" />
+                        <NavigationViewItem Content="Default Style" Tag="subtitles" />
+                        <NavigationViewItem Content="Misc" Tag="subtitles" />
+                    </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Audio" Tag="audio">
+                <NavigationViewItem Content="Tweaks" Tag="advanced">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE767;" />
+                        <FontIcon Glyph="&#xE9E9;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Miscellaneous" Tag="advanced">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE712;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="Advanced" Tag="advanced">
