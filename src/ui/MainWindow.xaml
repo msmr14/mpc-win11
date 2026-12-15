@@ -25,6 +25,7 @@
             <KeyboardAccelerator Key="Number0" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
             <KeyboardAccelerator Key="Number7" Modifiers="Control" Invoked="RootGridAccelerator_Invoked" />
             <KeyboardAccelerator Key="Enter" Modifiers="Menu" Invoked="RootGridAccelerator_Invoked" />
+            <KeyboardAccelerator Key="P" Modifiers="Control,Shift" Invoked="RootGridAccelerator_Invoked" />
         </Grid.KeyboardAccelerators>
         <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView (solid Layer fill pane) -->
         <SplitView
@@ -99,6 +100,70 @@
 
                     <!-- Native DirectX SwapChainPanel hosting libmpv / DXGI presenter (when MPC_HAS_LIBMPV=1) -->
                     <SwapChainPanel x:Name="VideoSwapChainPanel" AutomationProperties.Name="Video surface" Visibility="Collapsed" PointerPressed="VideoViewportGrid_PointerPressed" />
+
+                    <!-- Empty state card (4.1): shown only with no media loaded while Idle/Stopped -->
+                    <Border
+                        x:Name="EmptyStateCard"
+                        Visibility="Collapsed"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        MaxWidth="560"
+                        Margin="24"
+                        Padding="24"
+                        CornerRadius="{ThemeResource OverlayCornerRadius}"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1">
+                        <Border.Shadow>
+                            <ThemeShadow />
+                        </Border.Shadow>
+                        <StackPanel Spacing="12">
+                            <FontIcon
+                                Glyph="&#xE8E5;"
+                                FontSize="40"
+                                HorizontalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock
+                                x:Name="EmptyStateTitleText"
+                                Text="No file opened"
+                                Style="{StaticResource TitleTextBlockStyle}"
+                                HorizontalAlignment="Center"
+                                TextAlignment="Center" />
+                            <TextBlock
+                                x:Name="EmptyStateHintText"
+                                Text="Open a file or folder, or drop it here"
+                                Style="{StaticResource BodyTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                HorizontalAlignment="Center"
+                                TextAlignment="Center"
+                                TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                <Button
+                                    x:Name="EmptyOpenFileButton"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    MinWidth="104"
+                                    MinHeight="40"
+                                    Content="Open file"
+                                    AutomationProperties.Name="Open file"
+                                    Click="OpenFile_Click" />
+                                <Button
+                                    x:Name="EmptyOpenFolderButton"
+                                    MinWidth="104"
+                                    MinHeight="40"
+                                    Content="Open folder"
+                                    AutomationProperties.Name="Open folder"
+                                    Click="OpenFolder_Click" />
+                                <Button
+                                    x:Name="EmptyOpenUrlButton"
+                                    MinWidth="104"
+                                    MinHeight="40"
+                                    Content="Open URL"
+                                    AutomationProperties.Name="Open URL"
+                                    Click="OpenUrl_Click" />
+                            </StackPanel>
+                            <StackPanel x:Name="EmptyRecentPanel" Spacing="4" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
                 </Grid>
             </SplitView.Content>
 
@@ -188,7 +253,10 @@
                             CanReorderItems="True"
                             AllowDrop="True"
                             CanDragItems="True"
-                            DoubleTapped="PlaylistListView_DoubleTapped">
+                            DoubleTapped="PlaylistListView_DoubleTapped"
+                            PreviewKeyDown="PlaylistListView_PreviewKeyDown"
+                            DragItemsStarting="PlaylistListView_DragItemsStarting"
+                            DragItemsCompleted="PlaylistListView_DragItemsCompleted">
                             <ListView.ContextFlyout>
                                 <MenuFlyout>
                                     <MenuFlyoutItem Text="Play" Click="PlaylistPlaySelected_Click">
@@ -252,6 +320,7 @@
                             <FontIcon Glyph="&#xE838;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
+                    <MenuFlyoutSubItem x:Name="OpenRecentSubItem" Text="Open Recent" />
                     <MenuFlyoutSeparator />
                     <MenuFlyoutItem Text="Close" Click="CloseMedia_Click" />
                     <MenuFlyoutItem Text="Save Image..." Click="SaveImage_Click">
@@ -490,7 +559,7 @@
                 </StackPanel>
 
                 <!-- Center: Inline native Seek Slider (exact vertical center + hover timestamp preview) -->
-                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Background="Transparent" PointerMoved="SeekBarContainer_PointerMoved" PointerExited="SeekBarContainer_PointerExited">
+                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Background="Transparent" PointerMoved="SeekBarContainer_PointerMoved" PointerExited="SeekBarContainer_PointerExited" SizeChanged="SeekBarContainer_SizeChanged">
                     <Slider
                         x:Name="SeekSlider"
                         Minimum="0"
@@ -507,7 +576,18 @@
                         HorizontalAlignment="Stretch"
                         AutomationProperties.Name="Seek position"
                         AutomationProperties.HelpText="Left/right arrows step the position"
+                        PointerPressed="SeekSlider_PointerPressed"
+                        PointerReleased="SeekSlider_PointerReleased"
+                        PointerCaptureLost="SeekSlider_PointerCaptureLost"
                         ValueChanged="SeekSlider_ValueChanged" />
+                    <!-- Chapter tick overlay (4.9): rebuilt proportionally in code -->
+                    <Canvas
+                        x:Name="ChapterTickCanvas"
+                        IsHitTestVisible="False"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Stretch"
+                        Height="16"
+                        Margin="10,0,10,0" />
                 </Grid>
 
                 <!-- Inline compact timestamp -->
@@ -622,20 +702,47 @@
                         Click="Mute_Click">
                         <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="16" />
                     </ToggleButton>
-                    <Slider
-                        x:Name="VolumeSlider"
-                        Width="68"
-                        Minimum="0"
-                        Maximum="100"
-                        Value="100"
-                        StepFrequency="1"
+                    <Button
+                        x:Name="VolumeButton"
+                        Width="40" Height="40"
                         Padding="0"
-                        Margin="2,0,4,0"
-                        IsThumbToolTipEnabled="True"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
                         VerticalAlignment="Center"
-                        AutomationProperties.Name="Volume"
-                        AutomationProperties.HelpText="Up/down arrows change volume"
-                        ValueChanged="VolumeSlider_ValueChanged" />
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        ToolTipService.ToolTip="Volume"
+                        AutomationProperties.Name="Volume">
+                        <FontIcon x:Name="VolumeButtonIcon" Glyph="&#xE767;" FontSize="16" />
+                        <Button.Flyout>
+                            <Flyout Placement="TopEdgeAlignedRight">
+                                <StackPanel Spacing="6" Padding="8" MinWidth="176">
+                                    <Slider
+                                        x:Name="VolumeSlider"
+                                        Width="160"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        Value="100"
+                                        StepFrequency="1"
+                                        Padding="0"
+                                        Margin="0"
+                                        IsThumbToolTipEnabled="False"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Center"
+                                        AutomationProperties.Name="Volume"
+                                        AutomationProperties.HelpText="Up/down arrows change volume"
+                                        ValueChanged="VolumeSlider_ValueChanged" />
+                                    <TextBlock
+                                        x:Name="VolumePercentText"
+                                        HorizontalAlignment="Center"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="100%" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                     <ToggleButton
                         x:Name="PlaylistToggle"
                         Width="40" Height="40"
@@ -697,6 +804,7 @@
                                         <FontIcon Glyph="&#xE823;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
+                                <ToggleMenuFlyoutItem x:Name="MiniPlayerItem" Text="Mini player" KeyboardAcceleratorTextOverride="Ctrl+Shift+P" IsChecked="False" Click="MiniPlayer_Click" />
                                 <MenuFlyoutItem Text="Save Screenshot... (Alt+I)" Click="SaveImage_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE722;" />

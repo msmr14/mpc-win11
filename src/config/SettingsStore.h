@@ -4,6 +4,7 @@
 #include <limits>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace MpcWin11::Config
 {
@@ -166,6 +167,9 @@ namespace MpcWin11::Config
 
         // Paths
         std::wstring LastOpenDirectory;
+        // Most-recently-played media (newest first, capped at 10). Runtime-maintained
+        // by MainWindow; persisted under JSON key "recentMediaPaths" (absent = empty).
+        std::vector<std::wstring> RecentMediaPaths;
     };
 
     class SettingsStore
@@ -186,6 +190,11 @@ namespace MpcWin11::Config
         void SetSavedPosition(const std::wstring& path, double seconds, double duration);
         void ClearSavedPositions();
         static std::wstring NormalizePathKey(const std::wstring& path);
+
+        // Recent-media MRU: dedupe by normalized path with promotion to the front, cap 10.
+        void AddRecentMedia(const std::wstring& path);
+        bool RemoveRecentMedia(const std::wstring& path);
+        void ClearRecentMedia();
 
         AppSettings& Data();
         const AppSettings& Data() const;

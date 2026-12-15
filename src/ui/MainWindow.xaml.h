@@ -93,6 +93,22 @@ namespace winrt::MpcWin11::implementation
         void PlaylistClear_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void PlaylistPlaySelected_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void PlaylistListView_DoubleTapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
+        void PlaylistListView_PreviewKeyDown(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e);
+        // WASDK 2.7.2 ListViewBase has no ItemReordered event; drag reorder is synced
+        // via DragItemsStarting (capture old index) + DragItemsCompleted (framework has
+        // already reordered its Items collection, so IndexOf gives the new index).
+        void PlaylistListView_DragItemsStarting(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Controls::DragItemsStartingEventArgs const& e);
+        void PlaylistListView_DragItemsCompleted(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Controls::DragItemsCompletedEventArgs const& e);
+
+        // Recent media / empty state / scrubbing / mini player
+        void RecentItem_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void ClearRecent_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void MiniPlayer_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void SeekSlider_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void SeekSlider_PointerReleased(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void SeekSlider_PointerCaptureLost(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void SeekBarContainer_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
+        void OnWindowActivated(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowActivatedEventArgs const& e);
 
     private:
         void ConfigureWindowChrome();
@@ -103,7 +119,9 @@ namespace winrt::MpcWin11::implementation
         void RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang);
         void SaveCurrentSettings();
         void CheckPauseWhenMinimized();
-        void RefreshPlaylistView();
+        // followCurrent=true only for explicit track changes (PlayPlaylistItem);
+        // otherwise a user's manual row selection is preserved across refreshes.
+        void RefreshPlaylistView(bool followCurrent = false);
         void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);
         void InitializeNativeMediaPlayer();
         void InitializeWindowSmtc(HWND hwnd);
@@ -124,7 +142,22 @@ namespace winrt::MpcWin11::implementation
         bool SourceChainContainsTextBox(winrt::Windows::Foundation::IInspectable const& source);
         bool SourceChainIsInteractive(winrt::Windows::Foundation::IInspectable const& source);
         void SeekByDelta(double deltaSeconds);
+        void SeekToPosition(double seconds);
         void AdjustVolume(double delta);
+        void SetMuted(bool muted);
+        void UpdateVolumeIcon();
+        void SyncVolumeSliderFromState();
+        void VolumeFlyout_Opened(winrt::Windows::Foundation::IInspectable const& sender, winrt::Windows::Foundation::IInspectable const& e);
+        void HandlePlaybackError(std::wstring const& title, std::wstring const& rawDetail);
+        bool HasNextPlaylistItem() const;
+        void ApplyPendingSuccessTitle();
+        void UpdateEmptyState();
+        void RefreshRecentUi();
+        void RecordRecentForCurrentPath();
+        void RebuildChapterTicks();
+        void ToggleMiniPlayer();
+        static bool IsMediaFilePath(std::wstring const& pathOrUri);
+        static std::vector<std::wstring> CollectMediaFilesInFolder(std::wstring const& folderPath);
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
         void ShowInfoBar(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
@@ -163,6 +196,31 @@ namespace winrt::MpcWin11::implementation
         double m_abLoopA{ -1.0 };
         double m_abLoopB{ -1.0 };
         bool m_pendingMpvResume{ false };
+        // 4.7: TitleBar/SMTC title is applied only after a successful open
+        // (native MediaOpened / mpv first Playing transition for this path).
+        bool m_pendingSuccessTitle{ false };
+        std::wstring m_pendingTitlePath;
+        bool m_hasSuccessfulTitle{ false };
+        // 4.6: consecutive-error accounting (distinct paths; reset on Playing).
+        int32_t m_consecutiveErrorCount{ 0 };
+        std::wstring m_lastCountedErrorPath;
+        // 4.5: path already recorded after its first Playing transition.
+        std::wstring m_recentRecordedPath;
+        bool m_emptyStateFocusGiven{ false };
+        // 4.4: playlist selection policy / reorder sync state.
+        int32_t m_lastPlaylistCurrentIndex{ -1 };
+        bool m_playlistReorderSync{ false };
+        bool m_playlistRefreshPending{ false };
+        std::vector<std::wstring> m_reorderDraggedTitles;
+        int32_t m_reorderDraggedOldIndex{ -1 };
+        // 4.9: pointer scrubbing state (keyboard steps are not throttled).
+        bool m_isScrubbing{ false };
+        uint64_t m_lastScrubSeekMs{ 0 };
+        double m_chapterTickDuration{ -1.0 };
+        // 4.10: mini-player (compact overlay) own state/restore bounds (not WindowX/Y).
+        bool m_isMiniPlayer{ false };
+        bool m_hasPreMiniBounds{ false };
+        winrt::Windows::Graphics::RectInt32 m_preMiniBounds{};
         int32_t m_autoSaveTick{ 0 };
         bool m_cursorHidden{ false };
         bool m_isPointerOverDock{ false };
@@ -178,6 +236,9 @@ namespace winrt::MpcWin11::implementation
         bool m_isUpdatingVolumeSlider{ false };
         bool m_isFullscreen{ false };
         bool m_isMuted{ false };
+        // Mirror of the flyout volume slider value: Flyout content is not
+        // realized until first opened, so its accessors may be null at startup.
+        double m_volumePercent{ 100.0 };
         bool m_pausedWhenMinimized{ false };
         std::wstring m_currentMediaPath;
         double m_lastPositionSeconds{ 0.0 };

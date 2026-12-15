@@ -396,6 +396,34 @@ namespace MpcWin11::Config
 
         getString("lastOpenDirectory", m_settings.LastOpenDirectory);
 
+        // Older settings.json without "recentMediaPaths" simply loads an empty list.
+        m_settings.RecentMediaPaths.clear();
+        {
+            winrt::hstring wk{ Utf8ToWide("recentMediaPaths") };
+            if (root.HasKey(wk))
+            {
+                auto v = root.GetNamedValue(wk);
+                if (v.ValueType() == winrt::Windows::Data::Json::JsonValueType::Array)
+                {
+                    for (auto const& item : v.GetArray())
+                    {
+                        if (m_settings.RecentMediaPaths.size() >= 10)
+                        {
+                            break;
+                        }
+                        if (item.ValueType() == winrt::Windows::Data::Json::JsonValueType::String)
+                        {
+                            std::wstring entry{ item.GetString().c_str() };
+                            if (!entry.empty())
+                            {
+                                m_settings.RecentMediaPaths.push_back(std::move(entry));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         return true;
     }
 
@@ -551,6 +579,14 @@ namespace MpcWin11::Config
         wb("iccProfileAuto", m_settings.IccProfileAuto);
         wb("gpuShaderCache", m_settings.GpuShaderCache);
 
+        out << "  \"recentMediaPaths\": [";
+        for (size_t i = 0; i < m_settings.RecentMediaPaths.size(); ++i)
+        {
+            if (i > 0) out << ", ";
+            out << "\"" << EscapeJson(WideToUtf8(m_settings.RecentMediaPaths[i])) << "\"";
+        }
+        out << "],\n";
+
         ws("lastOpenDirectory", m_settings.LastOpenDirectory, true);
         out << "}\n";
 
@@ -662,5 +698,43 @@ namespace MpcWin11::Config
     {
         m_positions.clear();
         SavePositions();
+    }
+
+    void SettingsStore::AddRecentMedia(const std::wstring& path)
+    {
+        if (path.empty())
+        {
+            return;
+        }
+        const std::wstring key = NormalizePathKey(path);
+        auto& list = m_settings.RecentMediaPaths;
+        list.erase(std::remove_if(list.begin(), list.end(), [&](const std::wstring& existing) {
+            return NormalizePathKey(existing) == key;
+        }), list.end());
+        list.insert(list.begin(), path);
+        if (list.size() > 10)
+        {
+            list.resize(10);
+        }
+    }
+
+    bool SettingsStore::RemoveRecentMedia(const std::wstring& path)
+    {
+        if (path.empty())
+        {
+            return false;
+        }
+        const std::wstring key = NormalizePathKey(path);
+        auto& list = m_settings.RecentMediaPaths;
+        const size_t before = list.size();
+        list.erase(std::remove_if(list.begin(), list.end(), [&](const std::wstring& existing) {
+            return NormalizePathKey(existing) == key;
+        }), list.end());
+        return list.size() != before;
+    }
+
+    void SettingsStore::ClearRecentMedia()
+    {
+        m_settings.RecentMediaPaths.clear();
     }
 }
