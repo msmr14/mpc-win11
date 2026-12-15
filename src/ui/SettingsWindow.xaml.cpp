@@ -194,6 +194,10 @@ namespace winrt::MpcWin11::implementation
         s.DemuxerCacheMb = (std::isfinite(cacheMb) && cacheMb >= 16.0 && cacheMb <= 2048.0) ? static_cast<int32_t>(cacheMb) : 150;
 
         m_settingsStore.Save();
+        if (m_onApplied)
+        {
+            m_onApplied();
+        }
     }
 
     void SettingsWindow::RegisterOpenWith_Click(IInspectable const&, RoutedEventArgs const&)
@@ -262,6 +266,10 @@ namespace winrt::MpcWin11::implementation
         m_settingsStore.Data() = ::MpcWin11::Config::AppSettings{};
         m_settingsStore.Save();
         LoadSettingsIntoUi();
+        if (m_onApplied)
+        {
+            m_onApplied();
+        }
         ShowSettingsStatus(InfoBarSeverity::Informational, L"Defaults restored", L"All settings were reset to factory defaults.");
     }
 

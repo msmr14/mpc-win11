@@ -2,12 +2,14 @@
 
 #include "SettingsWindow.g.h"
 #include "../config/SettingsStore.h"
+#include <functional>
 
 namespace winrt::MpcWin11::implementation
 {
     struct SettingsWindow : SettingsWindowT<SettingsWindow>
     {
         SettingsWindow();
+        void SetOnSettingsApplied(std::function<void()> callback) { m_onApplied = std::move(callback); }
 
         void SettingsNavView_SelectionChanged(
             winrt::Microsoft::UI::Xaml::Controls::NavigationView const& sender,
@@ -30,6 +32,7 @@ namespace winrt::MpcWin11::implementation
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
         ::MpcWin11::Config::SettingsStore m_settingsStore;
+        std::function<void()> m_onApplied;
         bool m_cancelled{ false };
         bool m_savedExplicitly{ false };
     };

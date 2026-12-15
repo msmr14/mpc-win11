@@ -244,6 +244,7 @@
                     <MenuFlyoutSeparator />
                     <ToggleMenuFlyoutItem x:Name="ToggleFullscreenItem" Text="Fullscreen" KeyboardAcceleratorTextOverride="F" IsChecked="False" Click="ToggleFullscreen_Click" />
                     <ToggleMenuFlyoutItem x:Name="ToggleOnTopItem" Text="Always on Top" KeyboardAcceleratorTextOverride="Ctrl+A" IsChecked="False" Click="ToggleOnTop_Click" />
+                    <MenuFlyoutItem Text="Display Stats (Ctrl+J)" KeyboardAcceleratorTextOverride="Ctrl+J" Click="ToggleDisplayStats_Click" />
                     <MenuFlyoutSeparator />
                     <MenuFlyoutItem Text="Options..." KeyboardAcceleratorTextOverride="O" Click="OpenSettings_Click">
                         <MenuFlyoutItem.Icon>
@@ -326,6 +327,26 @@
                 Severity="Informational"
                 Margin="12,4,12,0" />
         </StackPanel>
+
+        <!-- Layer 1.5: Native WinUI 3 Display Stats OSD (Ctrl+J: Off / Full / Compact) -->
+        <Border
+            x:Name="StatsOverlayCard"
+            Visibility="Collapsed"
+            IsHitTestVisible="False"
+            VerticalAlignment="Top"
+            HorizontalAlignment="Left"
+            Margin="16,44,16,0"
+            Padding="12,8"
+            CornerRadius="{ThemeResource OverlayCornerRadius}"
+            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+            BorderThickness="1">
+            <TextBlock
+                x:Name="StatsOverlayText"
+                FontFamily="Cascadia Mono, Consolas"
+                FontSize="12"
+                TextWrapping="NoWrap" />
+        </Border>
 
         <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport island (system theme brush + side margins) -->
         <Border
@@ -610,6 +631,16 @@
                                 <MenuFlyoutItem Text="Stop" Click="Stop_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE71A;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Display Stats (Ctrl+J)" Click="ToggleDisplayStats_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE9D2;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Toggle NVIDIA RTX VSR (V)" Click="ToggleVsr_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE7F4;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                                 <MenuFlyoutItem Text="Menu Bar (Ctrl+0)" Click="ToggleMenuBar_Click" />
