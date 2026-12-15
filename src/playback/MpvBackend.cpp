@@ -43,11 +43,11 @@ namespace MpcWin11::Playback
         {
             return;
         }
-        // Always cleanly remove any prior @vsr filter first using mpv's vf command API
-        mpv_command_string(m_mpv, "vf remove @vsr");
+        // Always cleanly remove any prior @vsr filter first using mpv's vf command API (silent: no-osd)
+        mpv_command_string(m_mpv, "no-osd vf remove @vsr");
         if (!enabled)
         {
-            mpv_command_string(m_mpv, "vf clr \"\"");
+            mpv_command_string(m_mpv, "no-osd vf clr \"\"");
             return;
         }
 
@@ -90,7 +90,7 @@ namespace MpcWin11::Playback
         }
 
         char cmd[192] = {};
-        std::snprintf(cmd, sizeof(cmd), "vf set \"@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:format=bgra\"", scale);
+        std::snprintf(cmd, sizeof(cmd), "no-osd vf set \"@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:format=bgra\"", scale);
         mpv_command_string(m_mpv, cmd);
 #else
         (void)enabled;
@@ -196,6 +196,8 @@ namespace MpcWin11::Playback
         mpv_set_option_string(m_mpv, "d3d11-output-mode", "composition");
         mpv_set_option_string(m_mpv, "d3d11-composition-size", "1280x720");
         mpv_set_option_string(m_mpv, "force-window", "yes");
+        mpv_set_option_string(m_mpv, "osd-level", "0");
+        mpv_set_option_string(m_mpv, "osc", "no");
         mpv_set_option_string(m_mpv, "hwdec", "d3d11va");
         mpv_set_option_string(m_mpv, "vf", "@vsr:d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
@@ -723,9 +725,9 @@ namespace MpcWin11::Playback
     {
 #ifdef MPC_HAS_LIBMPV
         if (!m_mpv) return;
-        if (kind == L"audio") mpv_command_string(m_mpv, "cycle audio");
-        else if (kind == L"sub") mpv_command_string(m_mpv, "cycle sub");
-        else if (kind == L"video") mpv_command_string(m_mpv, "cycle video");
+        if (kind == L"audio") mpv_command_string(m_mpv, "no-osd cycle audio");
+        else if (kind == L"sub") mpv_command_string(m_mpv, "no-osd cycle sub");
+        else if (kind == L"video") mpv_command_string(m_mpv, "no-osd cycle video");
 #else
         (void)kind;
 #endif
@@ -735,7 +737,7 @@ namespace MpcWin11::Playback
     {
 #ifdef MPC_HAS_LIBMPV
         if (!m_mpv) return;
-        mpv_command_string(m_mpv, "cycle sub-visibility");
+        mpv_command_string(m_mpv, "no-osd cycle sub-visibility");
 #endif
     }
 
