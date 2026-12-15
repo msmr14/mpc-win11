@@ -178,6 +178,7 @@ namespace MpcWin11::Playback
         mpv_observe_property(m_mpv, 2, "duration", MPV_FORMAT_DOUBLE);
         mpv_observe_property(m_mpv, 3, "pause", MPV_FORMAT_FLAG);
         mpv_observe_property(m_mpv, 4, "display-swapchain", MPV_FORMAT_INT64);
+        mpv_observe_property(m_mpv, 5, "track-list", MPV_FORMAT_NONE);
 
         AttachSwapChainFromMpv();
 
@@ -278,6 +279,7 @@ namespace MpcWin11::Playback
                 }
                 if (event->event_id == MPV_EVENT_FILE_LOADED)
                 {
+                    EmitTrackList();
                     SetState(PlaybackState::Playing);
                 }
             }
@@ -337,7 +339,61 @@ namespace MpcWin11::Playback
                 {
                     notifySwapChain(*static_cast<int64_t*>(prop->data));
                 }
+                else if (prop->name && std::string_view(prop->name) == "track-list")
+                {
+                    EmitTrackList();
+                }
             }
+        }
+    }
+
+    void MpvBackend::EmitTrackList()
+    {
+        if (!m_mpv) return;
+        mpv_node node{};
+        if (mpv_get_property(m_mpv, "track-list", MPV_FORMAT_NODE, &node) < 0)
+        {
+            return;
+        }
+
+        std::vector<TrackInfo> tracks;
+        if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list)
+        {
+            for (int i = 0; i < node.u.list->num; ++i)
+            {
+                auto const& item = node.u.list->values[i];
+                if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) continue;
+
+                TrackInfo info{};
+                for (int j = 0; j < item.u.list->num; ++j)
+                {
+                    const char* k = item.u.list->keys[j];
+                    auto const& v = item.u.list->values[j];
+                    if (!k) continue;
+                    std::string_view key{ k };
+                    if (key == "id" && v.format == MPV_FORMAT_INT64) info.Id = v.u.int64;
+                    else if (key == "type" && v.format == MPV_FORMAT_STRING && v.u.string) info.Kind = Utf8ToWide(v.u.string);
+                    else if (key == "title" && v.format == MPV_FORMAT_STRING && v.u.string) info.Title = Utf8ToWide(v.u.string);
+                    else if (key == "lang" && v.format == MPV_FORMAT_STRING && v.u.string) info.Language = Utf8ToWide(v.u.string);
+                    else if (key == "codec" && v.format == MPV_FORMAT_STRING && v.u.string) info.Codec = Utf8ToWide(v.u.string);
+                    else if (key == "selected" && v.format == MPV_FORMAT_FLAG) info.IsSelected = (v.u.flag != 0);
+                }
+                if (info.Id > 0 && !info.Kind.empty())
+                {
+                    tracks.push_back(std::move(info));
+                }
+            }
+        }
+        mpv_free_node_contents(&node);
+
+        PlaybackCallbacks cb;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            cb = m_callbacks;
+        }
+        if (cb.OnTracksChanged)
+        {
+            cb.OnTracksChanged(tracks);
         }
     }
 #endif
@@ -505,11 +561,115 @@ namespace MpcWin11::Playback
         {
             return;
         }
-        int64_t id = trackId;
-        mpv_set_property_async(m_mpv, 0, prop.c_str(), MPV_FORMAT_INT64, &id);
+        if (trackId <= 0)
+        {
+            mpv_set_property_string(m_mpv, prop.c_str(), "no");
+        }
+        else
+        {
+            int64_t id = trackId;
+            mpv_set_property_async(m_mpv, 0, prop.c_str(), MPV_FORMAT_INT64, &id);
+        }
 #else
         (void)kind;
         (void)trackId;
+#endif
+    }
+
+    bool MpvBackend::TakeScreenshot(const std::wstring& path)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv || path.empty()) return false;
+        std::string utf8 = WideToUtf8(path);
+        const char* args[] = { "screenshot-to-file", utf8.c_str(), "subtitles", nullptr };
+        return mpv_command(m_mpv, args) >= 0;
+#else
+        (void)path;
+        return false;
+#endif
+    }
+
+    void MpvBackend::SetAspectRatio(const std::wstring& aspect)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        std::string utf8 = aspect.empty() ? "-1" : WideToUtf8(aspect);
+        mpv_set_property_string(m_mpv, "video-aspect-override", utf8.c_str());
+#else
+        (void)aspect;
+#endif
+    }
+
+    void MpvBackend::SetVideoRotate(int degrees)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        std::string deg = std::to_string(((degrees % 360) + 360) % 360);
+        mpv_set_property_string(m_mpv, "video-rotate", deg.c_str());
+#else
+        (void)degrees;
+#endif
+    }
+
+    void MpvBackend::SetVideoZoom(double zoom)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        double clamped = std::clamp(zoom, -1.0, 2.0);
+        mpv_set_property_async(m_mpv, 0, "video-zoom", MPV_FORMAT_DOUBLE, &clamped);
+#else
+        (void)zoom;
+#endif
+    }
+
+    void MpvBackend::SetAudioDelayMs(int32_t delayMs)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        double sec = static_cast<double>(delayMs) / 1000.0;
+        mpv_set_property_async(m_mpv, 0, "audio-delay", MPV_FORMAT_DOUBLE, &sec);
+#else
+        (void)delayMs;
+#endif
+    }
+
+    void MpvBackend::SetSubtitleDelayMs(int32_t delayMs)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        double sec = static_cast<double>(delayMs) / 1000.0;
+        mpv_set_property_async(m_mpv, 0, "sub-delay", MPV_FORMAT_DOUBLE, &sec);
+#else
+        (void)delayMs;
+#endif
+    }
+
+    void MpvBackend::SetAbLoop(double aSeconds, double bSeconds)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        if (aSeconds >= 0.0)
+        {
+            std::string a = std::to_string(aSeconds);
+            mpv_set_property_string(m_mpv, "ab-loop-a", a.c_str());
+        }
+        if (bSeconds >= 0.0)
+        {
+            std::string b = std::to_string(bSeconds);
+            mpv_set_property_string(m_mpv, "ab-loop-b", b.c_str());
+        }
+#else
+        (void)aSeconds;
+        (void)bSeconds;
+#endif
+    }
+
+    void MpvBackend::ClearAbLoop()
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        mpv_set_property_string(m_mpv, "ab-loop-a", "no");
+        mpv_set_property_string(m_mpv, "ab-loop-b", "no");
 #endif
     }
 
