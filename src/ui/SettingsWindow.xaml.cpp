@@ -44,17 +44,28 @@ namespace winrt::MpcWin11::implementation
                     titleBar.ButtonBackgroundColor(Colors::Transparent());
                     titleBar.ButtonInactiveBackgroundColor(Colors::Transparent());
 
-                    HICON hIcon = static_cast<HICON>(::LoadImageW(
+                    HICON hIconBig = static_cast<HICON>(::LoadImageW(
                         GetModuleHandleW(nullptr),
                         MAKEINTRESOURCEW(IDI_APP_ICON),
                         IMAGE_ICON,
                         GetSystemMetrics(SM_CXICON),
                         GetSystemMetrics(SM_CYICON),
-                        LR_DEFAULTCOLOR));
-                    if (hIcon)
+                        LR_DEFAULTCOLOR | LR_SHARED));
+                    HICON hIconSmall = static_cast<HICON>(::LoadImageW(
+                        GetModuleHandleW(nullptr),
+                        MAKEINTRESOURCEW(IDI_APP_ICON),
+                        IMAGE_ICON,
+                        GetSystemMetrics(SM_CXSMICON),
+                        GetSystemMetrics(SM_CYSMICON),
+                        LR_DEFAULTCOLOR | LR_SHARED));
+                    if (hIconBig)
                     {
-                        appWindow.SetIcon(GetIconIdFromIcon(hIcon));
-                        ::DestroyIcon(hIcon);
+                        appWindow.SetIcon(GetIconIdFromIcon(hIconBig));
+                        ::SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(hIconBig));
+                    }
+                    if (hIconSmall)
+                    {
+                        ::SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(hIconSmall));
                     }
 
                     const double rawScale = static_cast<double>(GetDpiForWindow(hwnd)) / 96.0;
