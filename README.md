@@ -18,17 +18,47 @@
 </div>
 
 <p align="center">
-  <img src="docs/media/player-dock.png" alt="MPC-HC Win11 Borderless Player with Floating Acrylic Dock" width="100%" />
+  <img src="docs/media/player-dock.png" alt="MPC-HC Win11 Borderless Player with Floating Acrylic Dock and RTX VSR" width="100%" />
 </p>
+
+---
+
+## Before / After Design Comparison
+
+<table>
+  <tr>
+    <th width="50%">Before: Classic MPC-HC (Win32 / MFC)</th>
+    <th width="50%">After: MPC-HC Win11 (Native WinUI 3)</th>
+  </tr>
+  <tr>
+    <td><img src="docs/media/before-classic.png" alt="Classic MPC-HC Win32 UI" width="100%" /></td>
+    <td><img src="docs/media/player-dock.png" alt="MPC-HC Win11 Native WinUI 3 UI" width="100%" /></td>
+  </tr>
+</table>
+
+| Area | Classic MPC-HC (Win32) | MPC-HC Win11 (WinUI 3) |
+| :--- | :--- | :--- |
+| **Window Chrome** | Legacy Win32 titlebar + persistent menu bar + bottom status bar | Borderless DWM `ExtendsContentIntoTitleBar`, Mica Alt backdrop, optional Legacy Menu (`Ctrl+0`) |
+| **Transport Controls** | Fixed opaque toolbar + boxy Win32 seekbar | Floating `AcrylicInAppFillColorDefaultBrush` dock with rounded Fluent controls and auto-hide |
+| **Video Surface** | DirectShow / EVR / MPC Video Renderer | Zero-copy `libmpv` + `libplacebo` (`vo=gpu-next`, D3D11 composition `SwapChainPanel`) |
+| **AI Upscaling** | Requires external renderer setup | Built-in **NVIDIA RTX VSR** (`d3d11vpp`) + **RTX Video HDR** with live `V` toggle |
+| **Settings UI** | Win32 property tree dialog | 25 native WinUI 3 `NavigationView` pages, 85+ live-wired settings, 8-language auto-localization |
+| **Subtitles & Chapters** | External `.srt` / manual search | Live on-device AI ASR, translation, and chapter generation (`Ctrl+Shift+S`, ~1-2s latency) |
+
+---
 
 ## Live Demo
 
 <p align="center">
-  <img src="docs/media/demo.gif" alt="MPC-HC Win11 Live Playback with RTX VSR and AI Subtitles" width="100%" />
+  <img src="docs/media/demo.gif" alt="MPC-HC Win11 Live Playback and Floating Dock Auto-Hide" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/media/player.png" alt="Live NVIDIA RTX VSR + On-Device Russian AI Subtitles" width="100%" />
+  <img src="docs/media/player-clean.png" alt="MPC-HC Win11 Pure Borderless Playback with Auto-Hidden Dock" width="100%" />
+</p>
+
+<p align="center">
+  <sub>Demo footage: <i>Sintel</i> (c) copyright Blender Foundation | <a href="https://www.sintel.org">www.sintel.org</a> (CC BY 3.0).</sub>
 </p>
 
 ---
