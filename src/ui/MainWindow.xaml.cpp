@@ -333,6 +333,7 @@ namespace winrt::MpcWin11::implementation
                 {
                     if (auto strong = weak.get())
                     {
+                        strong->CheckPauseWhenMinimized();
                         strong->UpdatePositionUi(seconds, duration);
                         if (strong->m_settingsStore.Data().RememberPosition && !strong->m_currentMediaPath.empty() && ++strong->m_autoSaveTick >= 15)
                         {
@@ -388,6 +389,10 @@ namespace winrt::MpcWin11::implementation
                     else
                     {
                         strong->UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+                        if (strong->m_settingsStore.Data().ExitFullscreenAtEnd && strong->m_isFullscreen)
+                        {
+                            strong->ToggleFullscreen_Click(nullptr, nullptr);
+                        }
                     }
                 });
             }
@@ -553,6 +558,10 @@ namespace winrt::MpcWin11::implementation
                     else
                     {
                         strong->UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+                        if (strong->m_settingsStore.Data().ExitFullscreenAtEnd && strong->m_isFullscreen)
+                        {
+                            strong->ToggleFullscreen_Click(nullptr, nullptr);
+                        }
                     }
                 });
             }
@@ -989,6 +998,7 @@ namespace winrt::MpcWin11::implementation
         m_positionTimer.Interval(std::chrono::milliseconds(250));
         m_positionTimer.Tick([this](IInspectable const&, IInspectable const&)
         {
+            CheckPauseWhenMinimized();
             if (!m_mediaPlayer)
             {
                 return;
@@ -1487,6 +1497,12 @@ namespace winrt::MpcWin11::implementation
     void MainWindow::UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state)
     {
         m_playbackState = state;
+        if (state == ::MpcWin11::Playback::PlaybackState::Playing)
+        {
+            // A fresh Playing transition re-arms PauseWhenMinimized (the positional
+            // timer stops while paused, so it cannot observe the restore itself).
+            m_pausedWhenMinimized = false;
+        }
         UpdateTaskbarState(state);
         if (!m_useNativeMediaPlayer && m_windowSmtc && m_settingsStore.Data().EnableSmtc)
         {
@@ -2176,6 +2192,57 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
+    void MainWindow::CheckPauseWhenMinimized()
+    {
+        bool minimized = false;
+        if (m_appWindow)
+        {
+            if (auto presenter = m_appWindow.Presenter().try_as<OverlappedPresenter>())
+            {
+                minimized = presenter.State() == OverlappedPresenterState::Minimized;
+            }
+        }
+        if (!minimized)
+        {
+            m_pausedWhenMinimized = false;
+            return;
+        }
+        if (m_pausedWhenMinimized || !m_settingsStore.Data().PauseWhenMinimized)
+        {
+            return;
+        }
+        if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing)
+        {
+            m_pausedWhenMinimized = true;
+            PlayPause_Click(nullptr, nullptr);
+        }
+    }
+
+    void MainWindow::VideoViewportGrid_PointerPressed(IInspectable const&, PointerRoutedEventArgs const& e)
+    {
+        auto props = e.GetCurrentPoint(VideoViewportGrid()).Properties();
+        if (!props.IsMiddleButtonPressed())
+        {
+            return;
+        }
+        e.Handled(true);
+        // Indices match the settings combo: 0=None, 1=Fullscreen, 2=Mute, 3=Play/Pause.
+        switch (m_settingsStore.Data().MiddleClickAction)
+        {
+        case 1:
+            ToggleFullscreen_Click(nullptr, nullptr);
+            break;
+        case 2:
+            Mute_Click(nullptr, nullptr);
+            break;
+        case 3:
+            PlayPause_Click(nullptr, nullptr);
+            break;
+        default:
+            break;
+        }
+    }
+
     void MainWindow::VideoViewportGrid_Tapped(IInspectable const&, TappedRoutedEventArgs const& e)
     {
         if (!m_settingsStore.Data().SingleClickPlayPause)
@@ -2422,7 +2489,7 @@ namespace winrt::MpcWin11::implementation
     {
         if (m_useNativeMediaPlayer || !m_backend)
         {
-            ShowInfoBar(InfoBarSeverity::Informational, L"Snapshot", L"Switch backend to libmpv in Options -> Output & VSR to save screenshots.");
+            ShowInfoBar(InfoBarSeverity::Informational, L"Snapshot", L"Switch backend to libmpv in Options \u2192 Video to save screenshots.");
             return;
         }
         std::wstring outDir = m_settingsStore.Data().ScreenshotDirectory;
@@ -3225,7 +3292,19 @@ namespace winrt::MpcWin11::implementation
             {
                 if (auto strong = weak.get())
                 {
+                    // Runtime fields live only in this store until exit; reloading the
+                    // settings window's file must not clobber them with stale values.
+                    auto& runtime = strong->m_settingsStore.Data();
+                    const int32_t savedWidth = runtime.WindowWidth;
+                    const int32_t savedHeight = runtime.WindowHeight;
+                    const std::wstring savedLastDir = runtime.LastOpenDirectory;
+                    const bool savedPlaylistPanel = runtime.ShowPlaylistPanel;
                     strong->m_settingsStore.Load();
+                    auto& restored = strong->m_settingsStore.Data();
+                    restored.WindowWidth = savedWidth;
+                    restored.WindowHeight = savedHeight;
+                    restored.LastOpenDirectory = savedLastDir;
+                    restored.ShowPlaylistPanel = savedPlaylistPanel;
                     strong->m_settingsStore.LoadPositions();
                     strong->ApplySettings(false);
                 }
@@ -3236,7 +3315,17 @@ namespace winrt::MpcWin11::implementation
                 if (auto strong = weak.get())
                 {
                     strong->m_settingsWindow = nullptr;
+                    auto& runtime = strong->m_settingsStore.Data();
+                    const int32_t savedWidth = runtime.WindowWidth;
+                    const int32_t savedHeight = runtime.WindowHeight;
+                    const std::wstring savedLastDir = runtime.LastOpenDirectory;
+                    const bool savedPlaylistPanel = runtime.ShowPlaylistPanel;
                     strong->m_settingsStore.Load();
+                    auto& restored = strong->m_settingsStore.Data();
+                    restored.WindowWidth = savedWidth;
+                    restored.WindowHeight = savedHeight;
+                    restored.LastOpenDirectory = savedLastDir;
+                    restored.ShowPlaylistPanel = savedPlaylistPanel;
                     strong->m_settingsStore.LoadPositions();
                     strong->ApplySettings(false);
                 }

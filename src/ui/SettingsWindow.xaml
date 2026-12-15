@@ -12,7 +12,6 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <TitleBar
@@ -26,81 +25,83 @@
         <NavigationView
             x:Name="SettingsNavView"
             Grid.Row="1"
-            PaneDisplayMode="Left"
+            PaneDisplayMode="Auto"
             OpenPaneLength="236"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
             SelectionChanged="SettingsNavView_SelectionChanged">
 
+            <NavigationView.PaneHeader>
+                <AutoSuggestBox
+                    x:Name="SettingsSearchBox"
+                    Margin="12,12,12,4"
+                    PlaceholderText="Search settings"
+                    QueryIcon="Find"
+                    TextChanged="SettingsSearchBox_TextChanged"
+                    SuggestionChosen="SettingsSearchBox_SuggestionChosen" />
+            </NavigationView.PaneHeader>
+
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Player" Tag="player_general" IsExpanded="True" SelectsOnInvoked="True">
+                <NavigationViewItem Content="General" Tag="general" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE768;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.MenuItems>
-                        <NavigationViewItem Content="General" Tag="player_general" IsSelected="True" />
-                        <NavigationViewItem Content="Toolbar" Tag="player_toolbar" />
-                        <NavigationViewItem Content="Toolbar Layout" Tag="player_toolbar_layout" />
-                        <NavigationViewItem Content="User Interface" Tag="player_ui" />
-                        <NavigationViewItem Content="Formats" Tag="player_formats" />
-                        <NavigationViewItem Content="Keys" Tag="player_keys" />
-                        <NavigationViewItem Content="Mouse" Tag="player_mouse" />
-                        <NavigationViewItem Content="Logo" Tag="player_logo" />
-                        <NavigationViewItem Content="Web Interface" Tag="player_web" />
+                        <NavigationViewItem Content="General" Tag="general" IsSelected="True" />
                     </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Playback" Tag="playback_general" IsExpanded="True" SelectsOnInvoked="True">
+                <NavigationViewItem Content="Interface" Tag="iface_appearance" IsExpanded="True" SelectsOnInvoked="True">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7F4;" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="Appearance" Tag="iface_appearance" />
+                        <NavigationViewItem Content="Toolbar" Tag="iface_toolbar" />
+                        <NavigationViewItem Content="Input" Tag="iface_input" />
+                    </NavigationViewItem.MenuItems>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Playback" Tag="playback_main" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xEC4A;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.MenuItems>
-                        <NavigationViewItem Content="General" Tag="playback_general" />
-                        <NavigationViewItem Content="DVD" Tag="playback_dvd" />
-                        <NavigationViewItem Content="Output" Tag="playback_output" />
-                        <NavigationViewItem Content="Shaders" Tag="playback_shaders" />
-                        <NavigationViewItem Content="Fullscreen" Tag="playback_fullscreen" />
+                        <NavigationViewItem Content="Playback" Tag="playback_main" />
                         <NavigationViewItem Content="Capture" Tag="playback_capture" />
                     </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Internal Filters" Tag="internal_general" IsExpanded="True" SelectsOnInvoked="True">
+                <NavigationViewItem Content="Video" Tag="video_main" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE9F3;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.MenuItems>
-                        <NavigationViewItem Content="General" Tag="internal_general" />
-                        <NavigationViewItem Content="Audio Switcher" Tag="internal_audio" />
+                        <NavigationViewItem Content="Video" Tag="video_main" />
                     </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="External Filters" Tag="external_filters">
+                <NavigationViewItem Content="Audio" Tag="audio_main" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE74C;" />
+                        <FontIcon Glyph="&#xE720;" />
                     </NavigationViewItem.Icon>
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="Audio" Tag="audio_main" />
+                    </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Subtitles" Tag="subtitles_general" IsExpanded="True" SelectsOnInvoked="True">
+                <NavigationViewItem Content="Subtitles" Tag="subs_main" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xED1E;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.MenuItems>
-                        <NavigationViewItem Content="General" Tag="subtitles_general" />
-                        <NavigationViewItem Content="Default Style" Tag="subtitles_style" />
-                        <NavigationViewItem Content="Misc" Tag="subtitles_misc" />
-                        <NavigationViewItem Content="AI Subtitles &amp; Chapters" Tag="subtitles_ai" />
+                        <NavigationViewItem Content="Subtitles" Tag="subs_main" />
+                        <NavigationViewItem Content="AI subtitles" Tag="subs_ai" />
                     </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Tweaks" Tag="tweaks">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE9E9;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Miscellaneous" Tag="miscellaneous">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE712;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Advanced" Tag="advanced">
+                <NavigationViewItem Content="Advanced" Tag="adv_tuning" IsExpanded="True" SelectsOnInvoked="True">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE713;" />
                     </NavigationViewItem.Icon>
+                    <NavigationViewItem.MenuItems>
+                        <NavigationViewItem Content="Tuning" Tag="adv_tuning" />
+                        <NavigationViewItem Content="About" Tag="about" />
+                    </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
@@ -108,7 +109,7 @@
                 <StackPanel Spacing="12" MaxWidth="760" HorizontalAlignment="Stretch">
                     <TextBlock
                         x:Name="SectionTitleText"
-                        Text="Player &gt; General"
+                        Text="General &gt; General"
                         Style="{StaticResource TitleTextBlockStyle}"
                         Margin="0,0,0,4" />
 
@@ -122,17 +123,5 @@
                 </StackPanel>
             </ScrollViewer>
         </NavigationView>
-
-        <Border
-            Grid.Row="2"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="0,1,0,0"
-            Padding="16,10">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button x:Name="OkButton" Content="OK" Style="{StaticResource AccentButtonStyle}" MinWidth="84" Click="Ok_Click" />
-                <Button x:Name="CancelButton" Content="Cancel" MinWidth="84" Click="Cancel_Click" />
-                <Button x:Name="ApplyButton" Content="Apply" MinWidth="84" Click="Apply_Click" />
-            </StackPanel>
-        </Border>
     </Grid>
 </Window>

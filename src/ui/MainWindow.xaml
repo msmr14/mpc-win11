@@ -19,7 +19,7 @@
             PaneBackground="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
 
             <SplitView.Content>
-                <Grid x:Name="VideoViewportGrid" Background="Transparent" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged">
+                <Grid x:Name="VideoViewportGrid" Background="Transparent" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged" PointerPressed="VideoViewportGrid_PointerPressed">
                     <Grid.ContextFlyout>
                         <MenuFlyout>
                             <MenuFlyoutItem Text="Play / Pause" Click="PlayPause_Click">

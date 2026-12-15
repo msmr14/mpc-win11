@@ -23,6 +23,7 @@ namespace winrt::MpcWin11::implementation
         void VideoViewportGrid_Tapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const& e);
         void VideoViewportGrid_DoubleTapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
         void VideoViewportGrid_PointerWheelChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void VideoViewportGrid_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void TransportDock_PointerEntered(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void TransportDock_PointerExited(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void SeekBarContainer_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
@@ -95,6 +96,7 @@ namespace winrt::MpcWin11::implementation
         void ApplySettings(bool applyWindowGeometry = false);
         void RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang);
         void SaveCurrentSettings();
+        void CheckPauseWhenMinimized();
         void RefreshPlaylistView();
         void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);
         void InitializeNativeMediaPlayer();
@@ -161,6 +163,7 @@ namespace winrt::MpcWin11::implementation
         bool m_isUpdatingVolumeSlider{ false };
         bool m_isFullscreen{ false };
         bool m_isMuted{ false };
+        bool m_pausedWhenMinimized{ false };
         std::wstring m_currentMediaPath;
         double m_lastPositionSeconds{ 0.0 };
         double m_durationSeconds{ 0.0 };
