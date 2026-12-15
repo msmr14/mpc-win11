@@ -970,6 +970,10 @@ namespace winrt::MpcWin11::implementation
         {
             m_singleTapTimer.Stop();
         }
+        if (m_statsTimer)
+        {
+            m_statsTimer.Stop();
+        }
         SaveCurrentSettings();
         if (m_settingsWindow)
         {
@@ -1467,6 +1471,11 @@ namespace winrt::MpcWin11::implementation
                 Stop_Click(nullptr, nullptr);
                 e.Handled(true);
             }
+            else if (!alt)
+            {
+                if (m_backend) m_backend->CycleTrack(L"sub");
+                e.Handled(true);
+            }
             break;
         case VirtualKey::L:
             if (ctrl)
@@ -1489,11 +1498,128 @@ namespace winrt::MpcWin11::implementation
                 e.Handled(true);
             }
             break;
+        case VirtualKey::F5:
+            SaveImage_Click(nullptr, nullptr);
+            e.Handled(true);
+            break;
+        case VirtualKey::F10:
+            if (shift)
+            {
+                MediaInfo_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::J:
+            if (ctrl)
+            {
+                ToggleDisplayStats_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::V:
+            if (!ctrl && !alt)
+            {
+                ToggleVsr_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::W:
+            if (!ctrl && !alt)
+            {
+                if (m_backend) m_backend->ToggleSubtitlesVisibility();
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::Back:
+            SetPlaybackRate(1.0);
+            e.Handled(true);
+            break;
+        case VirtualKey::R:
+            if (alt)
+            {
+                m_videoRotate = (m_videoRotate + 90) % 360;
+                if (m_backend) m_backend->SetVideoRotate(m_videoRotate);
+                ShowInfoBar(InfoBarSeverity::Informational, L"Rotate", hstring{ std::to_wstring(m_videoRotate) + L" deg" });
+                e.Handled(true);
+            }
+            else if (ctrl)
+            {
+                m_videoZoom = 0.0;
+                m_videoRotate = 0;
+                SetPlaybackRate(1.0);
+                if (m_backend)
+                {
+                    m_backend->SetVideoZoom(0.0);
+                    m_backend->SetVideoRotate(0);
+                    m_backend->SetAspectRatio(L"");
+                    m_backend->ClearAbLoop();
+                }
+                ShowInfoBar(InfoBarSeverity::Informational, L"Reset", L"Zoom, rotation, aspect ratio, speed, and A-B loop reset.");
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::F1:
+            m_settingsStore.Data().SubtitleDelayMs -= 100;
+            if (m_backend) m_backend->SetSubtitleDelayMs(m_settingsStore.Data().SubtitleDelayMs);
+            ShowInfoBar(InfoBarSeverity::Informational, L"Subtitle delay", hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + L" ms" });
+            e.Handled(true);
+            break;
+        case VirtualKey::F2:
+            m_settingsStore.Data().SubtitleDelayMs += 100;
+            if (m_backend) m_backend->SetSubtitleDelayMs(m_settingsStore.Data().SubtitleDelayMs);
+            ShowInfoBar(InfoBarSeverity::Informational, L"Subtitle delay", hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + L" ms" });
+            e.Handled(true);
+            break;
+        case VirtualKey::Add:
+            m_settingsStore.Data().AudioDelayMs += 50;
+            if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
+            ShowInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+            e.Handled(true);
+            break;
+        case VirtualKey::Subtract:
+            m_settingsStore.Data().AudioDelayMs -= 50;
+            if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
+            ShowInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+            e.Handled(true);
+            break;
+        case VirtualKey::NumberPad9:
+            ZoomIn_Click(nullptr, nullptr);
+            e.Handled(true);
+            break;
+        case VirtualKey::NumberPad1:
+            ZoomOut_Click(nullptr, nullptr);
+            e.Handled(true);
+            break;
+        case VirtualKey::NumberPad5:
+            ZoomReset_Click(nullptr, nullptr);
+            e.Handled(true);
+            break;
+        case VirtualKey::Number1:
+            if (ctrl)
+            {
+                ToggleSeekBarItem().IsChecked(!ToggleSeekBarItem().IsChecked());
+                ToggleSeekBar_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::Number2:
+            if (ctrl)
+            {
+                ToggleControlsItem().IsChecked(!ToggleControlsItem().IsChecked());
+                ToggleControls_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
         case VirtualKey::A:
             if (ctrl)
             {
                 ToggleOnTopItem().IsChecked(!ToggleOnTopItem().IsChecked());
                 ToggleOnTop_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            else if (!alt)
+            {
+                if (m_backend) m_backend->CycleTrack(L"audio");
                 e.Handled(true);
             }
             break;
@@ -1540,7 +1666,27 @@ namespace winrt::MpcWin11::implementation
             }
             break;
         default:
+        {
+            int vk = static_cast<int>(e.Key());
+            if (vk == VK_OEM_4) { AbLoopSetA_Click(nullptr, nullptr); e.Handled(true); }
+            else if (vk == VK_OEM_6) { AbLoopSetB_Click(nullptr, nullptr); e.Handled(true); }
+            else if (vk == VK_OEM_5) { AbLoopClear_Click(nullptr, nullptr); e.Handled(true); }
+            else if (vk == VK_OEM_PLUS && !ctrl)
+            {
+                m_settingsStore.Data().AudioDelayMs += 50;
+                if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
+                ShowInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+                e.Handled(true);
+            }
+            else if (vk == VK_OEM_MINUS && !ctrl)
+            {
+                m_settingsStore.Data().AudioDelayMs -= 50;
+                if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
+                ShowInfoBar(InfoBarSeverity::Informational, L"Audio delay", hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + L" ms" });
+                e.Handled(true);
+            }
             break;
+        }
         }
     }
 
@@ -1935,6 +2081,59 @@ namespace winrt::MpcWin11::implementation
         ShowInfoBar(InfoBarSeverity::Informational, L"A-B Loop", L"A-B loop cleared.");
     }
 
+    void MainWindow::ToggleDisplayStats_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        m_statsMode = (m_statsMode + 1) % 3;
+        if (m_statsMode == 0)
+        {
+            StatsOverlayCard().Visibility(Visibility::Collapsed);
+            if (m_statsTimer) m_statsTimer.Stop();
+            return;
+        }
+
+        std::wstring text = m_backend
+            ? m_backend->GetDisplayStatsOverlay(m_statsMode == 2)
+            : L"Display Stats: Media Foundation active";
+        StatsOverlayText().Text(hstring{ text });
+        StatsOverlayCard().Visibility(Visibility::Visible);
+
+        if (!m_statsTimer)
+        {
+            m_statsTimer = DispatcherTimer{};
+            m_statsTimer.Interval(std::chrono::milliseconds(500));
+            auto weak = get_weak();
+            m_statsTimer.Tick([weak](IInspectable const&, IInspectable const&)
+            {
+                if (auto strong = weak.get())
+                {
+                    if (strong->m_statsMode != 0)
+                    {
+                        std::wstring t = strong->m_backend
+                            ? strong->m_backend->GetDisplayStatsOverlay(strong->m_statsMode == 2)
+                            : L"Display Stats: Media Foundation active";
+                        strong->StatsOverlayText().Text(hstring{ t });
+                    }
+                }
+            });
+        }
+        m_statsTimer.Start();
+    }
+
+    void MainWindow::ToggleVsr_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        bool next = !m_settingsStore.Data().EnableNvidiaVsr;
+        m_settingsStore.Data().EnableNvidiaVsr = next;
+        m_settingsStore.Save();
+        if (m_backend)
+        {
+            m_backend->SetNvidiaVsrEnabled(next);
+        }
+        ShowInfoBar(
+            next ? InfoBarSeverity::Success : InfoBarSeverity::Informational,
+            L"NVIDIA RTX VSR",
+            next ? L"RTX Video Super Resolution enabled (@vsr d3d11vpp BGRA)." : L"RTX Video Super Resolution disabled.");
+    }
+
     void MainWindow::MediaInfo_Click(IInspectable const&, RoutedEventArgs const&)
     {
         TextBox infoBox;
@@ -2079,8 +2278,18 @@ namespace winrt::MpcWin11::implementation
     {
         if (!m_settingsWindow)
         {
-            m_settingsWindow = make<SettingsWindow>();
+            auto settingsImpl = make_self<SettingsWindow>();
             auto weak = get_weak();
+            settingsImpl->SetOnSettingsApplied([weak]()
+            {
+                if (auto strong = weak.get())
+                {
+                    strong->m_settingsStore.Load();
+                    strong->m_settingsStore.LoadPositions();
+                    strong->ApplySettings(false);
+                }
+            });
+            m_settingsWindow = *settingsImpl;
             m_settingsWindow.Closed([weak](IInspectable const&, WindowEventArgs const&)
             {
                 if (auto strong = weak.get())

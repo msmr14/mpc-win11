@@ -43,34 +43,55 @@ namespace MpcWin11::Playback
         {
             return;
         }
+        // Always cleanly remove any prior @vsr filter first using mpv's vf command API
+        mpv_command_string(m_mpv, "vf remove @vsr");
+        if (!enabled)
+        {
+            mpv_command_string(m_mpv, "vf clr \"\"");
+            return;
+        }
+
         // Native NVIDIA RTX Video Super Resolution via Direct3D 11 video processor (d3d11vpp)
         // format=bgra matches MPC Video Renderer RGB VideoProcessorBlt target so NVIDIA's
         // driver renders both RTX VSR upscaling and the native VSR status indicator.
-        if (enabled)
+        mpv_set_property_string(m_mpv, "hwdec", "d3d11va");
+
+        int64_t w = 0, h = 0;
+        mpv_get_property(m_mpv, "video-params/w", MPV_FORMAT_INT64, &w);
+        mpv_get_property(m_mpv, "video-params/h", MPV_FORMAT_INT64, &h);
+
+        if (w >= 3840 || h >= 2160)
         {
-            mpv_set_property_string(m_mpv, "hwdec", "d3d11va");
-            int64_t w = 0, h = 0;
-            mpv_get_property(m_mpv, "video-params/w", MPV_FORMAT_INT64, &w);
-            mpv_get_property(m_mpv, "video-params/h", MPV_FORMAT_INT64, &h);
-            if (w >= 3840 || h >= 2160)
+            // Already 4K+: bypass VSR (NVIDIA VSR hard ceiling is 3840x2160)
+            return;
+        }
+
+        double scale = 2.0;
+        if (w > 0 && h > 0)
+        {
+            // Compute clean scale factor within NVIDIA's 4K ceiling (3840x2160)
+            double maxScaleW = 3840.0 / static_cast<double>(w);
+            double maxScaleH = 2160.0 / static_cast<double>(h);
+            double ceiling = (maxScaleW < maxScaleH) ? maxScaleW : maxScaleH;
+
+            // Match display/viewport target if larger than source, else use a crisp 1.5x-2.0x factor
+            double targetW = static_cast<double>(m_viewWidth > 0 ? m_viewWidth : 1920);
+            double targetH = static_cast<double>(m_viewHeight > 0 ? m_viewHeight : 1080);
+            double fitScale = (targetW / static_cast<double>(w) > targetH / static_cast<double>(h))
+                ? (targetW / static_cast<double>(w))
+                : (targetH / static_cast<double>(h));
+            if (fitScale < 1.5) fitScale = 1.5;
+            if (fitScale > 2.0) fitScale = 2.0;
+            scale = (fitScale < ceiling) ? fitScale : ceiling;
+            if (scale <= 1.05)
             {
-                // Already 4K+: bypass VSR (NVIDIA VSR hard ceiling is 3840x2160)
-                mpv_set_property_string(m_mpv, "vf", "");
-            }
-            else if (w > 1920 || h > 1080)
-            {
-                // 1440p or portrait 1080p: scale=1.5 stays within NVIDIA 4K limit
-                mpv_set_property_string(m_mpv, "vf", "d3d11vpp=scale=1.5:scaling-mode=nvidia:format=bgra");
-            }
-            else
-            {
-                mpv_set_property_string(m_mpv, "vf", "d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
+                return;
             }
         }
-        else
-        {
-            mpv_set_property_string(m_mpv, "vf", "");
-        }
+
+        char cmd[192] = {};
+        std::snprintf(cmd, sizeof(cmd), "vf set \"@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:format=bgra\"", scale);
+        mpv_command_string(m_mpv, cmd);
 #else
         (void)enabled;
 #endif
@@ -176,7 +197,7 @@ namespace MpcWin11::Playback
         mpv_set_option_string(m_mpv, "d3d11-composition-size", "1280x720");
         mpv_set_option_string(m_mpv, "force-window", "yes");
         mpv_set_option_string(m_mpv, "hwdec", "d3d11va");
-        mpv_set_option_string(m_mpv, "vf", "d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
+        mpv_set_option_string(m_mpv, "vf", "@vsr:d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "idle", "yes");
 
@@ -428,6 +449,8 @@ namespace MpcWin11::Playback
         {
             return;
         }
+        m_viewWidth = pixelWidth;
+        m_viewHeight = pixelHeight;
 #ifdef MPC_HAS_LIBMPV
         if (m_mpv)
         {
@@ -693,6 +716,111 @@ namespace MpcWin11::Playback
         if (!m_mpv) return;
         mpv_set_property_string(m_mpv, "ab-loop-a", "no");
         mpv_set_property_string(m_mpv, "ab-loop-b", "no");
+#endif
+    }
+
+    void MpvBackend::CycleTrack(const std::wstring& kind)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        if (kind == L"audio") mpv_command_string(m_mpv, "cycle audio");
+        else if (kind == L"sub") mpv_command_string(m_mpv, "cycle sub");
+        else if (kind == L"video") mpv_command_string(m_mpv, "cycle video");
+#else
+        (void)kind;
+#endif
+    }
+
+    void MpvBackend::ToggleSubtitlesVisibility()
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        mpv_command_string(m_mpv, "cycle sub-visibility");
+#endif
+    }
+
+    std::wstring MpvBackend::GetDisplayStatsOverlay(bool compact) const
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return L"Display Stats: No active playback";
+
+        auto getStr = [&](const char* prop) -> std::wstring
+        {
+            char* s = mpv_get_property_string(m_mpv, prop);
+            if (!s) return L"-";
+            std::wstring res = Utf8ToWide(s);
+            mpv_free(s);
+            return res.empty() ? L"-" : res;
+        };
+        auto getInt = [&](const char* prop) -> int64_t
+        {
+            int64_t v = 0;
+            mpv_get_property(m_mpv, prop, MPV_FORMAT_INT64, &v);
+            return v;
+        };
+        auto getDbl = [&](const char* prop) -> double
+        {
+            double v = 0.0;
+            mpv_get_property(m_mpv, prop, MPV_FORMAT_DOUBLE, &v);
+            return v;
+        };
+
+        int64_t inW = getInt("video-params/w");
+        int64_t inH = getInt("video-params/h");
+        int64_t outW = getInt("video-out-params/w");
+        int64_t outH = getInt("video-out-params/h");
+        double vFps = getDbl("estimated-vf-fps");
+        if (vFps <= 0.0) vFps = getDbl("container-fps");
+        double dFps = getDbl("display-fps");
+        double avsync = getDbl("avsync") * 1000.0;
+        int64_t dropVo = getInt("frame-drop-count");
+        int64_t dropDec = getInt("decoder-frame-drop-count");
+        int64_t mistimed = getInt("mistimed-frame-count");
+        double cacheSec = getDbl("demuxer-cache-duration");
+        double vBitrate = getDbl("video-bitrate") / 1000.0;
+        double aBitrate = getDbl("audio-bitrate") / 1000.0;
+        int64_t aRate = getInt("audio-params/samplerate");
+        int64_t aCh = getInt("audio-params/channel-count");
+
+        std::wstring vCodec = getStr("video-codec");
+        std::wstring aCodec = getStr("audio-codec-name");
+        std::wstring hwdec = getStr("hwdec-current");
+        std::wstring pixfmt = getStr("video-out-params/hw-pixelformat");
+        if (pixfmt == L"-") pixfmt = getStr("video-out-params/pixelformat");
+        std::wstring vf = getStr("vf");
+        std::wstring primaries = getStr("video-params/primaries");
+        std::wstring gamma = getStr("video-params/gamma");
+
+        wchar_t buf[1024] = {};
+        if (compact)
+        {
+            swprintf_s(buf,
+                L"Frame: %lldx%lld -> %lldx%lld (%ls) | %.2f fps (Display %.1f Hz)\n"
+                L"HWDec: %ls | VSR: %ls | Dropped: %lld (VO) / %lld (Dec) | Sync: %+.1f ms",
+                inW, inH, outW, outH, pixfmt.c_str(), vFps, dFps,
+                hwdec.c_str(), (vf.find(L"nvidia") != std::wstring::npos ? L"RTX VSR Active" : L"Off"),
+                dropVo, dropDec, avsync);
+            return buf;
+        }
+
+        swprintf_s(buf,
+            L"Renderer: libmpv gpu-next (D3D11 Composition / libplacebo)\n"
+            L"Video: %ls | %lldx%lld -> %lldx%lld (%ls) | %.0f kbps\n"
+            L"Color: %ls / %ls | HWDec: %ls\n"
+            L"RTX VSR: %ls (%ls)\n"
+            L"Framerate: %.3f fps | Display: %.2f Hz | A-V Sync: %+.2f ms\n"
+            L"Frames: Dropped %lld (VO) / %lld (Dec) | Mistimed: %lld | Cache: %.1fs\n"
+            L"Audio: %ls | %lld Hz | %lld ch | %.0f kbps",
+            vCodec.c_str(), inW, inH, outW, outH, pixfmt.c_str(), vBitrate,
+            primaries.c_str(), gamma.c_str(), hwdec.c_str(),
+            (vf.find(L"nvidia") != std::wstring::npos ? L"Active" : L"Off"), vf.c_str(),
+            vFps, dFps, avsync,
+            dropVo, dropDec, mistimed, cacheSec,
+            aCodec.c_str(), aRate, aCh, aBitrate);
+        return buf;
+#else
+        (void)compact;
+        return L"Display Stats require libmpv backend";
 #endif
     }
 

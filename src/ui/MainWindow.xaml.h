@@ -68,6 +68,8 @@ namespace winrt::MpcWin11::implementation
         void AbLoopSetA_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void AbLoopSetB_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void AbLoopClear_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void ToggleDisplayStats_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void ToggleVsr_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void About_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
 
         // Sliders
@@ -117,10 +119,13 @@ namespace winrt::MpcWin11::implementation
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_positionTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_autoHideTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_singleTapTimer{ nullptr };
+        winrt::Microsoft::UI::Xaml::DispatcherTimer m_statsTimer{ nullptr };
         HIMAGELIST m_thumbImageList{ nullptr };
         HWND m_subclassedHwnd{ nullptr };
         double m_playbackRate{ 1.0 };
         double m_videoZoom{ 0.0 };
+        int32_t m_videoRotate{ 0 };
+        int32_t m_statsMode{ 0 }; // 0=Off, 1=Full, 2=Compact
         double m_abLoopA{ -1.0 };
         double m_abLoopB{ -1.0 };
         bool m_pendingMpvResume{ false };
