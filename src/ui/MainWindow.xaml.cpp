@@ -5,6 +5,7 @@
 #endif
 
 #include "SettingsWindow.xaml.h"
+#include "../core/Localization.h"
 #include "../playback/MpvBackend.h"
 #include "../playback/MfFallbackBackend.h"
 #include "../../resource.h"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <thread>
 
 using namespace winrt;
 using namespace Microsoft::UI;
@@ -974,6 +976,10 @@ namespace winrt::MpcWin11::implementation
         ToggleCaptionMenuItem().IsChecked(settings.ShowLegacyMenuBar);
         MainMenuBar().Visibility(settings.ShowLegacyMenuBar ? Visibility::Visible : Visibility::Collapsed);
 
+        // Apply native Windows 11 system / user localization
+        ::MpcWin11::Core::Localization::SetLanguage(settings.UiLanguage);
+        ApplyLocalization();
+
         // Process priority
         SetPriorityClass(GetCurrentProcess(), settings.HighProcessPriority ? ABOVE_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
 
@@ -1769,7 +1775,12 @@ namespace winrt::MpcWin11::implementation
             }
             break;
         case VirtualKey::S:
-            if (ctrl)
+            if (ctrl && shift)
+            {
+                AiPipeline_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            else if (ctrl)
             {
                 Stop_Click(nullptr, nullptr);
                 e.Handled(true);
@@ -2513,6 +2524,292 @@ namespace winrt::MpcWin11::implementation
             next ? InfoBarSeverity::Success : InfoBarSeverity::Informational,
             L"NVIDIA RTX VSR",
             next ? L"RTX Video Super Resolution enabled (@vsr d3d11vpp BGRA)." : L"RTX Video Super Resolution disabled.");
+    }
+
+    void MainWindow::ApplyLocalization()
+    {
+        using ::MpcWin11::Core::L10n;
+        PlaylistHeaderText().Text(hstring{ L10n("playlist") });
+        DockVideoTrackSubMenu().Text(hstring{ L10n("video_track") });
+        DockAudioTrackSubMenu().Text(hstring{ L10n("audio_track") });
+        DockSubtitleTrackSubMenu().Text(hstring{ L10n("subtitles") });
+        DockChaptersSubMenu().Text(hstring{ L10n("chapters") });
+        DockAudioDeviceSubMenu().Text(hstring{ L10n("audio_device") });
+        DockLoadSubItem().Text(hstring{ L10n("load_sub") });
+        DockAiSubtitlesItem().Text(hstring{ L10n("ai_subtitles") });
+        MenuAiSubtitlesItem().Text(hstring{ L10n("ai_subtitles") });
+        ToolTipService::SetToolTip(TracksButton(), box_value(hstring{ L10n("tracks_subs") }));
+        ToolTipService::SetToolTip(PlayPauseButton(), box_value(hstring{ L10n("play_pause") + L" (Space)" }));
+        ToolTipService::SetToolTip(PrevButton(), box_value(hstring{ L10n("previous") + L" (Page Up)" }));
+        ToolTipService::SetToolTip(NextButton(), box_value(hstring{ L10n("next") + L" (Page Down)" }));
+        ToolTipService::SetToolTip(MuteToggle(), box_value(hstring{ L10n("mute") + L" (M)" }));
+        ToolTipService::SetToolTip(PlaylistToggle(), box_value(hstring{ L10n("playlist") + L" (Ctrl+7)" }));
+        ToolTipService::SetToolTip(FullscreenToggle(), box_value(hstring{ L10n("fullscreen") + L" (F / Alt+Enter)" }));
+    }
+
+    void MainWindow::AiPipeline_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        using ::MpcWin11::Core::L10n;
+        if (m_currentMediaPath.empty() || m_currentMediaPath.find(L"://") != std::wstring::npos)
+        {
+            ShowInfoBar(InfoBarSeverity::Warning, hstring{ L10n("ai_title") }, hstring{ L10n("ai_no_media") });
+            return;
+        }
+
+        auto const& s = m_settingsStore.Data();
+        StackPanel panel;
+        panel.Spacing(10);
+        panel.MinWidth(380);
+
+        CheckBox cbAsr;
+        cbAsr.Content(box_value(L"Subtitles ASR (Parakeet TDT 0.6B v3 INT8 + Silero VAD)"));
+        cbAsr.IsChecked(true);
+        panel.Children().Append(cbAsr);
+
+        CheckBox cbTranslate;
+        cbTranslate.Content(box_value(L"Translate subtitles (Hy-MT2-1.8B Q4_K_M GGUF)"));
+        cbTranslate.IsChecked(s.AiTranslateSubtitles);
+        panel.Children().Append(cbTranslate);
+
+        CheckBox cbChapters;
+        cbChapters.Content(box_value(L"Generate chapters / timecodes (Qwen3.5-4B GGUF)"));
+        cbChapters.IsChecked(s.AiGenerateChapters);
+        panel.Children().Append(cbChapters);
+
+        CheckBox cbTranscript;
+        cbTranscript.Content(box_value(L"Export timestamped transcript (.transcript.txt)"));
+        cbTranscript.IsChecked(s.AiExportTranscript);
+        panel.Children().Append(cbTranscript);
+
+        ComboBox langCombo;
+        langCombo.Header(box_value(L"Target language"));
+        langCombo.HorizontalAlignment(HorizontalAlignment::Stretch);
+        const std::vector<std::pair<std::wstring, std::wstring>> langs = {
+            { L"Auto (" + ::MpcWin11::Core::Localization::CurrentLanguageCode() + L")", L"auto" },
+            { L"Русский (ru)", L"ru" },
+            { L"English (en)", L"en" },
+            { L"Українська (uk)", L"uk" },
+            { L"Deutsch (de)", L"de" },
+            { L"Français (fr)", L"fr" },
+            { L"Español (es)", L"es" },
+            { L"中文 (zh)", L"zh" },
+            { L"日本語 (ja)", L"ja" }
+        };
+        int32_t sel = 0;
+        for (size_t i = 0; i < langs.size(); ++i)
+        {
+            ComboBoxItem item;
+            item.Content(box_value(hstring{ langs[i].first }));
+            item.Tag(box_value(hstring{ langs[i].second }));
+            langCombo.Items().Append(item);
+            if (langs[i].second == s.AiTargetLanguage) sel = static_cast<int32_t>(i);
+        }
+        langCombo.SelectedIndex(sel);
+        panel.Children().Append(langCombo);
+
+        ContentDialog dialog;
+        dialog.XamlRoot(RootGrid().XamlRoot());
+        dialog.Title(box_value(hstring{ L10n("ai_title") }));
+        dialog.Content(panel);
+        dialog.PrimaryButtonText(hstring{ L10n("ai_start") });
+        dialog.CloseButtonText(hstring{ L10n("cancel") });
+        dialog.DefaultButton(ContentDialogButton::Primary);
+
+        auto weak = get_weak();
+        dialog.PrimaryButtonClick([weak, cbAsr, cbTranslate, cbChapters, cbTranscript, langCombo](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
+        {
+            auto strong = weak.get();
+            if (!strong) return;
+            std::wstring lang = ::MpcWin11::Core::Localization::CurrentLanguageCode();
+            if (auto item = langCombo.SelectedItem().try_as<ComboBoxItem>())
+            {
+                if (auto tag = item.Tag().try_as<hstring>())
+                {
+                    std::wstring t{ tag->c_str() };
+                    if (t != L"auto") lang = t;
+                }
+            }
+            strong->RunAiPipelineAsync(
+                cbAsr.IsChecked().Value(),
+                cbTranslate.IsChecked().Value(),
+                cbChapters.IsChecked().Value(),
+                cbTranscript.IsChecked().Value(),
+                lang);
+        });
+        dialog.ShowAsync();
+    }
+
+    void MainWindow::RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang)
+    {
+        wchar_t exeBuf[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
+        std::filesystem::path scriptPath = std::filesystem::path(exeBuf).parent_path() / L"scripts" / L"ai_pipeline.py";
+
+        std::wstring cmd = L"python -u \"" + scriptPath.wstring() + L"\" --input \"" + m_currentMediaPath + L"\"";
+        if (doAsr) cmd += L" --asr";
+        if (doTranslate) cmd += L" --translate";
+        if (doChapters) cmd += L" --chapters";
+        if (doTranscript) cmd += L" --transcript";
+        cmd += L" --target-lang " + targetLang;
+        cmd += L" --device " + (m_settingsStore.Data().AiComputeDevice.empty() ? L"cuda" : m_settingsStore.Data().AiComputeDevice);
+        if (!m_settingsStore.Data().AiTranscriptDirectory.empty())
+        {
+            cmd += L" --transcript-dir \"" + m_settingsStore.Data().AiTranscriptDirectory + L"\"";
+        }
+
+        ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("ai_running") }, L"Starting local Windows AI pipeline...");
+
+        auto weak = get_weak();
+        auto dispatcher = DispatcherQueue();
+        std::thread([weak, dispatcher, cmd]()
+        {
+            SECURITY_ATTRIBUTES sa{};
+            sa.nLength = sizeof(sa);
+            sa.bInheritHandle = TRUE;
+            HANDLE hRead = nullptr, hWrite = nullptr;
+            if (!CreatePipe(&hRead, &hWrite, &sa, 0)) return;
+            SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+
+            STARTUPINFOW si{};
+            si.cb = sizeof(si);
+            si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+            si.hStdOutput = hWrite;
+            si.hStdError = hWrite;
+            si.wShowWindow = SW_HIDE;
+
+            PROCESS_INFORMATION pi{};
+            std::wstring mutableCmd = cmd;
+            BOOL ok = CreateProcessW(nullptr, mutableCmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+            CloseHandle(hWrite);
+
+            if (!ok)
+            {
+                CloseHandle(hRead);
+                if (dispatcher)
+                {
+                    dispatcher.TryEnqueue([weak]()
+                    {
+                        if (auto strong = weak.get())
+                        {
+                            strong->ShowInfoBar(InfoBarSeverity::Error, L"AI Pipeline error", L"Failed to launch python scripts/ai_pipeline.py.");
+                        }
+                    });
+                }
+                return;
+            }
+
+            std::string buffer;
+            char chunk[1024];
+            DWORD bytesRead = 0;
+            std::vector<::MpcWin11::Playback::ChapterInfo> aiChapters;
+            std::wstring lastSubtitle;
+            std::wstring lastTranscript;
+            std::wstring lastError;
+
+            auto processLine = [&](std::string const& line)
+            {
+                auto toWide = [](std::string const& u8) -> std::wstring
+                {
+                    if (u8.empty()) return {};
+                    int n = MultiByteToWideChar(CP_UTF8, 0, u8.c_str(), static_cast<int>(u8.size()), nullptr, 0);
+                    if (n <= 0) return {};
+                    std::wstring w(static_cast<size_t>(n), L'\0');
+                    MultiByteToWideChar(CP_UTF8, 0, u8.c_str(), static_cast<int>(u8.size()), w.data(), n);
+                    return w;
+                };
+
+                if (line.rfind("PROGRESS:", 0) == 0)
+                {
+                    auto sep = line.find('|', 9);
+                    std::wstring msg = toWide(sep != std::string::npos ? line.substr(sep + 1) : line.substr(9));
+                    if (dispatcher)
+                    {
+                        dispatcher.TryEnqueue([weak, msg]()
+                        {
+                            if (auto strong = weak.get())
+                            {
+                                strong->ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("ai_running") }, hstring{ msg });
+                            }
+                        });
+                    }
+                }
+                else if (line.rfind("SUBTITLE:", 0) == 0)
+                {
+                    lastSubtitle = toWide(line.substr(9));
+                }
+                else if (line.rfind("TRANSCRIPT:", 0) == 0)
+                {
+                    lastTranscript = toWide(line.substr(11));
+                }
+                else if (line.rfind("CHAPTER:", 0) == 0)
+                {
+                    auto sep = line.find('|', 8);
+                    if (sep != std::string::npos)
+                    {
+                        ::MpcWin11::Playback::ChapterInfo ch{};
+                        ch.Index = static_cast<int32_t>(aiChapters.size());
+                        try { ch.TimeSeconds = std::stod(line.substr(8, sep - 8)); } catch (...) {}
+                        ch.Title = toWide(line.substr(sep + 1));
+                        aiChapters.push_back(std::move(ch));
+                    }
+                }
+                else if (line.rfind("ERROR:", 0) == 0)
+                {
+                    lastError = toWide(line.substr(6));
+                }
+            };
+
+            while (ReadFile(hRead, chunk, sizeof(chunk) - 1, &bytesRead, nullptr) && bytesRead > 0)
+            {
+                chunk[bytesRead] = '\0';
+                buffer += chunk;
+                size_t nl = 0;
+                while ((nl = buffer.find('\n')) != std::string::npos)
+                {
+                    std::string line = buffer.substr(0, nl);
+                    if (!line.empty() && line.back() == '\r') line.pop_back();
+                    buffer.erase(0, nl + 1);
+                    if (!line.empty()) processLine(line);
+                }
+            }
+
+            WaitForSingleObject(pi.hProcess, INFINITE);
+            DWORD exitCode = 1;
+            GetExitCodeProcess(pi.hProcess, &exitCode);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            CloseHandle(hRead);
+
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, exitCode, lastSubtitle, lastTranscript, lastError, aiChapters = std::move(aiChapters)]()
+                {
+                    auto strong = weak.get();
+                    if (!strong) return;
+                    if (exitCode == 0)
+                    {
+                        if (!lastSubtitle.empty())
+                        {
+                            if (strong->m_useNativeMediaPlayer) strong->AttachExternalSubtitleToNativePlayer(lastSubtitle);
+                            else if (strong->m_backend) strong->m_backend->LoadExternalSubtitle(lastSubtitle);
+                        }
+                        if (!aiChapters.empty())
+                        {
+                            strong->UpdateChaptersUi(aiChapters);
+                        }
+                        std::wstring doneMsg = lastSubtitle.empty() ? L"Completed." : (L"Loaded: " + std::filesystem::path(lastSubtitle).filename().wstring());
+                        if (!lastTranscript.empty()) doneMsg += L" | Transcript saved";
+                        if (!aiChapters.empty()) doneMsg += L" | " + std::to_wstring(aiChapters.size()) + L" chapters";
+                        strong->ShowInfoBar(InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("ai_done") }, hstring{ doneMsg });
+                    }
+                    else
+                    {
+                        strong->ShowInfoBar(InfoBarSeverity::Error, L"AI Pipeline failed",
+                            lastError.empty() ? L"Check Python / ffmpeg / network availability." : hstring{ lastError });
+                    }
+                });
+            }
+        }).detach();
     }
 
     void MainWindow::MediaInfo_Click(IInspectable const&, RoutedEventArgs const&)

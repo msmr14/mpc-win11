@@ -113,6 +113,7 @@
   <!-- Core, Config, and Playback sources -->
   <ItemGroup>
     <ClInclude Include="src\core\CommandDispatcher.h" />
+    <ClInclude Include="src\core\Localization.h" />
     <ClInclude Include="src\core\PlaylistManager.h" />
     <ClInclude Include="src\config\SettingsStore.h" />
     <ClInclude Include="src\playback\IPlaybackBackend.h" />
@@ -135,6 +136,9 @@
       <PrecompiledHeader>Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\core\CommandDispatcher.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\core\Localization.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\core\PlaylistManager.cpp">
@@ -206,5 +210,12 @@
       DestinationFolder="$(OutDir)"
       SkipUnchangedFiles="true"
       Condition="Exists('$(ProjectDir)third_party\libmpv\libmpv-2.dll')" />
+  </Target>
+  <Target Name="_CopyAiPipelineScript" AfterTargets="Build">
+    <Copy
+      SourceFiles="$(ProjectDir)scripts\ai_pipeline.py"
+      DestinationFolder="$(OutDir)scripts\"
+      SkipUnchangedFiles="true"
+      Condition="Exists('$(ProjectDir)scripts\ai_pipeline.py')" />
   </Target>
 </Project>

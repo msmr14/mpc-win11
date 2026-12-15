@@ -35,6 +35,7 @@ namespace MpcWin11::Config
         int32_t DockBottomMargin = 16;
 
         // 3. Player -> User Interface
+        std::wstring UiLanguage = L"auto"; // auto / en / ru / uk / de / fr / es / zh / ja
         int32_t ThemeMode = 0;           // 0=System, 1=Dark, 2=Light
         int32_t BackdropMode = 0;        // 0=MicaAlt, 1=Mica, 2=Acrylic
         bool UseMicaBackdrop = true;
@@ -137,6 +138,15 @@ namespace MpcWin11::Config
         bool SubScaleByWindow = true;
         double SubScaleFactor = 1.0;
         bool SubFixTiming = false;
+
+        // 13b. Subtitles -> AI Subtitles, Translation, Chapters & Transcript
+        std::wstring AiTargetLanguage = L"auto"; // auto (=system lang) / ru / en / de / fr / es / uk / zh / ja
+        std::wstring AiComputeDevice = L"cuda";  // cuda / vulkan / cpu
+        bool AiAutoGenerateOnOpen = false;
+        bool AiTranslateSubtitles = true;
+        bool AiGenerateChapters = true;
+        bool AiExportTranscript = true;
+        std::wstring AiTranscriptDirectory;
 
         // 14. Miscellaneous (Color defaults)
         int32_t ColorBrightness = 0;

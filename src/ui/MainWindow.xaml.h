@@ -73,6 +73,7 @@ namespace winrt::MpcWin11::implementation
         void AbLoopClear_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void ToggleDisplayStats_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void ToggleVsr_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void AiPipeline_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void About_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
 
         // Sliders
@@ -90,7 +91,9 @@ namespace winrt::MpcWin11::implementation
         void ConfigureWindowChrome();
         void InitializeBackend();
         void RegisterCommandHandlers();
+        void ApplyLocalization();
         void ApplySettings(bool applyWindowGeometry = false);
+        void RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang);
         void SaveCurrentSettings();
         void RefreshPlaylistView();
         void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);

@@ -84,6 +84,7 @@
                         <NavigationViewItem Content="General" Tag="subtitles_general" />
                         <NavigationViewItem Content="Default Style" Tag="subtitles_style" />
                         <NavigationViewItem Content="Misc" Tag="subtitles_misc" />
+                        <NavigationViewItem Content="AI Subtitles &amp; Chapters" Tag="subtitles_ai" />
                     </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
                 <NavigationViewItem Content="Tweaks" Tag="tweaks">
@@ -128,9 +129,9 @@
             BorderThickness="0,1,0,0"
             Padding="16,10">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button Content="OK" Style="{StaticResource AccentButtonStyle}" MinWidth="84" Click="Ok_Click" />
-                <Button Content="Cancel" MinWidth="84" Click="Cancel_Click" />
-                <Button Content="Apply" MinWidth="84" Click="Apply_Click" />
+                <Button x:Name="OkButton" Content="OK" Style="{StaticResource AccentButtonStyle}" MinWidth="84" Click="Ok_Click" />
+                <Button x:Name="CancelButton" Content="Cancel" MinWidth="84" Click="Cancel_Click" />
+                <Button x:Name="ApplyButton" Content="Apply" MinWidth="84" Click="Apply_Click" />
             </StackPanel>
         </Border>
     </Grid>

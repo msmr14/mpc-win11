@@ -23,6 +23,7 @@ namespace winrt::MpcWin11::implementation
 
     private:
         void ConfigureWindowChrome();
+        void ApplyLocalizationToChrome();
         void RenderPage(std::wstring const& tag);
         void CommitWorkingCopy();
         void ApplyThemeToWindow(int32_t themeMode);

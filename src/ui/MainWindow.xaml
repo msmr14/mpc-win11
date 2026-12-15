@@ -102,6 +102,7 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock
+                                x:Name="PlaylistHeaderText"
                                 Grid.Column="0"
                                 Text="Playlist"
                                 Style="{StaticResource BodyStrongTextBlockStyle}"
@@ -310,6 +311,7 @@
                         <MenuFlyoutItem Text="(No Chapters)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutItem Text="Load Subtitle File..." KeyboardAcceleratorTextOverride="Ctrl+L" Click="LoadSubtitle_Click" />
+                    <MenuFlyoutItem x:Name="MenuAiSubtitlesItem" Text="AI Subtitles, Translate &amp; Chapters..." KeyboardAcceleratorTextOverride="Ctrl+Shift+S" Click="AiPipeline_Click" />
                     <MenuFlyoutSeparator />
                     <MenuFlyoutItem Text="Go To..." KeyboardAcceleratorTextOverride="Ctrl+G" Click="GoToTime_Click" />
                 </MenuBarItem>
@@ -503,9 +505,14 @@
                                     <MenuFlyoutItem Text="(Default)" IsEnabled="False" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Text="Load External Subtitle..." Click="LoadSubtitle_Click">
+                                <MenuFlyoutItem x:Name="DockLoadSubItem" Text="Load External Subtitle..." Click="LoadSubtitle_Click">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE8E5;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="DockAiSubtitlesItem" Text="AI Subtitles, Translate &amp; Chapters..." Click="AiPipeline_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE945;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                             </MenuFlyout>
