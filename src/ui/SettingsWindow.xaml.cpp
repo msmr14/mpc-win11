@@ -5,6 +5,7 @@
 #endif
 
 #include "../../resource.h"
+#include "../core/Localization.h"
 #include <ShlObj.h>
 #include <shellapi.h>
 #include <cmath>
@@ -23,7 +24,9 @@ namespace winrt::MpcWin11::implementation
         ConfigureWindowChrome();
         m_settingsStore.Load();
         m_working = m_settingsStore.Data();
+        ::MpcWin11::Core::Localization::SetLanguage(m_working.UiLanguage);
         ApplyThemeToWindow(m_working.ThemeMode);
+        ApplyLocalizationToChrome();
         RenderPage(L"player_general");
         Closed({ this, &SettingsWindow::OnWindowClosed });
     }
@@ -90,6 +93,64 @@ namespace winrt::MpcWin11::implementation
                     else
                     {
                         appWindow.Resize({ physW, physH });
+                    }
+                }
+            }
+        }
+    }
+
+    void SettingsWindow::ApplyLocalizationToChrome()
+    {
+        using ::MpcWin11::Core::L10n;
+        SettingsTitleBar().Title(hstring{ L10n("options") });
+        OkButton().Content(box_value(hstring{ L10n("ok") }));
+        CancelButton().Content(box_value(hstring{ L10n("cancel") }));
+        ApplyButton().Content(box_value(hstring{ L10n("apply") }));
+
+        auto localizeItem = [](NavigationViewItem const& item)
+        {
+            auto tag = item.Tag().try_as<hstring>();
+            if (!tag) return;
+            std::wstring t{ tag->c_str() };
+            if (t == L"player_general") item.Content(box_value(hstring{ L10n("nav_general") }));
+            else if (t == L"player_toolbar") item.Content(box_value(hstring{ L10n("nav_toolbar") }));
+            else if (t == L"player_toolbar_layout") item.Content(box_value(hstring{ L10n("nav_toolbar_layout") }));
+            else if (t == L"player_ui") item.Content(box_value(hstring{ L10n("nav_ui") }));
+            else if (t == L"player_formats") item.Content(box_value(hstring{ L10n("nav_formats") }));
+            else if (t == L"player_keys") item.Content(box_value(hstring{ L10n("nav_keys") }));
+            else if (t == L"player_mouse") item.Content(box_value(hstring{ L10n("nav_mouse") }));
+            else if (t == L"player_logo") item.Content(box_value(hstring{ L10n("nav_logo") }));
+            else if (t == L"player_web") item.Content(box_value(hstring{ L10n("nav_web") }));
+            else if (t == L"playback_general") item.Content(box_value(hstring{ L10n("nav_general") }));
+            else if (t == L"playback_dvd") item.Content(box_value(hstring{ L10n("nav_dvd") }));
+            else if (t == L"playback_output") item.Content(box_value(hstring{ L10n("nav_output") }));
+            else if (t == L"playback_shaders") item.Content(box_value(hstring{ L10n("nav_shaders") }));
+            else if (t == L"playback_fullscreen") item.Content(box_value(hstring{ L10n("nav_fullscreen") }));
+            else if (t == L"playback_capture") item.Content(box_value(hstring{ L10n("nav_capture") }));
+            else if (t == L"internal_general") item.Content(box_value(hstring{ L10n("nav_general") }));
+            else if (t == L"internal_audio") item.Content(box_value(hstring{ L10n("nav_audio_switcher") }));
+            else if (t == L"external_filters") item.Content(box_value(hstring{ L10n("nav_external") }));
+            else if (t == L"subtitles_general") item.Content(box_value(hstring{ L10n("nav_general") }));
+            else if (t == L"subtitles_style") item.Content(box_value(hstring{ L10n("nav_sub_style") }));
+            else if (t == L"subtitles_misc") item.Content(box_value(hstring{ L10n("nav_sub_misc") }));
+            else if (t == L"subtitles_ai") item.Content(box_value(hstring{ L10n("nav_sub_ai") }));
+            else if (t == L"tweaks") item.Content(box_value(hstring{ L10n("nav_tweaks") }));
+            else if (t == L"miscellaneous") item.Content(box_value(hstring{ L10n("nav_misc") }));
+            else if (t == L"advanced") item.Content(box_value(hstring{ L10n("nav_advanced") }));
+        };
+
+        auto topItems = SettingsNavView().MenuItems();
+        const char* topKeys[] = { "nav_player", "nav_playback", "nav_internal", "nav_external", "nav_subtitles", "nav_tweaks", "nav_misc", "nav_advanced" };
+        for (uint32_t i = 0; i < topItems.Size(); ++i)
+        {
+            if (auto top = topItems.GetAt(i).try_as<NavigationViewItem>())
+            {
+                if (i < 8) top.Content(box_value(hstring{ L10n(topKeys[i]) }));
+                for (auto const& subObj : top.MenuItems())
+                {
+                    if (auto sub = subObj.try_as<NavigationViewItem>())
+                    {
+                        localizeItem(sub);
                     }
                 }
             }
@@ -362,7 +423,19 @@ namespace winrt::MpcWin11::implementation
         }
         else if (tag == L"player_ui")
         {
-            auto g1 = AddGroup(L"Theme & Windows 11 Material");
+            auto g1 = AddGroup(L"Language, Theme & Windows 11 Material");
+            AddComboValue(g1, ::MpcWin11::Core::L10n("language"), ::MpcWin11::Core::L10n("language_desc"), m_working.UiLanguage,
+                {
+                    { L"Auto (Windows 11 System)", L"auto" },
+                    { L"Русский (Russian)", L"ru" },
+                    { L"English", L"en" },
+                    { L"Українська (Ukrainian)", L"uk" },
+                    { L"Deutsch (German)", L"de" },
+                    { L"Français (French)", L"fr" },
+                    { L"Español (Spanish)", L"es" },
+                    { L"中文 (Chinese)", L"zh" },
+                    { L"日本語 (Japanese)", L"ja" }
+                });
             AddComboIndex(g1, L"Theme", L"Follow Windows 11 system theme or force Dark / Light", m_working.ThemeMode,
                 { L"System default", L"Dark", L"Light" }, [this](int32_t m) { ApplyThemeToWindow(m); });
             AddComboIndex(g1, L"Window backdrop material", L"Native Windows 11 DWM backdrop behind window", m_working.BackdropMode,
@@ -588,6 +661,42 @@ namespace winrt::MpcWin11::implementation
             AddDoubleBox(g, L"Subtitle scale multiplier", L"Global subtitle size factor (0.25 to 3.0)", m_working.SubScaleFactor, 0.25, 3.0, 0.1);
             AddToggle(g, L"Fix subtitle timing overlaps", L"Smooth out minor timestamp gaps/overlaps in SRT files", m_working.SubFixTiming);
         }
+        else if (tag == L"subtitles_ai")
+        {
+            auto g1 = AddGroup(L"On-Device Windows AI Stack (Parakeet v3 INT8 + Hy-MT2-1.8B + Qwen3.5-4B)");
+            AddComboValue(g1, L"Target translation & chapters language", L"Auto matches your Windows 11 system language", m_working.AiTargetLanguage,
+                {
+                    { L"Auto (Windows System)", L"auto" },
+                    { L"Русский (Russian)", L"ru" },
+                    { L"English", L"en" },
+                    { L"Українська (Ukrainian)", L"uk" },
+                    { L"Deutsch (German)", L"de" },
+                    { L"Français (French)", L"fr" },
+                    { L"Español (Spanish)", L"es" },
+                    { L"中文 (Chinese)", L"zh" },
+                    { L"日本語 (Japanese)", L"ja" }
+                });
+            AddComboValue(g1, L"Compute device (llama.cpp)", L"CUDA for NVIDIA RTX GPUs, Vulkan for AMD/Intel, or CPU", m_working.AiComputeDevice,
+                { { L"NVIDIA CUDA (RTX GPU)", L"cuda" }, { L"Vulkan GPU", L"vulkan" }, { L"CPU", L"cpu" } });
+            AddToggle(g1, L"Translate generated subtitles (Hy-MT2-1.8B GGUF)", L"Creates translated <video>.<lang>.srt preserving exact timecodes", m_working.AiTranslateSubtitles);
+            AddToggle(g1, L"Generate chapters / timecodes (Qwen3.5-4B GGUF)", L"Creates <video>.chapters.txt and loads chapters into player", m_working.AiGenerateChapters);
+            AddToggle(g1, L"Export timestamped transcript (.transcript.txt)", L"Saves full speech-to-text transcript automatically", m_working.AiExportTranscript);
+            AddTextBox(g1, L"Transcript export folder", L"Leave empty to save beside the video file", m_working.AiTranscriptDirectory, L"Default: Beside video");
+
+            auto g2 = AddGroup(L"Local Model Cache (%LOCALAPPDATA%\\MpcWin11\\ai)");
+            AddActionRow(g2,
+                L"Download & prepare AI models (~4.7 GB total)",
+                L"Parakeet TDT 0.6B v3 INT8 ONNX + Silero VAD (~600 MB), Hy-MT2-1.8B Q4_K_M (~1.1 GB), Qwen3.5-4B Q4_K_M (~3.0 GB), llama.cpp x64",
+                L"Setup AI Models", true, [this]()
+                {
+                    wchar_t exeBuf[MAX_PATH] = {};
+                    GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
+                    std::filesystem::path scriptPath = std::filesystem::path(exeBuf).parent_path() / L"scripts" / L"ai_pipeline.py";
+                    std::wstring cmdArgs = L"/k python \"" + scriptPath.wstring() + L"\" --setup-only --device " + m_working.AiComputeDevice;
+                    ShellExecuteW(nullptr, L"open", L"cmd.exe", cmdArgs.c_str(), nullptr, SW_SHOWNORMAL);
+                    ShowSettingsStatus(InfoBarSeverity::Informational, L"AI Model Setup started", L"Downloading ONNX & GGUF models in terminal window.");
+                });
+        }
         else if (tag == L"tweaks")
         {
             auto g = AddGroup(L"Seek Jumps & Responsiveness");
@@ -679,6 +788,8 @@ namespace winrt::MpcWin11::implementation
     {
         m_settingsStore.Data() = m_working;
         m_settingsStore.Save();
+        ::MpcWin11::Core::Localization::SetLanguage(m_working.UiLanguage);
+        ApplyLocalizationToChrome();
         if (m_onApplied)
         {
             m_onApplied();

@@ -268,6 +268,7 @@ namespace MpcWin11::Config
         getInt("dockBottomMargin", m_settings.DockBottomMargin);
 
         // 3. UI
+        getString("uiLanguage", m_settings.UiLanguage);
         getInt("themeMode", m_settings.ThemeMode);
         getInt("backdropMode", m_settings.BackdropMode);
         getBool("useMicaBackdrop", m_settings.UseMicaBackdrop);
@@ -370,6 +371,13 @@ namespace MpcWin11::Config
         getBool("subScaleByWindow", m_settings.SubScaleByWindow);
         getDouble("subScaleFactor", m_settings.SubScaleFactor);
         getBool("subFixTiming", m_settings.SubFixTiming);
+        getString("aiTargetLanguage", m_settings.AiTargetLanguage);
+        getString("aiComputeDevice", m_settings.AiComputeDevice);
+        getBool("aiAutoGenerateOnOpen", m_settings.AiAutoGenerateOnOpen);
+        getBool("aiTranslateSubtitles", m_settings.AiTranslateSubtitles);
+        getBool("aiGenerateChapters", m_settings.AiGenerateChapters);
+        getBool("aiExportTranscript", m_settings.AiExportTranscript);
+        getString("aiTranscriptDirectory", m_settings.AiTranscriptDirectory);
 
         // 14. Misc (Color)
         getInt("colorBrightness", m_settings.ColorBrightness);
@@ -427,6 +435,7 @@ namespace MpcWin11::Config
         wi("dockHorizontalMargin", m_settings.DockHorizontalMargin);
         wi("dockBottomMargin", m_settings.DockBottomMargin);
 
+        ws("uiLanguage", m_settings.UiLanguage);
         wi("themeMode", m_settings.ThemeMode);
         wi("backdropMode", m_settings.BackdropMode);
         wb("useMicaBackdrop", m_settings.UseMicaBackdrop);
@@ -519,6 +528,13 @@ namespace MpcWin11::Config
         wb("subScaleByWindow", m_settings.SubScaleByWindow);
         wd("subScaleFactor", m_settings.SubScaleFactor);
         wb("subFixTiming", m_settings.SubFixTiming);
+        ws("aiTargetLanguage", m_settings.AiTargetLanguage);
+        ws("aiComputeDevice", m_settings.AiComputeDevice);
+        wb("aiAutoGenerateOnOpen", m_settings.AiAutoGenerateOnOpen);
+        wb("aiTranslateSubtitles", m_settings.AiTranslateSubtitles);
+        wb("aiGenerateChapters", m_settings.AiGenerateChapters);
+        wb("aiExportTranscript", m_settings.AiExportTranscript);
+        ws("aiTranscriptDirectory", m_settings.AiTranscriptDirectory);
 
         wi("colorBrightness", m_settings.ColorBrightness);
         wi("colorContrast", m_settings.ColorContrast);
