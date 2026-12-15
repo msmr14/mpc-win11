@@ -200,4 +200,11 @@
       <ClCompile Include="$(IntDir)XamlTypeInfo.Impl.g.cpp" Condition="Exists('$(IntDir)XamlTypeInfo.Impl.g.cpp')" />
     </ItemGroup>
   </Target>
+  <Target Name="_CopyLibMpvDll" AfterTargets="Build" Condition="'$(MPC_HAS_LIBMPV)'=='1'">
+    <Copy
+      SourceFiles="$(ProjectDir)third_party\libmpv\libmpv-2.dll"
+      DestinationFolder="$(OutDir)"
+      SkipUnchangedFiles="true"
+      Condition="Exists('$(ProjectDir)third_party\libmpv\libmpv-2.dll')" />
+  </Target>
 </Project>

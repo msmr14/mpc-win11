@@ -33,6 +33,8 @@ namespace MpcWin11::Playback
         std::function<void(double seconds, double duration)> OnPositionChanged;
         std::function<void(const std::vector<TrackInfo>&)> OnTracksChanged;
         std::function<void(const std::wstring& message)> OnError;
+        std::function<void(void* swapChain)> OnSwapChainReady;
+        std::function<void()> OnFileEnded;
     };
 
     struct IPlaybackBackend
@@ -60,6 +62,7 @@ namespace MpcWin11::Playback
         virtual void SelectTrack(const std::wstring& kind, int64_t trackId) = 0;
         virtual void LoadExternalSubtitle(const std::wstring& path) = 0;
         virtual void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) = 0;
+        virtual void SetNvidiaVsrEnabled(bool) {}
 
         virtual void Shutdown() = 0;
     };

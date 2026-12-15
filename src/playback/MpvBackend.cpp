@@ -149,12 +149,15 @@ namespace MpcWin11::Playback
             return false;
         }
 
-        // Configure gpu-next (libplacebo) D3D11 composition swapchain mode.
+        // Configure gpu-next (libplacebo) D3D11 composition swapchain + zero-copy D3D11VA for NVIDIA RTX VSR.
         mpv_set_option_string(m_mpv, "vo", "gpu-next");
+        mpv_set_option_string(m_mpv, "gpu-api", "d3d11");
         mpv_set_option_string(m_mpv, "gpu-context", "d3d11");
         mpv_set_option_string(m_mpv, "d3d11-output-mode", "composition");
         mpv_set_option_string(m_mpv, "d3d11-composition-size", "1280x720");
-        mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
+        mpv_set_option_string(m_mpv, "force-window", "yes");
+        mpv_set_option_string(m_mpv, "hwdec", "d3d11va");
+        mpv_set_option_string(m_mpv, "vf", "d3d11vpp=scale=2:scaling-mode=nvidia");
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "idle", "yes");
 
@@ -174,6 +177,7 @@ namespace MpcWin11::Playback
         mpv_observe_property(m_mpv, 1, "time-pos", MPV_FORMAT_DOUBLE);
         mpv_observe_property(m_mpv, 2, "duration", MPV_FORMAT_DOUBLE);
         mpv_observe_property(m_mpv, 3, "pause", MPV_FORMAT_FLAG);
+        mpv_observe_property(m_mpv, 4, "display-swapchain", MPV_FORMAT_INT64);
 
         AttachSwapChainFromMpv();
 
@@ -228,6 +232,25 @@ namespace MpcWin11::Playback
     {
         double lastPos = 0.0;
         double lastDuration = 0.0;
+        int64_t lastSwapChain = 0;
+
+        auto notifySwapChain = [&](int64_t ptr)
+        {
+            if (ptr == 0 || ptr == lastSwapChain)
+            {
+                return;
+            }
+            lastSwapChain = ptr;
+            PlaybackCallbacks cb;
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                cb = m_callbacks;
+            }
+            if (cb.OnSwapChainReady)
+            {
+                cb.OnSwapChainReady(reinterpret_cast<void*>(ptr));
+            }
+        };
 
         while (m_running.load() && m_mpv)
         {
@@ -246,13 +269,37 @@ namespace MpcWin11::Playback
             {
                 SetState(PlaybackState::Loading);
             }
-            else if (event->event_id == MPV_EVENT_FILE_LOADED)
+            else if (event->event_id == MPV_EVENT_FILE_LOADED || event->event_id == MPV_EVENT_VIDEO_RECONFIG)
             {
-                SetState(PlaybackState::Playing);
+                int64_t scPtr = 0;
+                if (mpv_get_property(m_mpv, "display-swapchain", MPV_FORMAT_INT64, &scPtr) >= 0 && scPtr != 0)
+                {
+                    notifySwapChain(scPtr);
+                }
+                if (event->event_id == MPV_EVENT_FILE_LOADED)
+                {
+                    SetState(PlaybackState::Playing);
+                }
             }
             else if (event->event_id == MPV_EVENT_END_FILE)
             {
-                SetState(PlaybackState::Stopped);
+                auto* endData = static_cast<mpv_event_end_file*>(event->data);
+                if (endData && endData->reason == MPV_END_FILE_REASON_EOF)
+                {
+                    PlaybackCallbacks cb;
+                    {
+                        std::lock_guard<std::mutex> lock(m_mutex);
+                        cb = m_callbacks;
+                    }
+                    if (cb.OnFileEnded)
+                    {
+                        cb.OnFileEnded();
+                    }
+                }
+                else
+                {
+                    SetState(PlaybackState::Stopped);
+                }
             }
             else if (event->event_id == MPV_EVENT_PROPERTY_CHANGE && event->data)
             {
@@ -285,6 +332,11 @@ namespace MpcWin11::Playback
                     int paused = *static_cast<int*>(prop->data);
                     SetState(paused ? PlaybackState::Paused : PlaybackState::Playing);
                 }
+                else if (prop->name && prop->format == MPV_FORMAT_INT64 && prop->data &&
+                         std::string_view(prop->name) == "display-swapchain")
+                {
+                    notifySwapChain(*static_cast<int64_t*>(prop->data));
+                }
             }
         }
     }
@@ -301,7 +353,7 @@ namespace MpcWin11::Playback
         if (m_mpv)
         {
             std::string sizeStr = std::to_string(pixelWidth) + "x" + std::to_string(pixelHeight);
-            mpv_set_option_string(m_mpv, "d3d11-composition-size", sizeStr.c_str());
+            mpv_set_property_string(m_mpv, "d3d11-composition-size", sizeStr.c_str());
         }
 #endif
     }
