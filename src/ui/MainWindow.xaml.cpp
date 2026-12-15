@@ -50,6 +50,11 @@ namespace winrt::MpcWin11::implementation
 
     MainWindow::~MainWindow()
     {
+        if (m_cursorHidden)
+        {
+            while (ShowCursor(TRUE) < 0) {}
+            m_cursorHidden = false;
+        }
         if (m_backend)
         {
             m_backend->Shutdown();
@@ -326,6 +331,11 @@ namespace winrt::MpcWin11::implementation
             if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing && !ContentSplitView().IsPaneOpen())
             {
                 TransportDock().Visibility(Visibility::Collapsed);
+                if (!m_cursorHidden)
+                {
+                    while (ShowCursor(FALSE) >= 0) {}
+                    m_cursorHidden = true;
+                }
             }
             if (m_autoHideTimer)
             {
@@ -337,6 +347,11 @@ namespace winrt::MpcWin11::implementation
     void MainWindow::ResetAutoHideTimer()
     {
         TransportDock().Visibility(Visibility::Visible);
+        if (m_cursorHidden)
+        {
+            while (ShowCursor(TRUE) < 0) {}
+            m_cursorHidden = false;
+        }
         if (m_autoHideTimer)
         {
             m_autoHideTimer.Stop();
@@ -543,6 +558,19 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)
     {
+        if (m_cursorHidden)
+        {
+            while (ShowCursor(TRUE) < 0) {}
+            m_cursorHidden = false;
+        }
+        if (m_positionTimer)
+        {
+            m_positionTimer.Stop();
+        }
+        if (m_autoHideTimer)
+        {
+            m_autoHideTimer.Stop();
+        }
         SaveCurrentSettings();
         if (m_settingsWindow)
         {
@@ -658,6 +686,26 @@ namespace winrt::MpcWin11::implementation
     void MainWindow::UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state)
     {
         m_playbackState = state;
+        if (m_positionTimer)
+        {
+            if (state == ::MpcWin11::Playback::PlaybackState::Playing)
+            {
+                m_positionTimer.Start();
+            }
+            else
+            {
+                m_positionTimer.Stop();
+            }
+        }
+        if (state != ::MpcWin11::Playback::PlaybackState::Playing)
+        {
+            ResetAutoHideTimer();
+        }
+        else if (m_autoHideTimer)
+        {
+            m_autoHideTimer.Stop();
+            m_autoHideTimer.Start();
+        }
         switch (state)
         {
         case ::MpcWin11::Playback::PlaybackState::Loading:

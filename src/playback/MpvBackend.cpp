@@ -34,6 +34,29 @@ namespace MpcWin11::Playback
 #endif
     }
 
+    void MpvBackend::SetNvidiaVsrEnabled(bool enabled)
+    {
+#ifdef MPC_HAS_LIBMPV
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_mpv)
+        {
+            return;
+        }
+        // Native NVIDIA RTX Video Super Resolution via Direct3D 11 video processor (d3d11vpp)
+        if (enabled)
+        {
+            mpv_set_property_string(m_mpv, "hwdec", "d3d11va");
+            mpv_set_property_string(m_mpv, "vf", "d3d11vpp=scale=2:scaling-mode=nvidia");
+        }
+        else
+        {
+            mpv_set_property_string(m_mpv, "vf", "");
+        }
+#else
+        (void)enabled;
+#endif
+    }
+
     std::string MpvBackend::WideToUtf8(const std::wstring& wide)
     {
         if (wide.empty())

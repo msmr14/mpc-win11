@@ -51,6 +51,7 @@ namespace winrt::MpcWin11::implementation
         LegacyMenuBarToggle().IsOn(s.ShowLegacyMenuBar);
         BackendComboBox().SelectedIndex(s.PreferredBackend == L"mf" ? 1 : 0);
         HwDecToggle().IsOn(s.HardwareDecoding != L"no");
+        NvidiaVsrToggle().IsOn(s.EnableNvidiaVsr);
     }
 
     void SettingsWindow::SaveSettingsFromUi()
@@ -61,6 +62,7 @@ namespace winrt::MpcWin11::implementation
         s.ShowLegacyMenuBar = LegacyMenuBarToggle().IsOn();
         s.PreferredBackend = (BackendComboBox().SelectedIndex() == 1) ? L"mf" : L"mpv";
         s.HardwareDecoding = HwDecToggle().IsOn() ? L"auto-safe" : L"no";
+        s.EnableNvidiaVsr = NvidiaVsrToggle().IsOn();
 
         m_settingsStore.Save();
     }
