@@ -3514,13 +3514,21 @@ namespace winrt::MpcWin11::implementation
         {
             return;
         }
+        // Scrubbing: the time label follows the thumb immediately (same formatting as
+        // UpdatePositionUi), instead of waiting for the next engine position tick.
+        // This covers both engines; the mpv branch previously never updated the label here.
+        {
+            const bool forceHours = m_settingsStore.Data().TimeAlwaysShowHours || (m_durationSeconds >= 3600.0);
+            std::wstring rightTime = m_settingsStore.Data().TimeShowRemaining
+                ? (L"-" + FormatTime((m_durationSeconds - e.NewValue()) > 0.0 ? (m_durationSeconds - e.NewValue()) : 0.0, forceHours))
+                : FormatTime(m_durationSeconds, forceHours);
+            TimeTextBlock().Text(hstring{ FormatTime(e.NewValue(), forceHours) + L" / " + rightTime });
+            m_lastPositionSeconds = e.NewValue();
+        }
         if (m_useNativeMediaPlayer && m_mediaPlayer && m_durationSeconds > 0.0)
         {
             auto ticks = static_cast<int64_t>(e.NewValue() * 10000000.0);
             m_mediaPlayer.PlaybackSession().Position(winrt::Windows::Foundation::TimeSpan{ ticks });
-            m_lastPositionSeconds = e.NewValue();
-            const bool forceHours = (m_durationSeconds >= 3600.0);
-            TimeTextBlock().Text(hstring{ FormatTime(e.NewValue(), forceHours) + L" / " + FormatTime(m_durationSeconds, forceHours) });
             return;
         }
         if (m_backend)
