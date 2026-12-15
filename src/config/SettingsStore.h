@@ -16,11 +16,16 @@ namespace MpcWin11::Config
         bool Muted = false;
         bool RememberPosition = true;
         bool AutoPlayOnOpen = true;
+        bool SingleInstance = true;
         bool SingleClickPlayPause = true;
+        bool DoubleClickFullscreen = true;
         bool AutoHideControls = true;
+        int32_t AutoHideDelaySeconds = 3;
+        bool HideTitleBarInFullscreen = true;
         bool EnableSmtc = true;
         bool EnableTaskbarProgress = true;
         int32_t SeekStepSeconds = 5;
+        int32_t VolumeStep = 5;
         int32_t RepeatModeIndex = 0; // 0=Off, 1=One, 2=All
         int32_t ThemeMode = 0;       // 0=System, 1=Dark, 2=Light
         int32_t StretchMode = 0;     // 0=Uniform, 1=UniformToFill, 2=Fill
@@ -28,8 +33,15 @@ namespace MpcWin11::Config
         bool EnableNvidiaVsr = true;
         std::wstring ActiveShaderPreset;
 
+        // Subtitles, Audio & Advanced
+        bool AutoLoadSubtitles = true;
+        int32_t SubtitleDelayMs = 0;
+        int32_t AudioDelayMs = 0;
+        int32_t DemuxerCacheMb = 150;
+
         // Window & UI
         bool AlwaysOnTop = false;
+        bool RememberWindowSize = true;
         bool UseMicaBackdrop = true;
         bool ShowSeekBar = true;
         bool ShowControls = true;
@@ -62,6 +74,8 @@ namespace MpcWin11::Config
         bool SavePositions() const;
         double GetSavedPosition(const std::wstring& path) const;
         void SetSavedPosition(const std::wstring& path, double seconds, double duration);
+        void ClearSavedPositions();
+        static std::wstring NormalizePathKey(const std::wstring& path);
 
         AppSettings& Data();
         const AppSettings& Data() const;

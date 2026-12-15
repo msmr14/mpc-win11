@@ -31,11 +31,20 @@ namespace winrt::MpcWin11::implementation
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (argv)
         {
+            bool openedFirst = false;
             for (int i = 1; i < argc; ++i)
             {
                 if (argv[i] && argv[i][0] != L'\0')
                 {
-                    mainWindow->OpenMediaUri(std::wstring{ argv[i] }, true);
+                    if (!openedFirst)
+                    {
+                        mainWindow->OpenMediaUri(std::wstring{ argv[i] }, true);
+                        openedFirst = true;
+                    }
+                    else
+                    {
+                        mainWindow->AddToPlaylist(std::wstring{ argv[i] });
+                    }
                 }
             }
             LocalFree(argv);
