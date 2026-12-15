@@ -1188,6 +1188,14 @@ namespace MpcWin11::Playback
 #endif
     }
 
+    void MpvBackend::ReloadSubtitles()
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        mpv_command_string(m_mpv, "no-osd sub-reload");
+#endif
+    }
+
     void MpvBackend::SetGlslShaders(const std::vector<std::wstring>& shaderPaths)
     {
 #ifdef MPC_HAS_LIBMPV

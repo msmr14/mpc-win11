@@ -79,6 +79,7 @@ namespace MpcWin11::Playback
 
         virtual void SelectTrack(const std::wstring& kind, int64_t trackId) = 0;
         virtual void LoadExternalSubtitle(const std::wstring& path) = 0;
+        virtual void ReloadSubtitles() {}
         virtual void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) = 0;
         virtual void SetNvidiaVsrEnabled(bool) {}
         virtual void SetNvidiaTrueHdrEnabled(bool) {}
