@@ -279,7 +279,58 @@ namespace winrt::MpcWin11::implementation
             {
                 dispatcher.TryEnqueue([weak, seconds, duration]()
                 {
-                    if (auto strong = weak.get()) strong->UpdatePositionUi(seconds, duration);
+                    if (auto strong = weak.get())
+                    {
+                        strong->UpdatePositionUi(seconds, duration);
+                        if (strong->m_settingsStore.Data().RememberPosition && !strong->m_currentMediaPath.empty() && ++strong->m_autoSaveTick >= 15)
+                        {
+                            strong->m_autoSaveTick = 0;
+                            strong->m_settingsStore.SetSavedPosition(strong->m_currentMediaPath, seconds, duration);
+                            strong->m_settingsStore.SavePositions();
+                        }
+                    }
+                });
+            }
+        };
+
+        callbacks.OnSwapChainReady = [weak, dispatcher](void* swapChain)
+        {
+            if (dispatcher && swapChain)
+            {
+                dispatcher.TryEnqueue([weak, swapChain]()
+                {
+                    if (auto strong = weak.get())
+                    {
+                        if (auto panelNative = strong->VideoSwapChainPanel().try_as<::ISwapChainPanelNative>())
+                        {
+                            panelNative->SetSwapChain(static_cast<::IDXGISwapChain*>(swapChain));
+                        }
+                    }
+                });
+            }
+        };
+
+        callbacks.OnFileEnded = [weak, dispatcher]()
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak]()
+                {
+                    auto strong = weak.get();
+                    if (!strong) return;
+                    if (strong->m_settingsStore.Data().RememberPosition && !strong->m_currentMediaPath.empty())
+                    {
+                        strong->m_settingsStore.SetSavedPosition(strong->m_currentMediaPath, strong->m_durationSeconds, strong->m_durationSeconds);
+                        strong->m_settingsStore.SavePositions();
+                    }
+                    if (auto* next = strong->m_playlistManager.Next())
+                    {
+                        strong->PlayPlaylistItem(next);
+                    }
+                    else
+                    {
+                        strong->UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+                    }
                 });
             }
         };
@@ -312,6 +363,7 @@ namespace winrt::MpcWin11::implementation
         if (m_backend)
         {
             m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks);
+            m_backend->SetNvidiaVsrEnabled(settings.EnableNvidiaVsr);
         }
 
         NativeMediaPlayerElement().Visibility(Visibility::Collapsed);
@@ -858,6 +910,7 @@ namespace winrt::MpcWin11::implementation
         {
             m_backend->SetVolume(settings.DefaultVolume);
             m_backend->SetMuted(m_isMuted);
+            m_backend->SetNvidiaVsrEnabled(settings.EnableNvidiaVsr);
         }
     }
 
