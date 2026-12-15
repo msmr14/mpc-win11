@@ -1,0 +1,28 @@
+MPC-HC Win11 - Third-Party Software Notices and Licenses
+========================================================
+
+This project is licensed under the GNU General Public License v3.0 (see LICENSE).
+It incorporates or interacts with the following third-party components:
+
+1. libmpv / mpv (https://mpv.io/)
+   License: GPL-2.0-or-later / LGPL-2.1-or-later
+   Prebuilt Windows x64 binaries by shinchiro/mpv-winbuild-cmake.
+
+2. FFmpeg (https://ffmpeg.org/)
+   License: LGPL-2.1-or-later / GPL-2.0-or-later (bundled inside libmpv-2.dll)
+
+3. libplacebo (https://code.videolan.org/videolan/libplacebo)
+   License: LGPL-2.1-or-later (bundled inside libmpv-2.dll)
+
+4. Windows App SDK / WinUI 3 (https://github.com/microsoft/WindowsAppSDK)
+   Copyright (c) Microsoft Corporation. License: MIT
+
+5. Optional On-Device AI Components (downloaded on demand by scripts/ai_pipeline.py):
+   - sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx) - Apache-2.0
+   - Silero VAD (https://github.com/snakers4/silero-vad) - MIT
+   - NVIDIA Parakeet TDT 0.6B v3 - CC-BY-4.0
+   - llama.cpp (https://github.com/ggml-org/llama.cpp) - MIT
+   - Tencent Hy-MT2-1.8B / Qwen3.5-4B GGUF - respective model licenses
+
+6. README Demo Footage:
+   - Sintel (c) copyright Blender Foundation | www.sintel.org (CC BY 3.0)

@@ -7,6 +7,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-x64:
     runs-on: windows-2022
@@ -27,7 +30,7 @@ jobs:
 
       - name: Fetch pinned libmpv x64 (SHA256 verified)
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-libmpv.ps1
+        run: pwsh -NoProfile -File scripts/fetch-libmpv.ps1
 
       - name: Restore NuGet packages
         run: msbuild MpcWin11.sln -t:Restore -p:Configuration=${{ env.CONFIGURATION }} -p:Platform=${{ env.PLATFORM }}
@@ -46,24 +49,23 @@ jobs:
         shell: pwsh
         run: |
           $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
-          $exe = Join-Path $outDir "MpcWin11.exe"
-          $dll = Join-Path $outDir "libmpv-2.dll"
-          if (-not (Test-Path $exe)) { throw "Missing $exe" }
-          if (-not (Test-Path $dll)) { throw "Missing $dll - libmpv was not staged!" }
-          $bytes = [System.IO.File]::ReadAllBytes($exe)
-          $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+          $exe = (Resolve-Path (Join-Path $outDir "MpcWin11.exe")).Path
+          $dll = (Resolve-Path (Join-Path $outDir "libmpv-2.dll")).Path
+          $ascii = [System.IO.File]::ReadAllText($exe, [System.Text.Encoding]::ASCII)
           if ($ascii -notmatch 'libmpv-2\.dll') {
             throw "MpcWin11.exe does not reference libmpv-2.dll! MPC_HAS_LIBMPV=1 was not active."
           }
           Write-Host "Verified MpcWin11.exe links libmpv-2.dll and libmpv-2.dll is staged."
 
-      - name: Package portable ZIP
+      - name: Package clean portable ZIP (no PDB/LIB/EXP)
         shell: pwsh
         run: |
           $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
           $stage = "dist/staging"
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           Copy-Item -Path "$outDir/*" -Destination $stage -Recurse -Force
+          Get-ChildItem -Path $stage -Recurse -File -Include *.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb | Remove-Item -Force
+          Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt" -Destination $stage -Force
           Set-Content -Path "$stage/portable.flag" -Value "MPC-Win11 portable mode enabled." -Encoding ASCII
           $zip = "dist/MpcWin11-${{ env.PLATFORM }}-${{ env.CONFIGURATION }}-portable.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip -CompressionLevel Optimal

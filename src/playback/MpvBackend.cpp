@@ -389,6 +389,7 @@ namespace MpcWin11::Playback
         m_mpv = mpv_create();
         if (!m_mpv)
         {
+            DetachSwapChain();
             SetState(PlaybackState::Error);
             if (callbacks.OnError)
             {
@@ -396,6 +397,11 @@ namespace MpcWin11::Playback
             }
             return false;
         }
+
+        // Security hardening: prevent untrusted user configs, Lua scripts, or ytdl subprocess hooks
+        mpv_set_option_string(m_mpv, "config", "no");
+        mpv_set_option_string(m_mpv, "load-scripts", "no");
+        mpv_set_option_string(m_mpv, "ytdl", "no");
 
         // Configure gpu-next (libplacebo) D3D11 composition swapchain.
         // Only enable zero-copy d3d11va + NVIDIA VSR filter when an NVIDIA GPU is detected via DXGI.
@@ -498,7 +504,7 @@ namespace MpcWin11::Playback
 
         auto notifySwapChain = [&](int64_t ptr)
         {
-            if (ptr == 0 || ptr == lastSwapChain)
+            if (ptr == lastSwapChain)
             {
                 return;
             }
@@ -510,7 +516,14 @@ namespace MpcWin11::Playback
             }
             if (cb.OnSwapChainReady)
             {
-                cb.OnSwapChainReady(reinterpret_cast<void*>(ptr));
+                // Transfer an AddRef'd COM reference to the UI thread callback so the
+                // IDXGISwapChain cannot be freed before SwapChainPanel::SetSwapChain runs.
+                auto* sc = reinterpret_cast<IDXGISwapChain*>(ptr);
+                if (sc)
+                {
+                    sc->AddRef();
+                }
+                cb.OnSwapChainReady(sc);
             }
         };
 
@@ -540,7 +553,7 @@ namespace MpcWin11::Playback
                 }
                 if (event->event_id == MPV_EVENT_FILE_LOADED)
                 {
-                    if (m_vsrEnabled)
+                    if (m_vsrEnabled.load())
                     {
                         SetNvidiaVsrEnabled(true);
                     }
@@ -563,6 +576,20 @@ namespace MpcWin11::Playback
                     if (cb.OnFileEnded)
                     {
                         cb.OnFileEnded();
+                    }
+                }
+                else if (endData && endData->reason == MPV_END_FILE_REASON_ERROR)
+                {
+                    PlaybackCallbacks cb;
+                    {
+                        std::lock_guard<std::mutex> lock(m_mutex);
+                        cb = m_callbacks;
+                    }
+                    SetState(PlaybackState::Error);
+                    if (cb.OnError)
+                    {
+                        const char* errText = mpv_error_string(endData->error);
+                        cb.OnError(L"Playback failed: " + Utf8ToWide(errText ? errText : "unknown error"));
                     }
                 }
                 else
@@ -778,8 +805,11 @@ namespace MpcWin11::Playback
         {
             return;
         }
-        m_viewWidth = pixelWidth;
-        m_viewHeight = pixelHeight;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_viewWidth = pixelWidth;
+            m_viewHeight = pixelHeight;
+        }
 #ifdef MPC_HAS_LIBMPV
         if (m_mpv)
         {

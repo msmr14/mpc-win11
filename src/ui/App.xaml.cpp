@@ -26,16 +26,35 @@ namespace winrt::MpcWin11::implementation
 
     App::App()
     {
-#if defined _DEBUG && !defined DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION
         UnhandledException([](IInspectable const&, UnhandledExceptionEventArgs const& e)
         {
+            try
+            {
+                ::MpcWin11::Config::SettingsStore store;
+                std::wstring logPath = store.GetSettingsFilePath() + L".crash.log";
+                HANDLE h = CreateFileW(logPath.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (h != INVALID_HANDLE_VALUE)
+                {
+                    std::wstring msg = L"[UnhandledException] " + std::wstring{ e.Message().c_str() } + L"\r\n";
+                    int n = WideCharToMultiByte(CP_UTF8, 0, msg.c_str(), static_cast<int>(msg.size()), nullptr, 0, nullptr, nullptr);
+                    if (n > 0)
+                    {
+                        std::string u8(static_cast<size_t>(n), '\0');
+                        WideCharToMultiByte(CP_UTF8, 0, msg.c_str(), static_cast<int>(msg.size()), u8.data(), n, nullptr, nullptr);
+                        DWORD written = 0;
+                        WriteFile(h, u8.data(), static_cast<DWORD>(u8.size()), &written, nullptr);
+                    }
+                    CloseHandle(h);
+                }
+            }
+            catch (...) {}
+#if defined _DEBUG && !defined DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION
             if (IsDebuggerPresent())
             {
-                auto errorMessage = e.Message();
                 __debugbreak();
             }
-        });
 #endif
+        });
     }
 
     void App::OnLaunched(LaunchActivatedEventArgs const&)

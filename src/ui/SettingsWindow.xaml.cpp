@@ -6,6 +6,7 @@
 
 #include "../../resource.h"
 #include "../core/Localization.h"
+#include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <ShlObj.h>
 #include <shellapi.h>
 #include <cmath>
@@ -218,6 +219,12 @@ namespace winrt::MpcWin11::implementation
             tbSub.Foreground(Application::Current().Resources().Lookup(box_value(L"TextFillColorSecondaryBrush")).try_as<Media::Brush>());
             tbSub.TextWrapping(TextWrapping::Wrap);
             labels.Children().Append(tbSub);
+        }
+
+        Automation::AutomationProperties::SetName(control, hstring{ title });
+        if (!subtitle.empty())
+        {
+            Automation::AutomationProperties::SetHelpText(control, hstring{ subtitle });
         }
 
         Grid::SetColumn(labels, 0);
@@ -793,13 +800,17 @@ namespace winrt::MpcWin11::implementation
     void SettingsWindow::CommitWorkingCopy()
     {
         m_settingsStore.Data() = m_working;
-        m_settingsStore.Save();
+        bool saved = m_settingsStore.Save();
         ::MpcWin11::Core::Localization::SetLanguage(m_working.UiLanguage);
         ApplyLocalizationToChrome();
         RenderPage(m_activeTag);
         if (m_onApplied)
         {
             m_onApplied();
+        }
+        if (!saved)
+        {
+            ShowSettingsStatus(InfoBarSeverity::Error, L"Failed to save settings", L"Check write permissions for settings.json (read-only folder?).");
         }
     }
 
