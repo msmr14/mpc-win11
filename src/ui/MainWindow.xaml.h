@@ -162,6 +162,8 @@ namespace winrt::MpcWin11::implementation
         std::wstring m_currentMediaPath;
         double m_lastPositionSeconds{ 0.0 };
         double m_durationSeconds{ 0.0 };
+        std::atomic<uint32_t> m_aiChildPid{ 0 };
+        std::atomic<bool> m_aiRunning{ false };
     };
 }
 

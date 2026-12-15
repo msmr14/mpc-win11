@@ -42,8 +42,8 @@
 | **Transport Controls** | Fixed opaque toolbar + boxy Win32 seekbar | Floating `AcrylicInAppFillColorDefaultBrush` dock with rounded Fluent controls and auto-hide |
 | **Video Surface** | DirectShow / EVR / MPC Video Renderer | Zero-copy `libmpv` + `libplacebo` (`vo=gpu-next`, D3D11 composition `SwapChainPanel`) |
 | **AI Upscaling** | Requires external renderer setup | Built-in **NVIDIA RTX VSR** (`d3d11vpp`) + **RTX Video HDR** with live `V` toggle |
-| **Settings UI** | Win32 property tree dialog | 25 native WinUI 3 `NavigationView` pages, 85+ live-wired settings, 8-language auto-localization |
-| **Subtitles & Chapters** | External `.srt` / manual search | Live on-device AI ASR, translation, and chapter generation (`Ctrl+Shift+S`, ~1-2s latency) |
+| **Settings UI** | Win32 property tree dialog | 25 native WinUI 3 `NavigationView` pages, atomic crash-safe config, WinRT system language detection |
+| **Subtitles & Chapters** | External `.srt` / manual search | Phrase-level streaming on-device AI ASR, translation, and chapter generation (`Ctrl+Shift+S`, outputs `.ai.srt`) |
 
 ---
 
@@ -68,13 +68,13 @@
 | Component | Implementation |
 | :--- | :--- |
 | **UI Shell** | 100% first-party WinUI 3 (`MicaBackdrop`, `AcrylicInAppFillColorDefaultBrush`, `NavigationView`, `SplitView`, `MenuFlyout`, `TitleBar`), zero custom controls, zero Community Toolkit |
-| **Playback Engine** | `libmpv` + `libplacebo` (`vo=gpu-next`, `gpu-context=d3d11`, `d3d11-output-mode=composition`, `ISwapChainPanelNative`) with Windows Media Foundation fallback |
-| **Hardware Upscaling** | Native **NVIDIA RTX Video Super Resolution (VSR)** via zero-copy `hwdec=d3d11va` + `d3d11vpp=scaling-mode=nvidia:format=bgra` + optional **RTX Video HDR** (`nvidia-true-hdr=yes`) |
+| **Playback Engine** | `libmpv` + `libplacebo` (`vo=gpu-next`, `gpu-context=d3d11`, `d3d11-output-mode=composition`, `ISwapChainPanelNative`) with WinRT `MediaPlayerElement` fallback |
+| **Hardware Upscaling** | Native **NVIDIA RTX Video Super Resolution (VSR)** via DXGI NVIDIA adapter detection, zero-copy `hwdec=d3d11va` + `d3d11vpp=scaling-mode=nvidia:format=bgra`, plus optional **RTX Video HDR** (`nvidia-true-hdr=yes`) |
 | **Windows 11 Shell** | `ISystemMediaTransportControlsInterop` (SMTC), `ITaskbarList3` progress + 5 thumbnail buttons (`Prev`, `Stop`, `Play/Pause`, `Next`, `Fullscreen`), `WM_COPYDATA` Single Instance, HKCU "Open with" (18 formats) |
-| **Options Parity** | **25 distinct native Options pages** (`clsid2/mpc-hc` tree + AI Subtitles), 85+ live-wired settings, atomic `settings.json` + `positions.json` resume store, portable mode (`portable.flag`) |
-| **Localization** | Auto-detects Windows 11 language (`GlobalizationPreferences::Languages()`), 8 languages (`en`, `ru`, `uk`, `de`, `fr`, `es`, `zh`, `ja`) |
-| **Live On-Device AI** | Streaming `ffmpeg` pipe -> `sherpa-onnx` (**Parakeet TDT 0.6B v3 INT8** + **Silero VAD**) -> live `sub-reload` (~1-2s latency), **Hy-MT2-1.8B** (`Q4_K_M` GGUF) translation, **Qwen3.5-4B** (`Q4_K_M` GGUF) chapters via hot `llama-server.exe` (`CUDA / Vulkan / CPU`) |
-| **Footprint** | `~1.15 MB` native x64 `.exe`, `~130 MB` RAM active playback |
+| **Options & Persistence** | **25 native WinUI 3 Options pages** (`clsid2/mpc-hc` tree + AI Subtitles), crash-safe `FlushFileBuffers` + `MOVEFILE_WRITE_THROUGH` `settings.json` + `positions.json`, portable mode (`portable.flag`) |
+| **Localization** | Auto-detects Windows 11 language (`GlobalizationPreferences::Languages()`): full chrome localization for English & Russian (`en`, `ru`), partial chrome strings for `uk`, `de`, `fr`, `es`, `zh`, `ja` |
+| **On-Device AI Pipeline** | Streaming `ffmpeg` pipe -> `sherpa-onnx` (**Parakeet TDT 0.6B v3 INT8** + **Silero VAD**) -> live `sub-reload` per speech phrase, **Hy-MT2-1.8B** (`Q4_K_M` GGUF) translation, **Qwen3.5-4B** (`Q4_K_M` GGUF) chapters via local `llama-server.exe` (`CUDA / Vulkan / CPU`); writes non-destructive `.ai.srt` files |
+| **Package Size** | `~1.2 MB` native x64 `.exe` (`~92 MB` self-contained portable ZIP including Windows App SDK runtime and `libmpv-2.dll`) |
 
 ---
 
@@ -112,13 +112,13 @@
 
 ## Build from Source
 
-Requires **Windows 11 x64**, **Visual Studio 2022 Build Tools** (`VCTools`), and **Windows 11 SDK 10.0.26100.0**.
+Requires **Windows 11 x64**, **Visual Studio 2022 Build Tools** (`VCTools`), **Windows 11 SDK 10.0.26100.0**, and **7-Zip** (`7z.exe` in `PATH` or default install folder).
 
 ```powershell
 git clone https://github.com/msmr14/mpc-win11.git
 cd mpc-win11
 
-# Fetch libmpv x64 dev headers + libmpv-2.dll
+# Fetch pinned generic x86_64 libmpv (SHA256 verified) + generate MSVC mpv.lib
 powershell -ExecutionPolicy Bypass -File .\scripts\fetch-libmpv.ps1
 
 # Build Release x64 with libmpv + RTX VSR

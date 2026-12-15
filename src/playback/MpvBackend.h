@@ -98,6 +98,9 @@ namespace MpcWin11::Playback
         bool m_vsrEnabled = true;
         int32_t m_vsrScaleMode = 0; // 0=Auto, 1=1.5x, 2=2.0x
         bool m_trueHdrEnabled = false;
+        bool m_hasNvidiaGpu = false;
+        bool m_screenshotIncludeSubs = true;
+        std::wstring m_userHwdec = L"d3d11va";
         std::wstring m_customVideoFilter;
         uint32_t m_viewWidth = 1280;
         uint32_t m_viewHeight = 720;

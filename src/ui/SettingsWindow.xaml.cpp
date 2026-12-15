@@ -398,6 +398,10 @@ namespace winrt::MpcWin11::implementation
             AddActionRow(g2, L"Clear playback position history", L"Erase all saved timestamps from positions.json", L"Clear history", false, [this]()
             {
                 m_settingsStore.ClearSavedPositions();
+                if (m_onApplied)
+                {
+                    m_onApplied();
+                }
                 ShowSettingsStatus(InfoBarSeverity::Success, L"History cleared", L"All saved resume timestamps were removed.");
             });
         }
@@ -689,10 +693,13 @@ namespace winrt::MpcWin11::implementation
                 L"Parakeet TDT 0.6B v3 INT8 ONNX + Silero VAD (~600 MB), Hy-MT2-1.8B Q4_K_M (~1.1 GB), Qwen3.5-4B Q4_K_M (~3.0 GB), llama.cpp x64",
                 L"Setup AI Models", true, [this]()
                 {
-                    wchar_t exeBuf[MAX_PATH] = {};
-                    GetModuleFileNameW(nullptr, exeBuf, MAX_PATH);
+                    std::wstring exeBuf(32768, L'\0');
+                    DWORD len = GetModuleFileNameW(nullptr, exeBuf.data(), static_cast<DWORD>(exeBuf.size()));
+                    exeBuf.resize(len);
                     std::filesystem::path scriptPath = std::filesystem::path(exeBuf).parent_path() / L"scripts" / L"ai_pipeline.py";
-                    std::wstring cmdArgs = L"/k python \"" + scriptPath.wstring() + L"\" --setup-only --device " + m_working.AiComputeDevice;
+                    std::wstring dev = m_working.AiComputeDevice;
+                    if (dev != L"cuda" && dev != L"vulkan" && dev != L"cpu") dev = L"cuda";
+                    std::wstring cmdArgs = L"/k python \"" + scriptPath.wstring() + L"\" --setup-only --device " + dev;
                     ShellExecuteW(nullptr, L"open", L"cmd.exe", cmdArgs.c_str(), nullptr, SW_SHOWNORMAL);
                     ShowSettingsStatus(InfoBarSeverity::Informational, L"AI Model Setup started", L"Downloading ONNX & GGUF models in terminal window.");
                 });
@@ -714,13 +721,12 @@ namespace winrt::MpcWin11::implementation
             AddIntBox(g1, L"Gamma", L"-100 to +100 (0 = default)", m_working.ColorGamma, -100, 100, 5);
 
             auto g2 = AddGroup(L"Settings Management");
-            AddActionRow(g2, L"Reset all settings to factory defaults", L"Restores all 24 Options pages to clean Windows 11 defaults", L"Reset defaults", false, [this]()
+            AddActionRow(g2, L"Reset all settings to factory defaults", L"Restores all 25 Options pages to clean Windows 11 defaults (click Apply or OK to save)", L"Reset defaults", false, [this]()
             {
                 m_working = ::MpcWin11::Config::AppSettings{};
-                CommitWorkingCopy();
                 ApplyThemeToWindow(m_working.ThemeMode);
                 RenderPage(m_activeTag);
-                ShowSettingsStatus(InfoBarSeverity::Informational, L"Defaults restored", L"All settings were reset to factory defaults.");
+                ShowSettingsStatus(InfoBarSeverity::Informational, L"Defaults loaded", L"Click Apply or OK to save, or Cancel to discard.");
             });
         }
         else if (tag == L"advanced")
@@ -736,14 +742,14 @@ namespace winrt::MpcWin11::implementation
 
     void SettingsWindow::RegisterOpenWithAction()
     {
-        wchar_t exePath[MAX_PATH] = {};
-        if (GetModuleFileNameW(nullptr, exePath, MAX_PATH) == 0)
+        std::wstring exe(32768, L'\0');
+        DWORD len = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
+        if (len == 0)
         {
             ShowSettingsStatus(InfoBarSeverity::Error, L"Registration failed", L"Could not resolve executable path.");
             return;
         }
-
-        const std::wstring exe{ exePath };
+        exe.resize(len);
         const std::wstring cmd = L"\"" + exe + L"\" \"%1\"";
         const std::wstring icon = L"\"" + exe + L"\",0";
 
@@ -790,6 +796,7 @@ namespace winrt::MpcWin11::implementation
         m_settingsStore.Save();
         ::MpcWin11::Core::Localization::SetLanguage(m_working.UiLanguage);
         ApplyLocalizationToChrome();
+        RenderPage(m_activeTag);
         if (m_onApplied)
         {
             m_onApplied();
@@ -818,10 +825,9 @@ namespace winrt::MpcWin11::implementation
 
     void SettingsWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)
     {
-        if (!m_cancelled && !m_savedExplicitly)
-        {
-            CommitWorkingCopy();
-        }
+        // Standard Windows dialog semantics: closing via X discards uncommitted changes.
+        // Only OK and Apply commit m_working to disk.
+        m_cancelled = true;
     }
 
     void SettingsWindow::SettingsNavView_SelectionChanged(NavigationView const&, NavigationViewSelectionChangedEventArgs const& args)

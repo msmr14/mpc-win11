@@ -25,17 +25,37 @@ jobs:
       - name: Setup NuGet
         uses: NuGet/setup-nuget@v2
 
+      - name: Fetch pinned libmpv x64 (SHA256 verified)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-libmpv.ps1
+
       - name: Restore NuGet packages
         run: msbuild MpcWin11.sln -t:Restore -p:Configuration=${{ env.CONFIGURATION }} -p:Platform=${{ env.PLATFORM }}
 
-      - name: Build unpackaged self-contained x64 Release
+      - name: Build unpackaged self-contained x64 Release (with libmpv)
         run: >
           msbuild MpcWin11.sln
           -p:Configuration=${{ env.CONFIGURATION }}
           -p:Platform=${{ env.PLATFORM }}
+          -p:MPC_HAS_LIBMPV=1
           -p:WindowsPackageType=None
           -p:WindowsAppSDKSelfContained=true
           -m
+
+      - name: Verify libmpv linkage & smoke check binary
+        shell: pwsh
+        run: |
+          $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
+          $exe = Join-Path $outDir "MpcWin11.exe"
+          $dll = Join-Path $outDir "libmpv-2.dll"
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          if (-not (Test-Path $dll)) { throw "Missing $dll - libmpv was not staged!" }
+          $bytes = [System.IO.File]::ReadAllBytes($exe)
+          $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
+          if ($ascii -notmatch 'libmpv-2\.dll') {
+            throw "MpcWin11.exe does not reference libmpv-2.dll! MPC_HAS_LIBMPV=1 was not active."
+          }
+          Write-Host "Verified MpcWin11.exe links libmpv-2.dll and libmpv-2.dll is staged."
 
       - name: Package portable ZIP
         shell: pwsh
