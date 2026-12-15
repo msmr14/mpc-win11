@@ -97,6 +97,7 @@ namespace winrt::MpcWin11::implementation
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_autoHideTimer{ nullptr };
         double m_playbackRate{ 1.0 };
         int32_t m_autoSaveTick{ 0 };
+        bool m_cursorHidden{ false };
         bool m_useNativeMediaPlayer{ true };
 
         ::MpcWin11::Config::SettingsStore m_settingsStore;

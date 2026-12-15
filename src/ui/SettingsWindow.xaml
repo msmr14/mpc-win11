@@ -202,6 +202,18 @@
                                     </StackPanel>
                                     <ToggleSwitch x:Name="HwDecToggle" Grid.Column="1" IsOn="True" />
                                 </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="NVIDIA RTX Video Super Resolution (VSR)" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Native d3d11vpp AI upscaling (requires RTX GPU, NVIDIA driver, and libmpv backend)" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="NvidiaVsrToggle" Grid.Column="1" IsOn="False" />
+                                </Grid>
                             </StackPanel>
                         </Expander>
                     </StackPanel>

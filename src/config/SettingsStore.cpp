@@ -245,6 +245,7 @@ namespace MpcWin11::Config
         getBool("rememberPosition", m_settings.RememberPosition);
         getBool("autoPlayOnOpen", m_settings.AutoPlayOnOpen);
         getString("hardwareDecoding", m_settings.HardwareDecoding);
+        getBool("enableNvidiaVsr", m_settings.EnableNvidiaVsr);
         getString("activeShaderPreset", m_settings.ActiveShaderPreset);
         getBool("alwaysOnTop", m_settings.AlwaysOnTop);
         getBool("useMicaBackdrop", m_settings.UseMicaBackdrop);
@@ -275,6 +276,7 @@ namespace MpcWin11::Config
         out << "  \"rememberPosition\": " << (m_settings.RememberPosition ? "true" : "false") << ",\n";
         out << "  \"autoPlayOnOpen\": " << (m_settings.AutoPlayOnOpen ? "true" : "false") << ",\n";
         out << "  \"hardwareDecoding\": \"" << EscapeJson(WideToUtf8(m_settings.HardwareDecoding)) << "\",\n";
+        out << "  \"enableNvidiaVsr\": " << (m_settings.EnableNvidiaVsr ? "true" : "false") << ",\n";
         out << "  \"activeShaderPreset\": \"" << EscapeJson(WideToUtf8(m_settings.ActiveShaderPreset)) << "\",\n";
         out << "  \"alwaysOnTop\": " << (m_settings.AlwaysOnTop ? "true" : "false") << ",\n";
         out << "  \"useMicaBackdrop\": " << (m_settings.UseMicaBackdrop ? "true" : "false") << ",\n";

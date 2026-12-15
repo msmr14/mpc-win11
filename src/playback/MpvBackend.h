@@ -48,6 +48,7 @@ namespace MpcWin11::Playback
         void SelectTrack(const std::wstring& kind, int64_t trackId) override;
         void LoadExternalSubtitle(const std::wstring& path) override;
         void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) override;
+        void SetNvidiaVsrEnabled(bool enabled);
 
         void Shutdown() override;
 

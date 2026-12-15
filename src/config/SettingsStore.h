@@ -17,6 +17,7 @@ namespace MpcWin11::Config
         bool RememberPosition = true;
         bool AutoPlayOnOpen = true;
         std::wstring HardwareDecoding = L"auto-safe";
+        bool EnableNvidiaVsr = false;
         std::wstring ActiveShaderPreset;
 
         // Window & UI
