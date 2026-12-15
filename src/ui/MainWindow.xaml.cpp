@@ -30,6 +30,7 @@ namespace winrt::MpcWin11::implementation
         ConfigureWindowChrome();
 
         m_settingsStore.Load();
+        m_settingsStore.LoadPositions();
 
         auto dispatcher = DispatcherQueue();
         m_playlistManager.SetOnChanged([this, dispatcher]()
@@ -238,7 +239,18 @@ namespace winrt::MpcWin11::implementation
                         auto session = m_mediaPlayer.PlaybackSession();
                         double dur = session.NaturalDuration().count() / 10000000.0;
                         m_durationSeconds = dur > 0.0 ? dur : 0.0;
-                        UpdatePositionUi(0.0, m_durationSeconds);
+                        double resumePos = 0.0;
+                        if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty())
+                        {
+                            double saved = m_settingsStore.GetSavedPosition(m_currentMediaPath);
+                            if (saved >= 3.0 && (m_durationSeconds <= 0.0 || saved < m_durationSeconds - 5.0))
+                            {
+                                resumePos = saved;
+                                session.Position(winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(saved * 10000000.0) });
+                            }
+                        }
+                        m_lastPositionSeconds = resumePos;
+                        UpdatePositionUi(resumePos, m_durationSeconds);
                         UpdatePlaybackStateUi(m_settingsStore.Data().AutoPlayOnOpen
                             ? ::MpcWin11::Playback::PlaybackState::Playing
                             : ::MpcWin11::Playback::PlaybackState::Paused);
@@ -419,6 +431,12 @@ namespace winrt::MpcWin11::implementation
                     m_durationSeconds = dur;
                 }
                 UpdatePositionUi(pos, m_durationSeconds);
+                if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty() && ++m_autoSaveTick >= 20)
+                {
+                    m_autoSaveTick = 0;
+                    m_settingsStore.SetSavedPosition(m_currentMediaPath, pos, m_durationSeconds);
+                    m_settingsStore.SavePositions();
+                }
             }
         });
         m_positionTimer.Start();
@@ -515,6 +533,11 @@ namespace winrt::MpcWin11::implementation
             }
         }
 
+        if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty())
+        {
+            m_settingsStore.SetSavedPosition(m_currentMediaPath, m_lastPositionSeconds, m_durationSeconds);
+            m_settingsStore.SavePositions();
+        }
         m_settingsStore.Save();
     }
 
@@ -556,6 +579,12 @@ namespace winrt::MpcWin11::implementation
         if (uriOrPath.empty())
         {
             return;
+        }
+
+        if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty() && m_currentMediaPath != uriOrPath)
+        {
+            m_settingsStore.SetSavedPosition(m_currentMediaPath, m_lastPositionSeconds, m_durationSeconds);
+            m_settingsStore.SavePositions();
         }
 
         m_currentMediaPath = uriOrPath;
@@ -1154,6 +1183,7 @@ namespace winrt::MpcWin11::implementation
             {
                 m_settingsWindow = nullptr;
                 m_settingsStore.Load();
+        m_settingsStore.LoadPositions();
                 ApplySettings();
             });
         }

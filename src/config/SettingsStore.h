@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 
 namespace MpcWin11::Config
 {
@@ -48,6 +49,11 @@ namespace MpcWin11::Config
         bool Load();
         bool Save() const;
 
+        bool LoadPositions();
+        bool SavePositions() const;
+        double GetSavedPosition(const std::wstring& path) const;
+        void SetSavedPosition(const std::wstring& path, double seconds, double duration);
+
         AppSettings& Data();
         const AppSettings& Data() const;
 
@@ -62,6 +68,8 @@ namespace MpcWin11::Config
         bool m_portable = false;
         std::wstring m_dataDir;
         std::wstring m_settingsPath;
+        std::wstring m_positionsPath;
         AppSettings m_settings;
+        std::unordered_map<std::wstring, double> m_positions;
     };
 }
