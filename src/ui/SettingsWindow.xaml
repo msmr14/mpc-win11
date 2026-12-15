@@ -452,6 +452,18 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
+                                        <TextBlock Text="NVIDIA RTX Video HDR (True HDR)" Style="{StaticResource BodyTextBlockStyle}" />
+                                        <TextBlock Text="Convert SDR video to HDR via Tensor Cores (requires Windows HDR enabled + RTX GPU)" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="NvidiaTrueHdrToggle" Grid.Column="1" IsOn="False" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
                                         <TextBlock Text="Video scaling mode" Style="{StaticResource BodyTextBlockStyle}" />
                                         <TextBlock Text="Aspect ratio behavior inside the borderless window" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>

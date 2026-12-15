@@ -41,6 +41,7 @@
 
 #include <microsoft.ui.xaml.window.h>
 #include <microsoft.ui.xaml.media.dxinterop.h>
+#include <systemmediatransportcontrolsinterop.h>
 #include <ShObjIdl.h>
 #include <shellapi.h>
 #include <CommCtrl.h>

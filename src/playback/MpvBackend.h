@@ -49,6 +49,10 @@ namespace MpcWin11::Playback
         void LoadExternalSubtitle(const std::wstring& path) override;
         void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) override;
         void SetNvidiaVsrEnabled(bool enabled) override;
+        void SetNvidiaTrueHdrEnabled(bool enabled) override;
+        void SelectChapter(int32_t chapterIndex) override;
+        void SelectAudioDevice(const std::wstring& deviceName) override;
+        void SetVideoColor(int32_t brightness, int32_t contrast, int32_t saturation, int32_t gamma) override;
         bool TakeScreenshot(const std::wstring& path) override;
         void SetAspectRatio(const std::wstring& aspect) override;
         void SetVideoRotate(int degrees) override;
@@ -72,6 +76,8 @@ namespace MpcWin11::Playback
 #ifdef MPC_HAS_LIBMPV
         void EventLoop();
         void EmitTrackList();
+        void EmitChapterList();
+        void EmitAudioDeviceList();
         bool AttachSwapChainFromMpv();
         void DetachSwapChain();
 
@@ -88,6 +94,7 @@ namespace MpcWin11::Playback
         bool m_muted = false;
         double m_rate = 1.0;
         bool m_vsrEnabled = true;
+        bool m_trueHdrEnabled = false;
         uint32_t m_viewWidth = 1280;
         uint32_t m_viewHeight = 720;
     };

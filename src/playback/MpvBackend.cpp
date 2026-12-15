@@ -89,12 +89,33 @@ namespace MpcWin11::Playback
             }
         }
 
-        char cmd[192] = {};
-        std::snprintf(cmd, sizeof(cmd), "no-osd vf set \"@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:format=bgra\"", scale);
+        char cmd[224] = {};
+        if (m_trueHdrEnabled)
+        {
+            std::snprintf(cmd, sizeof(cmd), "no-osd vf set \"@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:nvidia-true-hdr=yes\"", scale);
+        }
+        else
+        {
+            std::snprintf(cmd, sizeof(cmd), "no-osd vf set \"@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:format=bgra\"", scale);
+        }
         mpv_command_string(m_mpv, cmd);
 #else
         (void)enabled;
 #endif
+    }
+
+    void MpvBackend::SetNvidiaTrueHdrEnabled(bool enabled)
+    {
+        bool vsr = false;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_trueHdrEnabled = enabled;
+            vsr = m_vsrEnabled;
+        }
+        if (vsr)
+        {
+            SetNvidiaVsrEnabled(true);
+        }
     }
 
     std::string MpvBackend::WideToUtf8(const std::wstring& wide)
@@ -221,6 +242,9 @@ namespace MpcWin11::Playback
         mpv_observe_property(m_mpv, 3, "pause", MPV_FORMAT_FLAG);
         mpv_observe_property(m_mpv, 4, "display-swapchain", MPV_FORMAT_INT64);
         mpv_observe_property(m_mpv, 5, "track-list", MPV_FORMAT_NONE);
+        mpv_observe_property(m_mpv, 6, "chapter-list", MPV_FORMAT_NONE);
+        mpv_observe_property(m_mpv, 7, "audio-device-list", MPV_FORMAT_NONE);
+        mpv_observe_property(m_mpv, 8, "audio-device", MPV_FORMAT_NONE);
 
         AttachSwapChainFromMpv();
 
@@ -326,6 +350,8 @@ namespace MpcWin11::Playback
                         SetNvidiaVsrEnabled(true);
                     }
                     EmitTrackList();
+                    EmitChapterList();
+                    EmitAudioDeviceList();
                     SetState(PlaybackState::Playing);
                 }
             }
@@ -389,6 +415,14 @@ namespace MpcWin11::Playback
                 {
                     EmitTrackList();
                 }
+                else if (prop->name && std::string_view(prop->name) == "chapter-list")
+                {
+                    EmitChapterList();
+                }
+                else if (prop->name && (std::string_view(prop->name) == "audio-device-list" || std::string_view(prop->name) == "audio-device"))
+                {
+                    EmitAudioDeviceList();
+                }
             }
         }
     }
@@ -440,6 +474,104 @@ namespace MpcWin11::Playback
         if (cb.OnTracksChanged)
         {
             cb.OnTracksChanged(tracks);
+        }
+    }
+
+    void MpvBackend::EmitChapterList()
+    {
+        if (!m_mpv) return;
+        mpv_node node{};
+        if (mpv_get_property(m_mpv, "chapter-list", MPV_FORMAT_NODE, &node) < 0)
+        {
+            return;
+        }
+
+        std::vector<ChapterInfo> chapters;
+        if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list)
+        {
+            for (int i = 0; i < node.u.list->num; ++i)
+            {
+                auto const& item = node.u.list->values[i];
+                if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) continue;
+                ChapterInfo info{};
+                info.Index = i;
+                for (int j = 0; j < item.u.list->num; ++j)
+                {
+                    const char* k = item.u.list->keys[j];
+                    auto const& v = item.u.list->values[j];
+                    if (!k) continue;
+                    std::string_view key{ k };
+                    if (key == "title" && v.format == MPV_FORMAT_STRING && v.u.string) info.Title = Utf8ToWide(v.u.string);
+                    else if (key == "time" && v.format == MPV_FORMAT_DOUBLE) info.TimeSeconds = v.u.double_;
+                }
+                if (info.Title.empty()) info.Title = L"Chapter " + std::to_wstring(i + 1);
+                chapters.push_back(std::move(info));
+            }
+        }
+        mpv_free_node_contents(&node);
+
+        PlaybackCallbacks cb;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            cb = m_callbacks;
+        }
+        if (cb.OnChaptersChanged)
+        {
+            cb.OnChaptersChanged(chapters);
+        }
+    }
+
+    void MpvBackend::EmitAudioDeviceList()
+    {
+        if (!m_mpv) return;
+        std::wstring activeDev;
+        if (char* cur = mpv_get_property_string(m_mpv, "audio-device"))
+        {
+            activeDev = Utf8ToWide(cur);
+            mpv_free(cur);
+        }
+
+        mpv_node node{};
+        if (mpv_get_property(m_mpv, "audio-device-list", MPV_FORMAT_NODE, &node) < 0)
+        {
+            return;
+        }
+
+        std::vector<AudioDeviceInfo> devices;
+        if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list)
+        {
+            for (int i = 0; i < node.u.list->num; ++i)
+            {
+                auto const& item = node.u.list->values[i];
+                if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) continue;
+                AudioDeviceInfo info{};
+                for (int j = 0; j < item.u.list->num; ++j)
+                {
+                    const char* k = item.u.list->keys[j];
+                    auto const& v = item.u.list->values[j];
+                    if (!k) continue;
+                    std::string_view key{ k };
+                    if (key == "name" && v.format == MPV_FORMAT_STRING && v.u.string) info.Name = Utf8ToWide(v.u.string);
+                    else if (key == "description" && v.format == MPV_FORMAT_STRING && v.u.string) info.Description = Utf8ToWide(v.u.string);
+                }
+                if (!info.Name.empty())
+                {
+                    info.IsSelected = (info.Name == activeDev);
+                    if (info.Description.empty()) info.Description = info.Name;
+                    devices.push_back(std::move(info));
+                }
+            }
+        }
+        mpv_free_node_contents(&node);
+
+        PlaybackCallbacks cb;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            cb = m_callbacks;
+        }
+        if (cb.OnAudioDevicesChanged)
+        {
+            cb.OnAudioDevicesChanged(devices);
         }
     }
 #endif
@@ -738,6 +870,45 @@ namespace MpcWin11::Playback
 #ifdef MPC_HAS_LIBMPV
         if (!m_mpv) return;
         mpv_command_string(m_mpv, "no-osd cycle sub-visibility");
+#endif
+    }
+
+    void MpvBackend::SelectChapter(int32_t chapterIndex)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv || chapterIndex < 0) return;
+        int64_t idx = chapterIndex;
+        mpv_set_property_async(m_mpv, 0, "chapter", MPV_FORMAT_INT64, &idx);
+#else
+        (void)chapterIndex;
+#endif
+    }
+
+    void MpvBackend::SelectAudioDevice(const std::wstring& deviceName)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv || deviceName.empty()) return;
+        std::string utf8 = WideToUtf8(deviceName);
+        mpv_set_property_string(m_mpv, "audio-device", utf8.c_str());
+#else
+        (void)deviceName;
+#endif
+    }
+
+    void MpvBackend::SetVideoColor(int32_t brightness, int32_t contrast, int32_t saturation, int32_t gamma)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        int64_t b = std::clamp(brightness, -100, 100);
+        int64_t c = std::clamp(contrast, -100, 100);
+        int64_t s = std::clamp(saturation, -100, 100);
+        int64_t g = std::clamp(gamma, -100, 100);
+        mpv_set_property_async(m_mpv, 0, "brightness", MPV_FORMAT_INT64, &b);
+        mpv_set_property_async(m_mpv, 0, "contrast", MPV_FORMAT_INT64, &c);
+        mpv_set_property_async(m_mpv, 0, "saturation", MPV_FORMAT_INT64, &s);
+        mpv_set_property_async(m_mpv, 0, "gamma", MPV_FORMAT_INT64, &g);
+#else
+        (void)brightness; (void)contrast; (void)saturation; (void)gamma;
 #endif
     }
 

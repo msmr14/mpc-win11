@@ -262,6 +262,7 @@ namespace MpcWin11::Config
         getInt("stretchMode", m_settings.StretchMode);
         getString("hardwareDecoding", m_settings.HardwareDecoding);
         getBool("enableNvidiaVsr", m_settings.EnableNvidiaVsr);
+        getBool("enableNvidiaTrueHdr", m_settings.EnableNvidiaTrueHdr);
         getString("activeShaderPreset", m_settings.ActiveShaderPreset);
         getBool("autoLoadSubtitles", m_settings.AutoLoadSubtitles);
         getInt("subtitleDelayMs", m_settings.SubtitleDelayMs);
@@ -311,6 +312,7 @@ namespace MpcWin11::Config
         out << "  \"stretchMode\": " << m_settings.StretchMode << ",\n";
         out << "  \"hardwareDecoding\": \"" << EscapeJson(WideToUtf8(m_settings.HardwareDecoding)) << "\",\n";
         out << "  \"enableNvidiaVsr\": " << (m_settings.EnableNvidiaVsr ? "true" : "false") << ",\n";
+        out << "  \"enableNvidiaTrueHdr\": " << (m_settings.EnableNvidiaTrueHdr ? "true" : "false") << ",\n";
         out << "  \"activeShaderPreset\": \"" << EscapeJson(WideToUtf8(m_settings.ActiveShaderPreset)) << "\",\n";
         out << "  \"autoLoadSubtitles\": " << (m_settings.AutoLoadSubtitles ? "true" : "false") << ",\n";
         out << "  \"subtitleDelayMs\": " << m_settings.SubtitleDelayMs << ",\n";

@@ -31,6 +31,7 @@ namespace MpcWin11::Config
         int32_t StretchMode = 0;     // 0=Uniform, 1=UniformToFill, 2=Fill
         std::wstring HardwareDecoding = L"auto-safe";
         bool EnableNvidiaVsr = true;
+        bool EnableNvidiaTrueHdr = false;
         std::wstring ActiveShaderPreset;
 
         // Subtitles, Audio & Advanced
