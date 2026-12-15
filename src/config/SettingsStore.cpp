@@ -2,6 +2,8 @@
 
 #include <Windows.h>
 #include <ShlObj.h>
+#include <winrt/Windows.Data.Json.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <algorithm>
 #include <cwctype>
 #include <filesystem>
@@ -182,92 +184,61 @@ namespace MpcWin11::Config
             return false;
         }
 
-        // Deterministic flat key/value parser for settings.json.
-        std::string line;
-        std::unordered_map<std::string, std::string> kv;
-        while (std::getline(file, line))
+        std::ostringstream ss;
+        ss << file.rdbuf();
+        file.close();
+        std::wstring wideJson = Utf8ToWide(ss.str());
+
+        winrt::Windows::Data::Json::JsonObject root{ nullptr };
+        if (!winrt::Windows::Data::Json::JsonObject::TryParse(wideJson, root) || !root)
         {
-            size_t k1 = line.find('\"');
-            if (k1 == std::string::npos)
-            {
-                continue;
-            }
-            size_t k2 = line.find('\"', k1 + 1);
-            if (k2 == std::string::npos)
-            {
-                continue;
-            }
-            size_t colon = line.find(':', k2 + 1);
-            if (colon == std::string::npos)
-            {
-                continue;
-            }
-            std::string key = line.substr(k1 + 1, k2 - k1 - 1);
-            std::string val = line.substr(colon + 1);
-
-            while (!val.empty() && (val.front() == ' ' || val.front() == '\t'))
-            {
-                val.erase(val.begin());
-            }
-            while (!val.empty() && (val.back() == '\r' || val.back() == '\n' || val.back() == ',' || val.back() == ' '))
-            {
-                val.pop_back();
-            }
-
-            if (val.size() >= 2 && val.front() == '\"' && val.back() == '\"')
-            {
-                std::string inner = val.substr(1, val.size() - 2);
-                std::string unescaped;
-                for (size_t i = 0; i < inner.size(); ++i)
-                {
-                    if (inner[i] == '\\' && i + 1 < inner.size())
-                    {
-                        char n = inner[++i];
-                        switch (n)
-                        {
-                        case '\"': unescaped.push_back('\"'); break;
-                        case '\\': unescaped.push_back('\\'); break;
-                        case 'n': unescaped.push_back('\n'); break;
-                        case 'r': unescaped.push_back('\r'); break;
-                        case 't': unescaped.push_back('\t'); break;
-                        default: unescaped.push_back(n); break;
-                        }
-                    }
-                    else
-                    {
-                        unescaped.push_back(inner[i]);
-                    }
-                }
-                kv[key] = unescaped;
-            }
-            else
-            {
-                kv[key] = val;
-            }
+            // Preserve corrupted file as .bak instead of silently losing user settings
+            CopyFileW(m_settingsPath.c_str(), (m_settingsPath + L".bak").c_str(), FALSE);
+            return false;
         }
 
         auto getBool = [&](const char* key, bool& target) {
-            if (auto it = kv.find(key); it != kv.end())
+            winrt::hstring wk{ Utf8ToWide(key) };
+            if (root.HasKey(wk))
             {
-                target = (it->second == "true");
+                auto v = root.GetNamedValue(wk);
+                if (v.ValueType() == winrt::Windows::Data::Json::JsonValueType::Boolean)
+                {
+                    target = v.GetBoolean();
+                }
             }
         };
         auto getInt = [&](const char* key, int32_t& target) {
-            if (auto it = kv.find(key); it != kv.end())
+            winrt::hstring wk{ Utf8ToWide(key) };
+            if (root.HasKey(wk))
             {
-                try { target = std::stoi(it->second); } catch (...) {}
+                auto v = root.GetNamedValue(wk);
+                if (v.ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
+                {
+                    target = static_cast<int32_t>(v.GetNumber());
+                }
             }
         };
         auto getDouble = [&](const char* key, double& target) {
-            if (auto it = kv.find(key); it != kv.end())
+            winrt::hstring wk{ Utf8ToWide(key) };
+            if (root.HasKey(wk))
             {
-                try { target = std::stod(it->second); } catch (...) {}
+                auto v = root.GetNamedValue(wk);
+                if (v.ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
+                {
+                    target = v.GetNumber();
+                }
             }
         };
         auto getString = [&](const char* key, std::wstring& target) {
-            if (auto it = kv.find(key); it != kv.end())
+            winrt::hstring wk{ Utf8ToWide(key) };
+            if (root.HasKey(wk))
             {
-                target = Utf8ToWide(it->second);
+                auto v = root.GetNamedValue(wk);
+                if (v.ValueType() == winrt::Windows::Data::Json::JsonValueType::String)
+                {
+                    target = v.GetString().c_str();
+                }
             }
         };
 
@@ -590,52 +561,26 @@ namespace MpcWin11::Config
         {
             return false;
         }
-        std::string line;
-        while (std::getline(file, line))
+        std::ostringstream ss;
+        ss << file.rdbuf();
+        file.close();
+
+        winrt::Windows::Data::Json::JsonObject root{ nullptr };
+        if (!winrt::Windows::Data::Json::JsonObject::TryParse(Utf8ToWide(ss.str()), root) || !root)
         {
-            size_t firstQuote = line.find('\"');
-            if (firstQuote == std::string::npos) continue;
-            size_t pos = firstQuote + 1;
-            std::string key;
-            while (pos < line.size())
+            return false;
+        }
+        for (auto const& pair : root)
+        {
+            if (pair.Value().ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
             {
-                if (line[pos] == '\\' && pos + 1 < line.size())
-                {
-                    char n = line[++pos];
-                    switch (n)
-                    {
-                    case '\"': key.push_back('\"'); break;
-                    case '\\': key.push_back('\\'); break;
-                    case 'n': key.push_back('\n'); break;
-                    case 'r': key.push_back('\r'); break;
-                    case 't': key.push_back('\t'); break;
-                    default: key.push_back(n); break;
-                    }
-                }
-                else if (line[pos] == '\"')
-                {
-                    break;
-                }
-                else
-                {
-                    key.push_back(line[pos]);
-                }
-                ++pos;
-            }
-            size_t colon = line.find(':', pos);
-            if (colon == std::string::npos) continue;
-            std::string val = line.substr(colon + 1);
-            if (!val.empty() && val.back() == '\r') val.pop_back();
-            if (!val.empty() && val.back() == ',') val.pop_back();
-            try
-            {
-                double secs = std::stod(val);
+                double secs = pair.Value().GetNumber();
+                std::wstring key{ pair.Key().c_str() };
                 if (!key.empty() && secs >= 1.0)
                 {
-                    m_positions[NormalizePathKey(Utf8ToWide(key))] = secs;
+                    m_positions[NormalizePathKey(key)] = secs;
                 }
             }
-            catch (...) {}
         }
         return true;
     }

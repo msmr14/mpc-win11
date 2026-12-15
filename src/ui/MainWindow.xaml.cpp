@@ -51,11 +51,14 @@ namespace winrt::MpcWin11::implementation
                 else if (uMsg == WM_COPYDATA && lParam != 0)
                 {
                     auto* cds = reinterpret_cast<COPYDATASTRUCT const*>(lParam);
-                    if (cds->dwData == kCopyDataOpenMedia && cds->lpData && cds->cbData >= sizeof(wchar_t))
+                    if (cds->dwData == kCopyDataOpenMedia && cds->lpData &&
+                        cds->cbData >= sizeof(wchar_t) && cds->cbData <= 4096 &&
+                        (cds->cbData % sizeof(wchar_t)) == 0)
                     {
                         size_t wcharCount = cds->cbData / sizeof(wchar_t);
-                        std::wstring path(static_cast<const wchar_t*>(cds->lpData), wcharCount);
-                        while (!path.empty() && path.back() == L'\0') path.pop_back();
+                        const wchar_t* raw = static_cast<const wchar_t*>(cds->lpData);
+                        size_t safeLen = wcsnlen(raw, wcharCount);
+                        std::wstring path(raw, safeLen);
                         if (!path.empty())
                         {
                             auto weak = owner->get_weak();
@@ -330,15 +333,21 @@ namespace winrt::MpcWin11::implementation
 
         callbacks.OnSwapChainReady = [weak, dispatcher](void* swapChain)
         {
-            if (dispatcher && swapChain)
+            // Adopt the AddRef'd IDXGISwapChain* from MpvBackend (or nullptr on detach)
+            winrt::com_ptr<::IDXGISwapChain> ownedSwapChain;
+            if (swapChain)
             {
-                dispatcher.TryEnqueue([weak, swapChain]()
+                ownedSwapChain.attach(static_cast<::IDXGISwapChain*>(swapChain));
+            }
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, sc = std::move(ownedSwapChain)]()
                 {
                     if (auto strong = weak.get())
                     {
                         if (auto panelNative = strong->VideoSwapChainPanel().try_as<::ISwapChainPanelNative>())
                         {
-                            panelNative->SetSwapChain(static_cast<::IDXGISwapChain*>(swapChain));
+                            (void)panelNative->SetSwapChain(sc.get());
                         }
                     }
                 });
@@ -417,10 +426,27 @@ namespace winrt::MpcWin11::implementation
             }
         };
 
+        bool mpvOk = false;
         if (m_backend)
         {
-            m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks);
-            m_backend->ApplyAppSettings(settings);
+            mpvOk = m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks);
+            if (mpvOk)
+            {
+                m_backend->ApplyAppSettings(settings);
+            }
+        }
+
+        if (!mpvOk)
+        {
+            if (m_backend)
+            {
+                m_backend->Shutdown();
+                m_backend.reset();
+            }
+            m_useNativeMediaPlayer = true;
+            InitializeNativeMediaPlayer();
+            ShowInfoBar(InfoBarSeverity::Warning, L"libmpv unavailable", L"Switched automatically to Windows native MediaPlayer fallback.");
+            return;
         }
 
         NativeMediaPlayerElement().Visibility(Visibility::Collapsed);
@@ -1400,6 +1426,7 @@ namespace winrt::MpcWin11::implementation
         case ::MpcWin11::Playback::PlaybackState::Loading:
             StatusTextBlock().Text(L"Loading...");
             AppTitleBar().Subtitle(L"");
+            StatusBarGrid().Visibility(Visibility::Visible);
             BufferingProgressBar().Visibility(Visibility::Visible);
             break;
         case ::MpcWin11::Playback::PlaybackState::Playing:
@@ -1415,18 +1442,21 @@ namespace winrt::MpcWin11::implementation
             StatusTextBlock().Text(L"Playing");
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE769");
+            StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Paused:
             StatusTextBlock().Text(L"Paused");
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
+            StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Error:
             StatusTextBlock().Text(L"Error");
             AppTitleBar().Subtitle(L"Error");
             PlayPauseIcon().Glyph(L"\uE768");
+            StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Idle:
@@ -1435,6 +1465,7 @@ namespace winrt::MpcWin11::implementation
             StatusTextBlock().Text(L"Stopped");
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
+            StatusBarGrid().Visibility(Visibility::Collapsed);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         }
@@ -1732,6 +1763,8 @@ namespace winrt::MpcWin11::implementation
         {
             return;
         }
+        // Wake floating dock and cursor on keyboard navigation (Tab/arrows/shortcuts) for accessibility
+        ResetAutoHideTimer();
 
         using winrt::Windows::System::VirtualKey;
         const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;

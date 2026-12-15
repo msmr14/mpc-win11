@@ -95,7 +95,7 @@ namespace MpcWin11::Playback
         double m_volume = 100.0;
         bool m_muted = false;
         double m_rate = 1.0;
-        bool m_vsrEnabled = true;
+        std::atomic<bool> m_vsrEnabled{ true };
         int32_t m_vsrScaleMode = 0; // 0=Auto, 1=1.5x, 2=2.0x
         bool m_trueHdrEnabled = false;
         bool m_hasNvidiaGpu = false;

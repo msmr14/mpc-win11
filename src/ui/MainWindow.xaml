@@ -559,7 +559,7 @@
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
-                        ToolTipService.ToolTip="Mute (Ctrl+M)"
+                        ToolTipService.ToolTip="Mute (M)"
                         AutomationProperties.Name="Mute"
                         Click="Mute_Click">
                         <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="14" />
@@ -704,10 +704,31 @@
             </Grid>
         </Border>
 
-        <!-- Hidden status/buffering hooks kept intact for playback events -->
-        <Grid x:Name="StatusBarGrid" Visibility="Collapsed">
-            <TextBlock x:Name="StatusTextBlock" Text="" />
-            <ProgressBar x:Name="BufferingProgressBar" IsIndeterminate="True" Visibility="Collapsed" />
+        <!-- Floating WinUI 3 loading / buffering pill (visible only while loading/buffering) -->
+        <Grid
+            x:Name="StatusBarGrid"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Visibility="Collapsed"
+            IsHitTestVisible="False">
+            <Border
+                Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                BorderThickness="1"
+                CornerRadius="{ThemeResource OverlayCornerRadius}"
+                Padding="16,10">
+                <StackPanel Spacing="6" MinWidth="160">
+                    <TextBlock
+                        x:Name="StatusTextBlock"
+                        Text=""
+                        HorizontalAlignment="Center"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar x:Name="BufferingProgressBar" IsIndeterminate="True" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </Window>

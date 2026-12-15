@@ -4,7 +4,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Destination = (Join-Path $PSScriptRoot '..\third_party\libmpv'),
+    [string]$Destination = '',
     [string]$ReleaseTag = '20261210',
     [string]$AssetName = 'mpv-dev-x86_64-20261210-git-afd386480c.7z',
     [string]$ExpectedSha256 = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
@@ -12,6 +12,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ([string]::IsNullOrWhiteSpace($Destination)) {
+    $Destination = Join-Path $scriptDir '..\third_party\libmpv'
+}
 $destFull = [System.IO.Path]::GetFullPath($Destination)
 $downloadUrl = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$ReleaseTag/$AssetName"
 
@@ -65,7 +69,8 @@ try {
     if (-not $dll) {
         throw "libmpv-2.dll not found inside $AssetName."
     }
-    Copy-Item -Path $dll.FullName -Destination (Join-Path $destFull 'libmpv-2.dll') -Force
+    $destDll = Join-Path $destFull 'libmpv-2.dll'
+    Copy-Item -Path $dll.FullName -Destination $destDll -Force
 
     foreach ($name in @('libmpv.dll.a', 'mpv.def', 'mpv.lib', 'libmpv-2.lib')) {
         $f = Get-ChildItem -Path $extractDir -Recurse -Filter $name -File | Select-Object -First 1
@@ -74,35 +79,61 @@ try {
         }
     }
 
-    # Generate MSVC import library mpv.lib from mpv.def if not already provided
-    $mpvDef = Join-Path $destFull 'mpv.def'
-    $mpvLib = Join-Path $destFull 'mpv.lib'
-    if ((Test-Path $mpvDef) -and -not (Test-Path $mpvLib)) {
-        $libExe = Get-Command lib.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
-        if (-not $libExe) {
-            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-            if (Test-Path $vswhere) {
-                $vsRoot = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-                if ($vsRoot) {
-                    $libExe = Get-ChildItem -Path "$vsRoot\VC\Tools\MSVC" -Recurse -Filter 'lib.exe' -ErrorAction SilentlyContinue |
-                        Where-Object { $_.FullName -match 'Hostx64\\x64\\lib\.exe$' } |
-                        Select-Object -First 1 -ExpandProperty FullName
+    # Resolve MSVC Hostx64\x64 tools (lib.exe and dumpbin.exe)
+    $libExe = Get-Command lib.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    $dumpbinExe = Get-Command dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    if (-not $libExe -or -not $dumpbinExe) {
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        if (Test-Path $vswhere) {
+            $vsRoot = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if ($vsRoot) {
+                $vcBin = Get-ChildItem -Path "$vsRoot\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue |
+                    Sort-Object Name -Descending |
+                    ForEach-Object { Join-Path $_.FullName 'bin\Hostx64\x64' } |
+                    Where-Object { Test-Path (Join-Path $_ 'lib.exe') } |
+                    Select-Object -First 1
+                if ($vcBin) {
+                    if (-not $libExe) { $libExe = Join-Path $vcBin 'lib.exe' }
+                    if (-not $dumpbinExe) { $dumpbinExe = Join-Path $vcBin 'dumpbin.exe' }
                 }
             }
         }
-        if ($libExe) {
-            Write-Host "Generating MSVC import library mpv.lib via $libExe..." -ForegroundColor Cyan
-            & $libExe "/def:$mpvDef" "/out:$mpvLib" '/machine:x64' | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-                throw "lib.exe failed generating mpv.lib (exit $LASTEXITCODE)."
-            }
-        }
-        else {
-            Write-Warning "lib.exe not found; run from a VS Developer Prompt to generate mpv.lib from mpv.def."
-        }
     }
 
-    Write-Host "Pinned libmpv ready in: $destFull" -ForegroundColor Green
+    $mpvDef = Join-Path $destFull 'mpv.def'
+    $mpvLib = Join-Path $destFull 'mpv.lib'
+
+    # Generate mpv.def directly from libmpv-2.dll exports if not bundled in archive
+    if (-not (Test-Path $mpvDef)) {
+        if (-not $dumpbinExe -or -not (Test-Path $dumpbinExe)) {
+            throw "mpv.def not in archive and dumpbin.exe not found to generate it."
+        }
+        Write-Host "Generating mpv.def from libmpv-2.dll exports..." -ForegroundColor Cyan
+        $exports = & $dumpbinExe /nologo /exports $destDll
+        $symbols = @()
+        foreach ($line in $exports) {
+            if ($line -match '^\s+\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+(mpv_[A-Za-z0-9_]+)') {
+                $symbols += $Matches[1]
+            }
+        }
+        if ($symbols.Count -lt 10) {
+            throw "Failed to extract mpv_* exports from $destDll (found $($symbols.Count))."
+        }
+        $defLines = @('LIBRARY libmpv-2.dll', 'EXPORTS') + ($symbols | Sort-Object -Unique)
+        Set-Content -Path $mpvDef -Value $defLines -Encoding ASCII
+    }
+
+    # Always generate fresh MSVC mpv.lib matching the downloaded libmpv-2.dll
+    if (-not $libExe -or -not (Test-Path $libExe)) {
+        throw "lib.exe not found; cannot generate MSVC import library mpv.lib."
+    }
+    Write-Host "Generating MSVC import library mpv.lib via $libExe..." -ForegroundColor Cyan
+    & $libExe '/nologo' "/def:$mpvDef" "/out:$mpvLib" '/machine:x64' | Out-Null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mpvLib)) {
+        throw "lib.exe failed generating mpv.lib (exit $LASTEXITCODE)."
+    }
+
+    Write-Host "Pinned libmpv ready in: $destFull (mpv.lib + libmpv-2.dll verified)" -ForegroundColor Green
 }
 finally {
     if ($tempDir -and (Test-Path $tempDir)) {

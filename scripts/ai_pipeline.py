@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-MPC-HC Win11 Live Streaming Local AI Pipeline (Windows x64: CUDA / Vulkan / CPU)
-- Zero-wait ffmpeg PCM streaming from current playback timestamp (--start-sec)
-- Live subtitles in ~1-2 seconds via Silero VAD + Parakeet TDT 0.6B v3 INT8 ONNX + libmpv sub-reload
-- Persistent hot llama-server.exe in GPU VRAM (-ngl 99) for 50x faster Hy-MT2-1.8B translation & Qwen3.5-4B chapters
+MPC-HC Win11 Local Streaming AI Pipeline (Windows x64: Vulkan / CPU / CUDA)
+- Streaming ffmpeg PCM from current playback timestamp (--start-sec)
+- Phrase-level live subtitles via Silero VAD + Parakeet TDT 0.6B v3 INT8 ONNX + libmpv sub-reload
+- Per-phase local llama-server.exe (pinned release + SHA256 verified) for Hy-MT2-1.8B translation & Qwen3.5-4B chapters
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -40,6 +41,40 @@ LANG_NAMES = {
 }
 
 
+PINNED_PIP_PACKAGES = ["sherpa-onnx==2.0.4", "numpy==2.5.4"]
+
+LLAMA_PINNED_ASSETS = {
+    "vulkan": (
+        "llama-b13335-bin-win-vulkan-x64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13335/llama-b13335-bin-win-vulkan-x64.zip",
+        "fa8d292503cb37e6962828649550eeef45418c5ebb31a8503a1fef11199174cf",
+    ),
+    "cpu": (
+        "llama-b13335-bin-win-cpu-x64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13335/llama-b13335-bin-win-cpu-x64.zip",
+        "aca0b3e0b4869932c8ff912c44b581c607361711c81a82dac134d93301b63c49",
+    ),
+}
+
+
+def compute_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def verify_sha256(path: Path, expected_sha256: str, label: str):
+    actual = compute_sha256(path)
+    if actual != expected_sha256.lower():
+        path.unlink(missing_ok=True)
+        raise RuntimeError(f"SHA256 mismatch for {label}: expected {expected_sha256}, got {actual}")
+
+
 def emit(tag: str, msg: str):
     print(f"{tag}:{msg}", flush=True)
 
@@ -50,9 +85,14 @@ def get_ai_dir() -> Path:
     return base
 
 
-def download_file(url: str, dst: Path, label: str) -> bool:
+def download_file(url: str, dst: Path, label: str, expected_sha256: str = "") -> bool:
     if dst.exists() and dst.stat().st_size > 1024:
-        return True
+        if expected_sha256:
+            if compute_sha256(dst) == expected_sha256.lower():
+                return True
+            dst.unlink(missing_ok=True)
+        else:
+            return True
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_suffix(dst.suffix + ".part")
     emit("PROGRESS", f"5|Downloading {label}...")
@@ -70,6 +110,8 @@ def download_file(url: str, dst: Path, label: str) -> bool:
                 if total > 0 and done % (1024 * 1024 * 8) < 1024 * 256:
                     pct = min(99, int(done * 100 / total))
                     emit("PROGRESS", f"{pct}|Downloading {label} ({done // (1024*1024)}/{total // (1024*1024)} MB)")
+        if expected_sha256:
+            verify_sha256(tmp, expected_sha256, label)
         tmp.replace(dst)
         return True
     except Exception as exc:
@@ -127,35 +169,14 @@ def ensure_llama_bin(ai_dir: Path, device: str, exe_name: str = "llama-server.ex
     for found in bin_dir.rglob(exe_name):
         if found.is_file():
             return found
-    in_path = shutil.which(exe_name)
-    if in_path:
-        return Path(in_path)
 
-    emit("PROGRESS", "10|Fetching latest llama.cpp Windows x64 release...")
-    req = urllib.request.Request(
-        "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest",
-        headers={"User-Agent": "mpc-win11-ai/2.0", "Accept": "application/vnd.github+json"},
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        rel = json.loads(resp.read().decode("utf-8"))
-
-    assets = rel.get("assets", [])
-    want = (
-        ["win-vulkan-x64.zip", "win-cuda", "win-cpu-x64.zip"]
-        if device == "vulkan"
-        else (["win-cuda", "win-vulkan-x64.zip", "win-cpu-x64.zip"] if device == "cuda" else ["win-cpu-x64.zip", "win-vulkan-x64.zip"])
-    )
-    chosen = None
-    for pat in want:
-        chosen = next((a for a in assets if pat in a["name"].lower() and a["name"].lower().endswith(".zip") and "cudart" not in a["name"].lower()), None)
-        if chosen:
-            break
-    if not chosen:
-        raise RuntimeError("No Windows x64 llama.cpp zip asset found.")
-
-    zip_path = bin_dir / chosen["name"]
-    if not download_file(chosen["browser_download_url"], zip_path, chosen["name"]):
-        raise RuntimeError("Failed to download llama.cpp")
+    # Use pinned, SHA256-verified llama.cpp Windows x64 release (Vulkan works on NVIDIA/AMD/Intel GPUs)
+    key = "cpu" if device == "cpu" else "vulkan"
+    asset_name, download_url, expected_sha256 = LLAMA_PINNED_ASSETS[key]
+    zip_path = bin_dir / asset_name
+    emit("PROGRESS", f"10|Downloading pinned llama.cpp ({asset_name})...")
+    if not download_file(download_url, zip_path, asset_name, expected_sha256=expected_sha256):
+        raise RuntimeError(f"Failed to download or verify SHA256 for {asset_name}")
     safe_extract_zip(zip_path, bin_dir)
     zip_path.unlink(missing_ok=True)
 
@@ -487,8 +508,8 @@ def main():
             import sherpa_onnx  # noqa: F401
             import numpy  # noqa: F401
         except ImportError:
-            emit("PROGRESS", "5|Installing sherpa-onnx and numpy...")
-            subprocess.check_call([sys.executable, "-m", "pip", "install", "sherpa-onnx", "numpy"])
+            emit("PROGRESS", "5|Installing pinned sherpa-onnx and numpy...")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", *PINNED_PIP_PACKAGES])
         ensure_parakeet_and_vad(ai_dir)
         ensure_llama_bin(ai_dir, args.device, "llama-server.exe")
         ensure_gguf(ai_dir, HYMT_URLS, "Hy-MT2-1.8B Q4_K_M")
