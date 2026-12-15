@@ -215,139 +215,74 @@
 
             <MenuBar x:Name="MainMenuBar" Visibility="Collapsed" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
                 <MenuBarItem Title="File">
-                    <MenuFlyoutItem Text="Quick Open File..." Click="OpenFile_Click">
+                    <MenuFlyoutItem Text="Quick Open File..." KeyboardAcceleratorTextOverride="Ctrl+O" Click="OpenFile_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE8E5;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="O" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Open File / URL..." Click="OpenUrl_Click">
+                    <MenuFlyoutItem Text="Open File / URL..." KeyboardAcceleratorTextOverride="Ctrl+Q" Click="OpenUrl_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE8A7;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="Q" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Open Directory..." Click="OpenFolder_Click">
+                    <MenuFlyoutItem Text="Open Directory..." KeyboardAcceleratorTextOverride="Ctrl+Shift+O" Click="OpenFolder_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE838;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control,Shift" Key="O" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutSubItem x:Name="RecentFilesSubMenu" Text="Open Recent">
-                        <MenuFlyoutItem Text="(Empty)" IsEnabled="False" />
-                    </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Close" Click="CloseMedia_Click">
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="C" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
-                    </MenuFlyoutItem>
+                    <MenuFlyoutItem Text="Close" Click="CloseMedia_Click" />
                     <MenuFlyoutItem Text="Save Image..." Click="SaveImage_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE722;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Menu" Key="I" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutItem Text="MediaInfo / Properties..." Click="MediaInfo_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE946;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Shift" Key="F10" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Exit" Click="Exit_Click">
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Menu" Key="X" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
-                    </MenuFlyoutItem>
+                    <MenuFlyoutItem Text="Exit" KeyboardAcceleratorTextOverride="Alt+F4" Click="Exit_Click" />
                 </MenuBarItem>
 
                 <MenuBarItem Title="View">
-                    <ToggleMenuFlyoutItem x:Name="ToggleCaptionMenuItem" Text="Caption &amp; Menu" IsChecked="False" Click="ToggleMenuBar_Click">
-                        <ToggleMenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="Number0" />
-                        </ToggleMenuFlyoutItem.KeyboardAccelerators>
-                    </ToggleMenuFlyoutItem>
-                    <ToggleMenuFlyoutItem x:Name="ToggleSeekBarItem" Text="Seek Bar" IsChecked="True" Click="ToggleSeekBar_Click">
-                        <ToggleMenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="Number1" />
-                        </ToggleMenuFlyoutItem.KeyboardAccelerators>
-                    </ToggleMenuFlyoutItem>
-                    <ToggleMenuFlyoutItem x:Name="ToggleControlsItem" Text="Controls" IsChecked="True" Click="ToggleControls_Click">
-                        <ToggleMenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="Number2" />
-                        </ToggleMenuFlyoutItem.KeyboardAccelerators>
-                    </ToggleMenuFlyoutItem>
-                    <ToggleMenuFlyoutItem x:Name="TogglePlaylistItem" Text="Playlist" IsChecked="False" Click="TogglePlaylist_Click">
-                        <ToggleMenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="Number7" />
-                        </ToggleMenuFlyoutItem.KeyboardAccelerators>
-                    </ToggleMenuFlyoutItem>
+                    <ToggleMenuFlyoutItem x:Name="ToggleCaptionMenuItem" Text="Caption &amp; Menu" KeyboardAcceleratorTextOverride="Ctrl+0" IsChecked="False" Click="ToggleMenuBar_Click" />
+                    <ToggleMenuFlyoutItem x:Name="ToggleSeekBarItem" Text="Seek Bar" IsChecked="True" Click="ToggleSeekBar_Click" />
+                    <ToggleMenuFlyoutItem x:Name="ToggleControlsItem" Text="Controls" IsChecked="True" Click="ToggleControls_Click" />
+                    <ToggleMenuFlyoutItem x:Name="TogglePlaylistItem" Text="Playlist" KeyboardAcceleratorTextOverride="Ctrl+7" IsChecked="False" Click="TogglePlaylist_Click" />
                     <MenuFlyoutSeparator />
-                    <ToggleMenuFlyoutItem x:Name="ToggleFullscreenItem" Text="Fullscreen" IsChecked="False" Click="ToggleFullscreen_Click">
-                        <ToggleMenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Menu" Key="Enter" />
-                        </ToggleMenuFlyoutItem.KeyboardAccelerators>
-                    </ToggleMenuFlyoutItem>
-                    <ToggleMenuFlyoutItem x:Name="ToggleOnTopItem" Text="Always on Top" IsChecked="False" Click="ToggleOnTop_Click">
-                        <ToggleMenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="A" />
-                        </ToggleMenuFlyoutItem.KeyboardAccelerators>
-                    </ToggleMenuFlyoutItem>
+                    <ToggleMenuFlyoutItem x:Name="ToggleFullscreenItem" Text="Fullscreen" KeyboardAcceleratorTextOverride="F" IsChecked="False" Click="ToggleFullscreen_Click" />
+                    <ToggleMenuFlyoutItem x:Name="ToggleOnTopItem" Text="Always on Top" KeyboardAcceleratorTextOverride="Ctrl+A" IsChecked="False" Click="ToggleOnTop_Click" />
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Options..." Click="OpenSettings_Click">
+                    <MenuFlyoutItem Text="Options..." KeyboardAcceleratorTextOverride="O" Click="OpenSettings_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE713;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="O" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                 </MenuBarItem>
 
                 <MenuBarItem Title="Play">
-                    <MenuFlyoutItem Text="Play / Pause" Click="PlayPause_Click">
+                    <MenuFlyoutItem Text="Play / Pause" KeyboardAcceleratorTextOverride="Space" Click="PlayPause_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE768;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="Space" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Stop" Click="Stop_Click">
+                    <MenuFlyoutItem Text="Stop" KeyboardAcceleratorTextOverride="Ctrl+S" Click="Stop_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE71A;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="S" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="Previous" Click="Previous_Click">
+                    <MenuFlyoutItem Text="Previous" KeyboardAcceleratorTextOverride="PageUp" Click="Previous_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE892;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="PageUp" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Next" Click="Next_Click">
+                    <MenuFlyoutItem Text="Next" KeyboardAcceleratorTextOverride="PageDown" Click="Next_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE893;" />
                         </MenuFlyoutItem.Icon>
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="PageDown" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator />
                     <MenuFlyoutSubItem Text="Playback Rate">
@@ -364,24 +299,12 @@
                         <RadioMenuFlyoutItem Text="Repeat All" GroupName="RepeatMode" Tag="all" Click="RepeatMode_Click" />
                     </MenuFlyoutSubItem>
                     <MenuFlyoutSeparator />
-                    <ToggleMenuFlyoutItem x:Name="MenuMuteItem" Text="Mute" IsChecked="False" Click="Mute_Click">
-                        <ToggleMenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="M" />
-                        </ToggleMenuFlyoutItem.KeyboardAccelerators>
-                    </ToggleMenuFlyoutItem>
+                    <ToggleMenuFlyoutItem x:Name="MenuMuteItem" Text="Mute" KeyboardAcceleratorTextOverride="M" IsChecked="False" Click="Mute_Click" />
                 </MenuBarItem>
 
                 <MenuBarItem Title="Navigate">
-                    <MenuFlyoutItem Text="Step Backward" Click="StepBackward_Click">
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="Left" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
-                    </MenuFlyoutItem>
-                    <MenuFlyoutItem Text="Step Forward" Click="StepForward_Click">
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="Right" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
-                    </MenuFlyoutItem>
+                    <MenuFlyoutItem Text="Step Backward" KeyboardAcceleratorTextOverride="Ctrl+Left" Click="StepBackward_Click" />
+                    <MenuFlyoutItem Text="Step Forward" KeyboardAcceleratorTextOverride="Ctrl+Right" Click="StepForward_Click" />
                     <MenuFlyoutSeparator />
                     <MenuFlyoutSubItem x:Name="AudioTrackSubMenu" Text="Audio Track">
                         <MenuFlyoutItem Text="(No Tracks)" IsEnabled="False" />
@@ -389,17 +312,7 @@
                     <MenuFlyoutSubItem x:Name="SubtitleTrackSubMenu" Text="Subtitle Track">
                         <MenuFlyoutItem Text="(No Subtitles)" IsEnabled="False" />
                     </MenuFlyoutSubItem>
-                    <MenuFlyoutItem Text="Load Subtitle File..." Click="LoadSubtitle_Click">
-                        <MenuFlyoutItem.KeyboardAccelerators>
-                            <KeyboardAccelerator Modifiers="Control" Key="L" />
-                        </MenuFlyoutItem.KeyboardAccelerators>
-                    </MenuFlyoutItem>
-                </MenuBarItem>
-
-                <MenuBarItem Title="Favorites">
-                    <MenuFlyoutItem Text="Add to Favorites" IsEnabled="False" />
-                    <MenuFlyoutSeparator />
-                    <MenuFlyoutItem Text="(No Favorites)" IsEnabled="False" />
+                    <MenuFlyoutItem Text="Load Subtitle File..." KeyboardAcceleratorTextOverride="Ctrl+L" Click="LoadSubtitle_Click" />
                 </MenuBarItem>
 
                 <MenuBarItem Title="Help">
@@ -429,7 +342,9 @@
             CornerRadius="{ThemeResource OverlayCornerRadius}"
             Background="{StaticResource DockAcrylicBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-            BorderThickness="1">
+            BorderThickness="1"
+            PointerEntered="TransportDock_PointerEntered"
+            PointerExited="TransportDock_PointerExited">
             <Grid x:Name="ControlsContainer" MinHeight="36">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -471,14 +386,6 @@
                         <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="14" />
                     </Button>
                     <Button
-                        x:Name="StopButton"
-                        Width="32" Height="32"
-                        Padding="0"
-                        Visibility="Collapsed"
-                        Click="Stop_Click">
-                        <FontIcon Glyph="&#xE71A;" FontSize="14" />
-                    </Button>
-                    <Button
                         x:Name="NextButton"
                         Width="32" Height="32"
                         Padding="0"
@@ -493,22 +400,6 @@
                         Click="Next_Click">
                         <FontIcon Glyph="&#xE893;" FontSize="14" />
                     </Button>
-                    <ToggleButton
-                        x:Name="ShuffleToggle"
-                        Width="32" Height="32"
-                        Padding="0"
-                        Visibility="Collapsed"
-                        Click="PlaylistShuffle_Click">
-                        <FontIcon Glyph="&#xE8B1;" FontSize="14" />
-                    </ToggleButton>
-                    <ToggleButton
-                        x:Name="RepeatToggle"
-                        Width="32" Height="32"
-                        Padding="0"
-                        Visibility="Collapsed"
-                        Click="RepeatToggle_Click">
-                        <FontIcon Glyph="&#xE8EE;" FontSize="14" />
-                    </ToggleButton>
                 </StackPanel>
 
                 <!-- Center: Inline native Seek Slider (exact vertical center) -->

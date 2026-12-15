@@ -23,7 +23,10 @@ namespace winrt::MpcWin11::implementation
         void VideoViewportGrid_Tapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const& e);
         void VideoViewportGrid_DoubleTapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
         void VideoViewportGrid_PointerWheelChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void TransportDock_PointerEntered(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void TransportDock_PointerExited(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
+        void AddToPlaylist(std::wstring const& uriOrPath);
         void SetupTaskbarThumbButtons(HWND hwnd);
 
         // File menu
@@ -73,7 +76,7 @@ namespace winrt::MpcWin11::implementation
         void ConfigureWindowChrome();
         void InitializeBackend();
         void RegisterCommandHandlers();
-        void ApplySettings();
+        void ApplySettings(bool applyWindowGeometry = false);
         void SaveCurrentSettings();
         void RefreshPlaylistView();
         void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);
@@ -94,17 +97,23 @@ namespace winrt::MpcWin11::implementation
         void UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState state);
         void UpdatePositionUi(double seconds, double duration);
         void UpdateTracksUi(std::vector<::MpcWin11::Playback::TrackInfo> const& tracks);
-        static std::wstring FormatTime(double seconds);
+        static std::wstring FormatTime(double seconds, bool forceHours = false);
+        void AttachExternalSubtitleToNativePlayer(std::wstring const& subPath);
 
         winrt::Microsoft::UI::Windowing::AppWindow m_appWindow{ nullptr };
         winrt::Microsoft::UI::Xaml::Window m_settingsWindow{ nullptr };
         winrt::com_ptr<ITaskbarList3> m_taskbarList;
         winrt::Windows::Media::Playback::MediaPlayer m_mediaPlayer{ nullptr };
+        winrt::Windows::Media::Core::MediaSource m_currentMediaSource{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_positionTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_autoHideTimer{ nullptr };
+        winrt::Microsoft::UI::Xaml::DispatcherTimer m_singleTapTimer{ nullptr };
+        HIMAGELIST m_thumbImageList{ nullptr };
+        HWND m_subclassedHwnd{ nullptr };
         double m_playbackRate{ 1.0 };
         int32_t m_autoSaveTick{ 0 };
         bool m_cursorHidden{ false };
+        bool m_isPointerOverDock{ false };
         bool m_useNativeMediaPlayer{ true };
 
         ::MpcWin11::Config::SettingsStore m_settingsStore;

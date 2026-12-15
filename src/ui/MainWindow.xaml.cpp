@@ -31,47 +31,45 @@ namespace winrt::MpcWin11::implementation
         constexpr UINT kThumbBtnPlayPause = 2003;
         constexpr UINT kThumbBtnNext = 2004;
         constexpr UINT kThumbBtnFullscreen = 2005;
+        constexpr UINT_PTR kThumbSubclassId = 0x4D504331;
 
-        WNDPROC s_originalWndProc = nullptr;
         UINT s_taskbarCreatedMsg = 0;
-        MainWindow* s_thumbOwner = nullptr;
-        HIMAGELIST s_thumbImageList = nullptr;
 
-        LRESULT CALLBACK ThumbBarSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+        LRESULT CALLBACK ThumbBarSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR dwRefData)
         {
-            if (s_thumbOwner)
+            auto* owner = reinterpret_cast<MainWindow*>(dwRefData);
+            if (owner)
             {
                 if (s_taskbarCreatedMsg != 0 && uMsg == s_taskbarCreatedMsg)
                 {
-                    s_thumbOwner->SetupTaskbarThumbButtons(hWnd);
+                    owner->SetupTaskbarThumbButtons(hWnd);
                 }
                 else if (uMsg == WM_COMMAND && HIWORD(wParam) == THBN_CLICKED)
                 {
                     auto id = LOWORD(wParam);
-                    auto dispatcher = s_thumbOwner->DispatcherQueue();
-                    if (dispatcher)
+                    auto weak = owner->get_weak();
+                    if (auto dispatcher = owner->DispatcherQueue())
                     {
-                        auto* owner = s_thumbOwner;
-                        dispatcher.TryEnqueue([owner, id]()
+                        dispatcher.TryEnqueue([weak, id]()
                         {
-                            if (!s_thumbOwner || s_thumbOwner != owner) return;
-                            switch (id)
+                            if (auto strong = weak.get())
                             {
-                            case kThumbBtnPrev:      owner->Previous_Click(nullptr, nullptr); break;
-                            case kThumbBtnStop:      owner->Stop_Click(nullptr, nullptr); break;
-                            case kThumbBtnPlayPause: owner->PlayPause_Click(nullptr, nullptr); break;
-                            case kThumbBtnNext:      owner->Next_Click(nullptr, nullptr); break;
-                            case kThumbBtnFullscreen:owner->ToggleFullscreen_Click(nullptr, nullptr); break;
-                            default: break;
+                                switch (id)
+                                {
+                                case kThumbBtnPrev:       strong->Previous_Click(nullptr, nullptr); break;
+                                case kThumbBtnStop:       strong->Stop_Click(nullptr, nullptr); break;
+                                case kThumbBtnPlayPause:  strong->PlayPause_Click(nullptr, nullptr); break;
+                                case kThumbBtnNext:       strong->Next_Click(nullptr, nullptr); break;
+                                case kThumbBtnFullscreen: strong->ToggleFullscreen_Click(nullptr, nullptr); break;
+                                default: break;
+                                }
                             }
                         });
                     }
                     return 0;
                 }
             }
-            return s_originalWndProc
-                ? CallWindowProcW(s_originalWndProc, hWnd, uMsg, wParam, lParam)
-                : DefWindowProcW(hWnd, uMsg, wParam, lParam);
+            return DefSubclassProc(hWnd, uMsg, wParam, lParam);
         }
     }
 
@@ -84,39 +82,39 @@ namespace winrt::MpcWin11::implementation
         m_settingsStore.LoadPositions();
 
         auto dispatcher = DispatcherQueue();
-        m_playlistManager.SetOnChanged([this, dispatcher]()
+        auto weak = get_weak();
+        m_playlistManager.SetOnChanged([weak, dispatcher]()
         {
             if (dispatcher)
             {
-                dispatcher.TryEnqueue([this]() { RefreshPlaylistView(); });
+                dispatcher.TryEnqueue([weak]()
+                {
+                    if (auto strong = weak.get())
+                    {
+                        strong->RefreshPlaylistView();
+                    }
+                });
             }
         });
 
         RegisterCommandHandlers();
         InitializeBackend();
-        ApplySettings();
+        ApplySettings(true);
 
         Closed({ this, &MainWindow::OnWindowClosed });
     }
 
     MainWindow::~MainWindow()
     {
-        if (s_thumbOwner == this)
+        if (m_subclassedHwnd)
         {
-            s_thumbOwner = nullptr;
-            if (m_appWindow && s_originalWndProc)
-            {
-                if (HWND hwnd = GetWindowFromWindowId(m_appWindow.Id()))
-                {
-                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(s_originalWndProc));
-                }
-                s_originalWndProc = nullptr;
-            }
-            if (s_thumbImageList)
-            {
-                ImageList_Destroy(s_thumbImageList);
-                s_thumbImageList = nullptr;
-            }
+            RemoveWindowSubclass(m_subclassedHwnd, ThumbBarSubclassProc, kThumbSubclassId);
+            m_subclassedHwnd = nullptr;
+        }
+        if (m_thumbImageList)
+        {
+            ImageList_Destroy(m_thumbImageList);
+            m_thumbImageList = nullptr;
         }
         if (m_cursorHidden)
         {
@@ -160,21 +158,20 @@ namespace winrt::MpcWin11::implementation
                     if (hIcon)
                     {
                         m_appWindow.SetIcon(GetIconIdFromIcon(hIcon));
+                        ::DestroyIcon(hIcon);
                     }
 
-                    // Initialize Windows 11 taskbar progress indicator (ITaskbarList3)
+                    // Initialize Windows 11 taskbar progress indicator & thumb buttons (ITaskbarList3)
                     winrt::com_ptr<ITaskbarList3> tb;
                     if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(tb.put()))) && tb)
                     {
                         if (SUCCEEDED(tb->HrInit()))
                         {
                             m_taskbarList = std::move(tb);
-                            s_thumbOwner = this;
                             s_taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarButtonCreated");
-                            if (!s_originalWndProc)
+                            if (SetWindowSubclass(hwnd, ThumbBarSubclassProc, kThumbSubclassId, reinterpret_cast<DWORD_PTR>(this)))
                             {
-                                s_originalWndProc = reinterpret_cast<WNDPROC>(
-                                    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(ThumbBarSubclassProc)));
+                                m_subclassedHwnd = hwnd;
                             }
                             SetupTaskbarThumbButtons(hwnd);
                         }
@@ -233,50 +230,70 @@ namespace winrt::MpcWin11::implementation
     {
         auto const& settings = m_settingsStore.Data();
 
+#ifdef MPC_HAS_LIBMPV
         auto mpv = std::make_unique<::MpcWin11::Playback::MpvBackend>();
-        if (settings.PreferredBackend != L"mf" && mpv->IsAvailable())
+        m_useNativeMediaPlayer = (settings.PreferredBackend == L"mf" || !mpv->IsAvailable());
+#else
+        m_useNativeMediaPlayer = true;
+#endif
+
+        if (m_useNativeMediaPlayer)
         {
-            m_backend = std::move(mpv);
-        }
-        else
-        {
-            m_backend = std::make_unique<::MpcWin11::Playback::MfFallbackBackend>();
+            NativeMediaPlayerElement().Visibility(Visibility::Visible);
+            VideoSwapChainPanel().Visibility(Visibility::Collapsed);
+            InitializeNativeMediaPlayer();
+            return;
         }
 
+#ifdef MPC_HAS_LIBMPV
+        m_backend = std::move(mpv);
         ::MpcWin11::Playback::PlaybackCallbacks callbacks{};
         auto dispatcher = DispatcherQueue();
+        auto weak = get_weak();
 
-        callbacks.OnStateChanged = [this, dispatcher](::MpcWin11::Playback::PlaybackState state)
+        callbacks.OnStateChanged = [weak, dispatcher](::MpcWin11::Playback::PlaybackState state)
         {
             if (dispatcher)
             {
-                dispatcher.TryEnqueue([this, state]() { UpdatePlaybackStateUi(state); });
-            }
-        };
-
-        callbacks.OnPositionChanged = [this, dispatcher](double seconds, double duration)
-        {
-            if (dispatcher)
-            {
-                dispatcher.TryEnqueue([this, seconds, duration]() { UpdatePositionUi(seconds, duration); });
-            }
-        };
-
-        callbacks.OnTracksChanged = [this, dispatcher](std::vector<::MpcWin11::Playback::TrackInfo> const& tracks)
-        {
-            if (dispatcher)
-            {
-                dispatcher.TryEnqueue([this, tracks]() { UpdateTracksUi(tracks); });
-            }
-        };
-
-        callbacks.OnError = [this, dispatcher](std::wstring const& message)
-        {
-            if (dispatcher)
-            {
-                dispatcher.TryEnqueue([this, message]()
+                dispatcher.TryEnqueue([weak, state]()
                 {
-                    ShowInfoBar(InfoBarSeverity::Error, L"Playback error", hstring{ message });
+                    if (auto strong = weak.get()) strong->UpdatePlaybackStateUi(state);
+                });
+            }
+        };
+
+        callbacks.OnPositionChanged = [weak, dispatcher](double seconds, double duration)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, seconds, duration]()
+                {
+                    if (auto strong = weak.get()) strong->UpdatePositionUi(seconds, duration);
+                });
+            }
+        };
+
+        callbacks.OnTracksChanged = [weak, dispatcher](std::vector<::MpcWin11::Playback::TrackInfo> const& tracks)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, tracks]()
+                {
+                    if (auto strong = weak.get()) strong->UpdateTracksUi(tracks);
+                });
+            }
+        };
+
+        callbacks.OnError = [weak, dispatcher](std::wstring const& message)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, message]()
+                {
+                    if (auto strong = weak.get())
+                    {
+                        strong->ShowInfoBar(InfoBarSeverity::Error, L"Playback error", hstring{ message });
+                    }
                 });
             }
         };
@@ -286,23 +303,10 @@ namespace winrt::MpcWin11::implementation
             m_backend->Initialize(winrt::get_abi(VideoSwapChainPanel()), callbacks);
         }
 
-        // Real hardware-accelerated playback via Windows 11 native MediaPlayerElement
-#ifdef MPC_HAS_LIBMPV
-        m_useNativeMediaPlayer = (m_settingsStore.Data().PreferredBackend == L"mf");
-#else
-        m_useNativeMediaPlayer = true;
+        NativeMediaPlayerElement().Visibility(Visibility::Collapsed);
+        VideoSwapChainPanel().Visibility(Visibility::Visible);
+        StartAutoHideTimer();
 #endif
-        if (m_useNativeMediaPlayer)
-        {
-            NativeMediaPlayerElement().Visibility(Visibility::Visible);
-            VideoSwapChainPanel().Visibility(Visibility::Collapsed);
-            InitializeNativeMediaPlayer();
-        }
-        else
-        {
-            NativeMediaPlayerElement().Visibility(Visibility::Collapsed);
-            VideoSwapChainPanel().Visibility(Visibility::Visible);
-        }
     }
 
     void MainWindow::InitializeNativeMediaPlayer()
@@ -318,31 +322,33 @@ namespace winrt::MpcWin11::implementation
         m_mediaPlayer.IsMuted(m_settingsStore.Data().Muted);
 
         auto dispatcher = DispatcherQueue();
+        auto weak = get_weak();
 
-        m_mediaPlayer.MediaOpened([this, dispatcher](auto const&, auto const&)
+        m_mediaPlayer.MediaOpened([weak, dispatcher](auto const&, auto const&)
         {
             if (dispatcher)
             {
-                dispatcher.TryEnqueue([this]()
+                dispatcher.TryEnqueue([weak]()
                 {
-                    if (m_mediaPlayer)
+                    auto strong = weak.get();
+                    if (strong && strong->m_mediaPlayer)
                     {
-                        auto session = m_mediaPlayer.PlaybackSession();
+                        auto session = strong->m_mediaPlayer.PlaybackSession();
                         double dur = session.NaturalDuration().count() / 10000000.0;
-                        m_durationSeconds = dur > 0.0 ? dur : 0.0;
+                        strong->m_durationSeconds = dur > 0.0 ? dur : 0.0;
                         double resumePos = 0.0;
-                        if (m_settingsStore.Data().RememberPosition && !m_currentMediaPath.empty())
+                        if (strong->m_settingsStore.Data().RememberPosition && !strong->m_currentMediaPath.empty())
                         {
-                            double saved = m_settingsStore.GetSavedPosition(m_currentMediaPath);
-                            if (saved >= 1.0 && (m_durationSeconds <= 0.0 || saved < m_durationSeconds - 3.0))
+                            double saved = strong->m_settingsStore.GetSavedPosition(strong->m_currentMediaPath);
+                            if (saved >= 1.0 && (strong->m_durationSeconds <= 0.0 || saved < strong->m_durationSeconds - 3.0))
                             {
                                 resumePos = saved;
                                 session.Position(winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(saved * 10000000.0) });
                             }
                         }
-                        m_lastPositionSeconds = resumePos;
-                        UpdatePositionUi(resumePos, m_durationSeconds);
-                        UpdatePlaybackStateUi(m_settingsStore.Data().AutoPlayOnOpen
+                        strong->m_lastPositionSeconds = resumePos;
+                        strong->UpdatePositionUi(resumePos, strong->m_durationSeconds);
+                        strong->UpdatePlaybackStateUi(strong->m_settingsStore.Data().AutoPlayOnOpen
                             ? ::MpcWin11::Playback::PlaybackState::Playing
                             : ::MpcWin11::Playback::PlaybackState::Paused);
                     }
@@ -350,44 +356,51 @@ namespace winrt::MpcWin11::implementation
             }
         });
 
-        m_mediaPlayer.MediaFailed([this, dispatcher](auto const&, auto const& args)
+        m_mediaPlayer.MediaFailed([weak, dispatcher](auto const&, auto const& args)
         {
             if (dispatcher)
             {
                 std::wstring errMsg{ args.ErrorMessage().c_str() };
-                dispatcher.TryEnqueue([this, errMsg]()
+                dispatcher.TryEnqueue([weak, errMsg]()
                 {
-                    UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Error);
-                    ShowInfoBar(InfoBarSeverity::Error, L"Playback error",
-                        errMsg.empty() ? hstring{ L"Unsupported format or unreadable file." } : hstring{ errMsg });
+                    if (auto strong = weak.get())
+                    {
+                        strong->UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Error);
+                        strong->ShowInfoBar(InfoBarSeverity::Error, L"Playback error",
+                            errMsg.empty() ? hstring{ L"Unsupported format or unreadable file." } : hstring{ errMsg });
+                    }
                 });
             }
         });
 
-        m_mediaPlayer.MediaEnded([this, dispatcher](auto const&, auto const&)
+        m_mediaPlayer.MediaEnded([weak, dispatcher](auto const&, auto const&)
         {
             if (dispatcher)
             {
-                dispatcher.TryEnqueue([this]()
+                dispatcher.TryEnqueue([weak]()
                 {
-                    if (auto* next = m_playlistManager.Next())
+                    auto strong = weak.get();
+                    if (!strong) return;
+                    if (strong->m_settingsStore.Data().RememberPosition && !strong->m_currentMediaPath.empty())
                     {
-                        PlayPlaylistItem(next);
+                        strong->m_settingsStore.SetSavedPosition(strong->m_currentMediaPath, strong->m_durationSeconds, strong->m_durationSeconds);
+                        strong->m_settingsStore.SavePositions();
+                    }
+                    if (auto* next = strong->m_playlistManager.Next())
+                    {
+                        strong->PlayPlaylistItem(next);
                     }
                     else
                     {
-                        UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+                        strong->UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
                     }
                 });
             }
         });
 
-        m_mediaPlayer.PlaybackSession().PlaybackStateChanged([this, dispatcher](auto const& session, auto const&)
+        m_mediaPlayer.PlaybackSession().PlaybackStateChanged([weak, dispatcher](auto const& session, auto const&)
         {
-            if (!dispatcher)
-            {
-                return;
-            }
+            if (!dispatcher) return;
             using MpState = winrt::Windows::Media::Playback::MediaPlaybackState;
             auto st = session.PlaybackState();
             ::MpcWin11::Playback::PlaybackState mapped = ::MpcWin11::Playback::PlaybackState::Idle;
@@ -396,22 +409,31 @@ namespace winrt::MpcWin11::implementation
             else if (st == MpState::Opening || st == MpState::Buffering) mapped = ::MpcWin11::Playback::PlaybackState::Loading;
             else mapped = ::MpcWin11::Playback::PlaybackState::Stopped;
 
-            dispatcher.TryEnqueue([this, mapped]() { UpdatePlaybackStateUi(mapped); });
+            dispatcher.TryEnqueue([weak, mapped]()
+            {
+                if (auto strong = weak.get()) strong->UpdatePlaybackStateUi(mapped);
+            });
         });
 
         m_mediaPlayer.SystemMediaTransportControls().IsEnabled(m_settingsStore.Data().EnableSmtc);
-        m_mediaPlayer.CommandManager().NextReceived([this, dispatcher](auto const&, auto const&)
+        m_mediaPlayer.CommandManager().NextReceived([weak, dispatcher](auto const&, auto const&)
         {
             if (dispatcher)
             {
-                dispatcher.TryEnqueue([this]() { Next_Click(nullptr, nullptr); });
+                dispatcher.TryEnqueue([weak]()
+                {
+                    if (auto strong = weak.get()) strong->Next_Click(nullptr, nullptr);
+                });
             }
         });
-        m_mediaPlayer.CommandManager().PreviousReceived([this, dispatcher](auto const&, auto const&)
+        m_mediaPlayer.CommandManager().PreviousReceived([weak, dispatcher](auto const&, auto const&)
         {
             if (dispatcher)
             {
-                dispatcher.TryEnqueue([this]() { Previous_Click(nullptr, nullptr); });
+                dispatcher.TryEnqueue([weak]()
+                {
+                    if (auto strong = weak.get()) strong->Previous_Click(nullptr, nullptr);
+                });
             }
         });
 
@@ -505,10 +527,10 @@ namespace winrt::MpcWin11::implementation
         {
             return;
         }
-        if (!s_thumbImageList)
+        if (!m_thumbImageList)
         {
-            s_thumbImageList = ImageList_Create(20, 20, ILC_COLOR32, 6, 0);
-            if (!s_thumbImageList)
+            m_thumbImageList = ImageList_Create(20, 20, ILC_COLOR32, 6, 0);
+            if (!m_thumbImageList)
             {
                 return;
             }
@@ -521,12 +543,12 @@ namespace winrt::MpcWin11::implementation
                     IMAGE_ICON, 20, 20, LR_DEFAULTCOLOR));
                 if (hIco)
                 {
-                    ImageList_AddIcon(s_thumbImageList, hIco);
+                    ImageList_AddIcon(m_thumbImageList, hIco);
                     DestroyIcon(hIco);
                 }
             }
         }
-        m_taskbarList->ThumbBarSetImageList(hwnd, s_thumbImageList);
+        m_taskbarList->ThumbBarSetImageList(hwnd, m_thumbImageList);
 
         THUMBBUTTON buttons[5] = {};
         auto initBtn = [](THUMBBUTTON& b, UINT id, UINT bmp, const wchar_t* tip)
@@ -572,12 +594,19 @@ namespace winrt::MpcWin11::implementation
             return;
         }
         m_autoHideTimer = DispatcherTimer{};
-        m_autoHideTimer.Interval(std::chrono::seconds(3));
+        int32_t delay = m_settingsStore.Data().AutoHideDelaySeconds;
+        m_autoHideTimer.Interval(std::chrono::seconds(delay >= 1 && delay <= 30 ? delay : 3));
         m_autoHideTimer.Tick([this](IInspectable const&, IInspectable const&)
         {
-            if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing && !ContentSplitView().IsPaneOpen())
+            if (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing
+                && !ContentSplitView().IsPaneOpen()
+                && !m_isPointerOverDock)
             {
                 TransportDock().Visibility(Visibility::Collapsed);
+                if (m_isFullscreen && m_settingsStore.Data().HideTitleBarInFullscreen)
+                {
+                    AppTitleBar().Visibility(Visibility::Collapsed);
+                }
                 if (!m_cursorHidden)
                 {
                     while (ShowCursor(FALSE) >= 0) {}
@@ -593,7 +622,11 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::ResetAutoHideTimer()
     {
-        TransportDock().Visibility(Visibility::Visible);
+        if (m_settingsStore.Data().ShowControls)
+        {
+            TransportDock().Visibility(Visibility::Visible);
+        }
+        AppTitleBar().Visibility(Visibility::Visible);
         if (m_cursorHidden)
         {
             while (ShowCursor(TRUE) < 0) {}
@@ -602,11 +635,30 @@ namespace winrt::MpcWin11::implementation
         if (m_autoHideTimer)
         {
             m_autoHideTimer.Stop();
-            if (m_settingsStore.Data().AutoHideControls && m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing)
+            int32_t delay = m_settingsStore.Data().AutoHideDelaySeconds;
+            m_autoHideTimer.Interval(std::chrono::seconds(delay >= 1 && delay <= 30 ? delay : 3));
+            if (m_settingsStore.Data().AutoHideControls
+                && m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing
+                && !m_isPointerOverDock)
             {
                 m_autoHideTimer.Start();
             }
         }
+    }
+
+    void MainWindow::TransportDock_PointerEntered(IInspectable const&, PointerRoutedEventArgs const&)
+    {
+        m_isPointerOverDock = true;
+        if (m_autoHideTimer)
+        {
+            m_autoHideTimer.Stop();
+        }
+    }
+
+    void MainWindow::TransportDock_PointerExited(IInspectable const&, PointerRoutedEventArgs const&)
+    {
+        m_isPointerOverDock = false;
+        ResetAutoHideTimer();
     }
 
     void MainWindow::SetPlaybackRate(double rate)
@@ -704,33 +756,36 @@ namespace winrt::MpcWin11::implementation
         m_positionTimer.Start();
     }
 
-    void MainWindow::ApplySettings()
+    void MainWindow::ApplySettings(bool applyWindowGeometry)
     {
         auto const& settings = m_settingsStore.Data();
 
         if (m_appWindow)
         {
-            HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
-            const double rawScale = hwnd ? static_cast<double>(GetDpiForWindow(hwnd)) / 96.0 : 1.0;
-            const double dpiScale = rawScale > 1.0 ? rawScale : 1.0;
-            const int32_t logicalW = std::clamp(settings.WindowWidth, 480, 3840);
-            const int32_t logicalH = std::clamp(settings.WindowHeight, 300, 2160);
-            int32_t physW = static_cast<int32_t>(logicalW * dpiScale);
-            int32_t physH = static_cast<int32_t>(logicalH * dpiScale);
+            if (applyWindowGeometry)
+            {
+                HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
+                const double rawScale = hwnd ? static_cast<double>(GetDpiForWindow(hwnd)) / 96.0 : 1.0;
+                const double dpiScale = rawScale > 1.0 ? rawScale : 1.0;
+                const int32_t logicalW = settings.RememberWindowSize ? std::clamp(settings.WindowWidth, 480, 3840) : 960;
+                const int32_t logicalH = settings.RememberWindowSize ? std::clamp(settings.WindowHeight, 300, 2160) : 540;
+                int32_t physW = static_cast<int32_t>(logicalW * dpiScale);
+                int32_t physH = static_cast<int32_t>(logicalH * dpiScale);
 
-            auto displayArea = DisplayArea::GetFromWindowId(m_appWindow.Id(), DisplayAreaFallback::Primary);
-            if (displayArea)
-            {
-                auto work = displayArea.WorkArea();
-                if (physW > work.Width - 40) physW = work.Width - 40;
-                if (physH > work.Height - 40) physH = work.Height - 40;
-                const int32_t posX = work.X + (work.Width - physW) / 2;
-                const int32_t posY = work.Y + (work.Height - physH) / 2;
-                m_appWindow.MoveAndResize({ posX, posY, physW, physH });
-            }
-            else
-            {
-                m_appWindow.Resize({ physW, physH });
+                auto displayArea = DisplayArea::GetFromWindowId(m_appWindow.Id(), DisplayAreaFallback::Primary);
+                if (displayArea)
+                {
+                    auto work = displayArea.WorkArea();
+                    if (physW > work.Width - 40) physW = work.Width - 40;
+                    if (physH > work.Height - 40) physH = work.Height - 40;
+                    const int32_t posX = work.X + (work.Width - physW) / 2;
+                    const int32_t posY = work.Y + (work.Height - physH) / 2;
+                    m_appWindow.MoveAndResize({ posX, posY, physW, physH });
+                }
+                else
+                {
+                    m_appWindow.Resize({ physW, physH });
+                }
             }
 
             if (auto presenter = m_appWindow.Presenter().try_as<OverlappedPresenter>())
@@ -758,7 +813,6 @@ namespace winrt::MpcWin11::implementation
         if (settings.RepeatModeIndex == 1) rm = RepeatMode::One;
         else if (settings.RepeatModeIndex == 2) rm = RepeatMode::All;
         m_playlistManager.SetRepeatMode(rm);
-        RepeatToggle().IsChecked(rm != RepeatMode::None);
 
         // Sync SMTC and AutoPlay
         if (m_mediaPlayer)
@@ -774,7 +828,7 @@ namespace winrt::MpcWin11::implementation
         SeekBarContainer().Visibility(settings.ShowSeekBar ? Visibility::Visible : Visibility::Collapsed);
 
         ToggleControlsItem().IsChecked(settings.ShowControls);
-        ControlsContainer().Visibility(settings.ShowControls ? Visibility::Visible : Visibility::Collapsed);
+        TransportDock().Visibility(settings.ShowControls ? Visibility::Visible : Visibility::Collapsed);
 
         ContentSplitView().IsPaneOpen(settings.ShowPlaylistPanel);
         TogglePlaylistItem().IsChecked(settings.ShowPlaylistPanel);
@@ -845,6 +899,10 @@ namespace winrt::MpcWin11::implementation
         {
             m_autoHideTimer.Stop();
         }
+        if (m_singleTapTimer)
+        {
+            m_singleTapTimer.Stop();
+        }
         SaveCurrentSettings();
         if (m_settingsWindow)
         {
@@ -873,6 +931,49 @@ namespace winrt::MpcWin11::implementation
             {
                 PlaylistListView().SelectedIndex(static_cast<int32_t>(*current));
             }
+        }
+    }
+
+    void MainWindow::AddToPlaylist(std::wstring const& uriOrPath)
+    {
+        if (!uriOrPath.empty())
+        {
+            m_playlistManager.Add(uriOrPath);
+        }
+    }
+
+    void MainWindow::AttachExternalSubtitleToNativePlayer(std::wstring const& subPath)
+    {
+        if (!m_mediaPlayer || !m_currentMediaSource || subPath.empty())
+        {
+            return;
+        }
+        try
+        {
+            std::wstring full = std::filesystem::absolute(subPath).wstring();
+            std::replace(full.begin(), full.end(), L'\\', L'/');
+            winrt::Windows::Foundation::Uri subUri{ hstring{ L"file:///" + full } };
+            auto timedText = winrt::Windows::Media::Core::TimedTextSource::CreateFromUri(subUri);
+            m_currentMediaSource.ExternalTimedTextSources().Append(timedText);
+            auto playbackItem = winrt::Windows::Media::Playback::MediaPlaybackItem(m_currentMediaSource);
+            double savedPos = m_lastPositionSeconds;
+            bool wasPlaying = (m_playbackState == ::MpcWin11::Playback::PlaybackState::Playing);
+            m_mediaPlayer.Source(playbackItem);
+            if (savedPos > 0.5)
+            {
+                m_mediaPlayer.PlaybackSession().Position(
+                    winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(savedPos * 10000000.0) });
+            }
+            if (wasPlaying)
+            {
+                m_mediaPlayer.Play();
+            }
+            ShowInfoBar(InfoBarSeverity::Success, L"Subtitle loaded",
+                hstring{ std::filesystem::path(subPath).filename().wstring() });
+        }
+        catch (winrt::hresult_error const& ex)
+        {
+            ShowInfoBar(InfoBarSeverity::Warning, L"Subtitle not supported", ex.message());
         }
     }
 
@@ -911,7 +1012,8 @@ namespace winrt::MpcWin11::implementation
             try
             {
                 winrt::Windows::Foundation::Uri uri{ nullptr };
-                if (uriOrPath.find(L"://") != std::wstring::npos)
+                bool isLocal = (uriOrPath.find(L"://") == std::wstring::npos);
+                if (!isLocal)
                 {
                     uri = winrt::Windows::Foundation::Uri{ hstring{ uriOrPath } };
                 }
@@ -921,8 +1023,27 @@ namespace winrt::MpcWin11::implementation
                     std::replace(full.begin(), full.end(), L'\\', L'/');
                     uri = winrt::Windows::Foundation::Uri{ hstring{ L"file:///" + full } };
                 }
-                auto source = winrt::Windows::Media::Core::MediaSource::CreateFromUri(uri);
-                m_mediaPlayer.Source(source);
+                m_currentMediaSource = winrt::Windows::Media::Core::MediaSource::CreateFromUri(uri);
+                if (isLocal && m_settingsStore.Data().AutoLoadSubtitles)
+                {
+                    std::error_code ec;
+                    for (const wchar_t* ext : { L".srt", L".vtt" })
+                    {
+                        auto subCandidate = p;
+                        subCandidate.replace_extension(ext);
+                        if (std::filesystem::exists(subCandidate, ec))
+                        {
+                            std::wstring subFull = std::filesystem::absolute(subCandidate, ec).wstring();
+                            std::replace(subFull.begin(), subFull.end(), L'\\', L'/');
+                            auto tts = winrt::Windows::Media::Core::TimedTextSource::CreateFromUri(
+                                winrt::Windows::Foundation::Uri{ hstring{ L"file:///" + subFull } });
+                            m_currentMediaSource.ExternalTimedTextSources().Append(tts);
+                            break;
+                        }
+                    }
+                }
+                auto playbackItem = winrt::Windows::Media::Playback::MediaPlaybackItem(m_currentMediaSource);
+                m_mediaPlayer.Source(playbackItem);
                 if (m_settingsStore.Data().AutoPlayOnOpen)
                 {
                     m_mediaPlayer.Play();
@@ -1027,7 +1148,8 @@ namespace winrt::MpcWin11::implementation
         SeekSlider().Value(seconds);
         m_isUpdatingSeekSlider = false;
 
-        std::wstring timeText = FormatTime(seconds) + L" / " + FormatTime(duration);
+        const bool forceHours = (duration >= 3600.0);
+        std::wstring timeText = FormatTime(seconds, forceHours) + L" / " + FormatTime(duration, forceHours);
         TimeTextBlock().Text(hstring{ timeText });
         UpdateTaskbarProgress(seconds, duration);
     }
@@ -1071,7 +1193,7 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
-    std::wstring MainWindow::FormatTime(double seconds)
+    std::wstring MainWindow::FormatTime(double seconds, bool forceHours)
     {
         if (seconds < 0.0 || !std::isfinite(seconds))
         {
@@ -1082,21 +1204,21 @@ namespace winrt::MpcWin11::implementation
         int64_t m = (total % 3600) / 60;
         int64_t s = total % 60;
         wchar_t buf[32]{};
-        swprintf_s(buf, L"%02lld:%02lld:%02lld", h, m, s);
-        return buf;
-    }
-
-    void MainWindow::RootGrid_SizeChanged(IInspectable const&, SizeChangedEventArgs const& e)
-    {
-        // Responsive breakpoint from WIN11_NATIVE_SPEC.md: >= 1008px Inline, <= 1007px Overlay
-        if (e.NewSize().Width >= 1008.0f)
+        if (forceHours || h > 0)
         {
-            ContentSplitView().DisplayMode(SplitViewDisplayMode::Inline);
+            swprintf_s(buf, L"%lld:%02lld:%02lld", h, m, s);
         }
         else
         {
-            ContentSplitView().DisplayMode(SplitViewDisplayMode::Overlay);
+            swprintf_s(buf, L"%02lld:%02lld", m, s);
         }
+        return buf;
+    }
+
+    void MainWindow::RootGrid_SizeChanged(IInspectable const&, SizeChangedEventArgs const&)
+    {
+        // Keep Overlay mode consistently for borderless floating-dock layout
+        ContentSplitView().DisplayMode(SplitViewDisplayMode::Overlay);
     }
 
     void MainWindow::RootGrid_DragOver(IInspectable const&, DragEventArgs const& e)
@@ -1114,7 +1236,8 @@ namespace winrt::MpcWin11::implementation
             return;
         }
         auto op = e.DataView().GetStorageItemsAsync();
-        op.Completed([this, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
+        auto weak = get_weak();
+        op.Completed([weak, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
         {
             if (status != winrt::Windows::Foundation::AsyncStatus::Completed)
             {
@@ -1131,17 +1254,19 @@ namespace winrt::MpcWin11::implementation
             }
             if (!paths.empty() && dispatcher)
             {
-                dispatcher.TryEnqueue([this, paths = std::move(paths)]()
+                dispatcher.TryEnqueue([weak, paths = std::move(paths)]()
                 {
+                    auto strong = weak.get();
+                    if (!strong) return;
                     for (size_t i = 0; i < paths.size(); ++i)
                     {
                         if (i == 0)
                         {
-                            OpenMediaUri(paths[i], true);
+                            strong->OpenMediaUri(paths[i], true);
                         }
                         else
                         {
-                            m_playlistManager.Add(paths[i]);
+                            strong->m_playlistManager.Add(paths[i]);
                         }
                     }
                 });
@@ -1156,21 +1281,42 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::RootGrid_KeyDown(IInspectable const&, KeyRoutedEventArgs const& e)
     {
+        if (e.OriginalSource().try_as<TextBox>())
+        {
+            return;
+        }
+
         using winrt::Windows::System::VirtualKey;
         const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
         const bool shift = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+        const bool alt = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Menu) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
 
         const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
+        const double volStep = static_cast<double>(m_settingsStore.Data().VolumeStep > 0 ? m_settingsStore.Data().VolumeStep : 5);
+
         switch (e.Key())
         {
         case VirtualKey::Space:
-            PlayPause_Click(nullptr, nullptr);
-            ResetAutoHideTimer();
-            e.Handled(true);
+            if (!ctrl && !alt)
+            {
+                PlayPause_Click(nullptr, nullptr);
+                ResetAutoHideTimer();
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::Enter:
+            if (alt)
+            {
+                ToggleFullscreen_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
             break;
         case VirtualKey::F:
-            ToggleFullscreen_Click(nullptr, nullptr);
-            e.Handled(true);
+            if (!ctrl && !alt)
+            {
+                ToggleFullscreen_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
             break;
         case VirtualKey::Escape:
             if (m_isFullscreen)
@@ -1180,31 +1326,66 @@ namespace winrt::MpcWin11::implementation
             }
             break;
         case VirtualKey::M:
-            Mute_Click(nullptr, nullptr);
-            ResetAutoHideTimer();
-            e.Handled(true);
+            if (!alt)
+            {
+                Mute_Click(nullptr, nullptr);
+                ResetAutoHideTimer();
+                e.Handled(true);
+            }
             break;
         case VirtualKey::O:
-            if (ctrl) OpenFile_Click(nullptr, nullptr);
-            else OpenSettings_Click(nullptr, nullptr);
+            if (ctrl && shift) OpenFolder_Click(nullptr, nullptr);
+            else if (ctrl) OpenFile_Click(nullptr, nullptr);
+            else if (!alt) OpenSettings_Click(nullptr, nullptr);
             e.Handled(true);
             break;
+        case VirtualKey::Q:
+            if (ctrl)
+            {
+                OpenUrl_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::S:
+            if (ctrl)
+            {
+                Stop_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::L:
+            if (ctrl)
+            {
+                LoadSubtitle_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
+        case VirtualKey::A:
+            if (ctrl)
+            {
+                ToggleOnTopItem().IsChecked(!ToggleOnTopItem().IsChecked());
+                ToggleOnTop_Click(nullptr, nullptr);
+                e.Handled(true);
+            }
+            break;
         case VirtualKey::Left:
-            SeekByDelta(ctrl ? -1.0 / 30.0 : (shift ? -1.0 : -seekStep));
+            if (ctrl) StepBackward_Click(nullptr, nullptr);
+            else SeekByDelta(shift ? -1.0 : -seekStep);
             e.Handled(true);
             break;
         case VirtualKey::Right:
-            SeekByDelta(ctrl ? 1.0 / 30.0 : (shift ? 1.0 : seekStep));
+            if (ctrl) StepForward_Click(nullptr, nullptr);
+            else SeekByDelta(shift ? 1.0 : seekStep);
             e.Handled(true);
             break;
         case VirtualKey::Up:
             if (ctrl) SetPlaybackRate(m_playbackRate + 0.25);
-            else AdjustVolume(5.0);
+            else AdjustVolume(volStep);
             e.Handled(true);
             break;
         case VirtualKey::Down:
             if (ctrl) SetPlaybackRate(m_playbackRate - 0.25);
-            else AdjustVolume(-5.0);
+            else AdjustVolume(-volStep);
             e.Handled(true);
             break;
         case VirtualKey::PageUp:
@@ -1218,10 +1399,7 @@ namespace winrt::MpcWin11::implementation
         case VirtualKey::Number0:
             if (ctrl)
             {
-                bool next = (MainMenuBar().Visibility() != Visibility::Visible);
-                ToggleCaptionMenuItem().IsChecked(next);
-                MainMenuBar().Visibility(next ? Visibility::Visible : Visibility::Collapsed);
-                m_settingsStore.Data().ShowLegacyMenuBar = next;
+                ToggleMenuBar_Click(nullptr, nullptr);
                 e.Handled(true);
             }
             break;
@@ -1239,18 +1417,37 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::VideoViewportGrid_Tapped(IInspectable const&, TappedRoutedEventArgs const& e)
     {
-        if (m_settingsStore.Data().SingleClickPlayPause)
+        if (!m_settingsStore.Data().SingleClickPlayPause)
         {
-            PlayPause_Click(nullptr, nullptr);
-            ResetAutoHideTimer();
-            e.Handled(true);
+            return;
         }
+        if (!m_singleTapTimer)
+        {
+            m_singleTapTimer = DispatcherTimer{};
+            m_singleTapTimer.Interval(std::chrono::milliseconds(220));
+            m_singleTapTimer.Tick([this](IInspectable const&, IInspectable const&)
+            {
+                m_singleTapTimer.Stop();
+                PlayPause_Click(nullptr, nullptr);
+                ResetAutoHideTimer();
+            });
+        }
+        m_singleTapTimer.Stop();
+        m_singleTapTimer.Start();
+        e.Handled(true);
     }
 
     void MainWindow::VideoViewportGrid_DoubleTapped(IInspectable const&, DoubleTappedRoutedEventArgs const& e)
     {
-        ToggleFullscreen_Click(nullptr, nullptr);
-        e.Handled(true);
+        if (m_singleTapTimer)
+        {
+            m_singleTapTimer.Stop();
+        }
+        if (m_settingsStore.Data().DoubleClickFullscreen)
+        {
+            ToggleFullscreen_Click(nullptr, nullptr);
+            e.Handled(true);
+        }
     }
 
     void MainWindow::VideoViewportGrid_PointerWheelChanged(IInspectable const&, PointerRoutedEventArgs const& e)
@@ -1264,11 +1461,13 @@ namespace winrt::MpcWin11::implementation
 
         if (ctrl)
         {
-            SeekByDelta(delta > 0 ? 5.0 : -5.0);
+            const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
+            SeekByDelta(delta > 0 ? seekStep : -seekStep);
         }
         else
         {
-            AdjustVolume(delta > 0 ? 5.0 : -5.0);
+            const double volStep = static_cast<double>(m_settingsStore.Data().VolumeStep > 0 ? m_settingsStore.Data().VolumeStep : 5);
+            AdjustVolume(delta > 0 ? volStep : -volStep);
         }
         e.Handled(true);
     }
@@ -1318,18 +1517,22 @@ namespace winrt::MpcWin11::implementation
         picker.FileTypeFilter().Append(L"*");
 
         auto op = picker.PickSingleFileAsync();
-        op.Completed([this, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
+        auto weak = get_weak();
+        op.Completed([weak, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
         {
             if (status == winrt::Windows::Foundation::AsyncStatus::Completed)
             {
                 if (auto file = asyncOp.GetResults())
                 {
                     std::wstring path{ file.Path().c_str() };
-                    std::filesystem::path p(path);
-                    m_settingsStore.Data().LastOpenDirectory = p.parent_path().wstring();
-                    dispatcher.TryEnqueue([this, path]()
+                    dispatcher.TryEnqueue([weak, path]()
                     {
-                        OpenMediaUri(path, true);
+                        if (auto strong = weak.get())
+                        {
+                            std::filesystem::path p(path);
+                            strong->m_settingsStore.Data().LastOpenDirectory = p.parent_path().wstring();
+                            strong->OpenMediaUri(path, true);
+                        }
                     });
                 }
             }
@@ -1384,16 +1587,19 @@ namespace winrt::MpcWin11::implementation
         picker.FileTypeFilter().Append(L"*");
 
         auto op = picker.PickSingleFolderAsync();
-        op.Completed([this, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
+        auto weak = get_weak();
+        op.Completed([weak, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
         {
             if (status == winrt::Windows::Foundation::AsyncStatus::Completed)
             {
                 if (auto folder = asyncOp.GetResults())
                 {
                     std::wstring folderPath{ folder.Path().c_str() };
-                    m_settingsStore.Data().LastOpenDirectory = folderPath;
-                    dispatcher.TryEnqueue([this, folderPath]()
+                    dispatcher.TryEnqueue([weak, folderPath]()
                     {
+                        auto strong = weak.get();
+                        if (!strong) return;
+                        strong->m_settingsStore.Data().LastOpenDirectory = folderPath;
                         std::error_code ec;
                         for (auto const& entry : std::filesystem::directory_iterator(folderPath, ec))
                         {
@@ -1404,12 +1610,12 @@ namespace winrt::MpcWin11::implementation
                             auto ext = entry.path().extension().wstring();
                             if (ext == L".mkv" || ext == L".mp4" || ext == L".avi" || ext == L".webm" || ext == L".mov" || ext == L".mp3" || ext == L".flac")
                             {
-                                m_playlistManager.Add(entry.path().wstring());
+                                strong->m_playlistManager.Add(entry.path().wstring());
                             }
                         }
-                        if (!ContentSplitView().IsPaneOpen())
+                        if (!strong->ContentSplitView().IsPaneOpen())
                         {
-                            TogglePlaylist_Click(nullptr, nullptr);
+                            strong->TogglePlaylist_Click(nullptr, nullptr);
                         }
                     });
                 }
@@ -1534,7 +1740,9 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::ToggleControls_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        ControlsContainer().Visibility(ToggleControlsItem().IsChecked() ? Visibility::Visible : Visibility::Collapsed);
+        bool show = ToggleControlsItem().IsChecked();
+        m_settingsStore.Data().ShowControls = show;
+        TransportDock().Visibility(show ? Visibility::Visible : Visibility::Collapsed);
     }
 
     void MainWindow::TogglePlaylist_Click(IInspectable const&, RoutedEventArgs const&)
@@ -1552,9 +1760,14 @@ namespace winrt::MpcWin11::implementation
         {
             m_appWindow.SetPresenter(m_isFullscreen ? AppWindowPresenterKind::FullScreen : AppWindowPresenterKind::Overlapped);
         }
+        if (!m_isFullscreen)
+        {
+            AppTitleBar().Visibility(Visibility::Visible);
+        }
         ToggleFullscreenItem().IsChecked(m_isFullscreen);
         FullscreenToggle().IsChecked(m_isFullscreen);
         FullscreenIcon().Glyph(m_isFullscreen ? L"\uE73F" : L"\uE740");
+        ResetAutoHideTimer();
     }
 
     void MainWindow::ToggleOnTop_Click(IInspectable const&, RoutedEventArgs const&)
@@ -1575,12 +1788,16 @@ namespace winrt::MpcWin11::implementation
         if (!m_settingsWindow)
         {
             m_settingsWindow = make<SettingsWindow>();
-            m_settingsWindow.Closed([this](IInspectable const&, WindowEventArgs const&)
+            auto weak = get_weak();
+            m_settingsWindow.Closed([weak](IInspectable const&, WindowEventArgs const&)
             {
-                m_settingsWindow = nullptr;
-                m_settingsStore.Load();
-        m_settingsStore.LoadPositions();
-                ApplySettings();
+                if (auto strong = weak.get())
+                {
+                    strong->m_settingsWindow = nullptr;
+                    strong->m_settingsStore.Load();
+                    strong->m_settingsStore.LoadPositions();
+                    strong->ApplySettings(false);
+                }
             });
         }
         m_settingsWindow.Activate();
@@ -1647,6 +1864,14 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::StepBackward_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.Pause();
+            m_mediaPlayer.StepBackwardOneFrame();
+            double pos = m_mediaPlayer.PlaybackSession().Position().count() / 10000000.0;
+            UpdatePositionUi(pos, m_durationSeconds);
+            return;
+        }
         if (m_backend)
         {
             m_backend->FrameStep(-1);
@@ -1655,6 +1880,14 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::StepForward_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.Pause();
+            m_mediaPlayer.StepForwardOneFrame();
+            double pos = m_mediaPlayer.PlaybackSession().Position().count() / 10000000.0;
+            UpdatePositionUi(pos, m_durationSeconds);
+            return;
+        }
         if (m_backend)
         {
             m_backend->FrameStep(1);
@@ -1686,17 +1919,17 @@ namespace winrt::MpcWin11::implementation
                 if (*tag == L"one")
                 {
                     m_playlistManager.SetRepeatMode(RepeatMode::One);
-                    RepeatToggle().IsChecked(true);
+                    m_settingsStore.Data().RepeatModeIndex = 1;
                 }
                 else if (*tag == L"all")
                 {
                     m_playlistManager.SetRepeatMode(RepeatMode::All);
-                    RepeatToggle().IsChecked(true);
+                    m_settingsStore.Data().RepeatModeIndex = 2;
                 }
                 else
                 {
                     m_playlistManager.SetRepeatMode(RepeatMode::None);
-                    RepeatToggle().IsChecked(false);
+                    m_settingsStore.Data().RepeatModeIndex = 0;
                 }
             }
         }
@@ -1716,7 +1949,6 @@ namespace winrt::MpcWin11::implementation
             next = RepeatMode::One;
         }
         m_playlistManager.SetRepeatMode(next);
-        RepeatToggle().IsChecked(next != RepeatMode::None);
     }
 
     void MainWindow::Mute_Click(IInspectable const&, RoutedEventArgs const&)
@@ -1761,18 +1993,25 @@ namespace winrt::MpcWin11::implementation
         picker.FileTypeFilter().Append(L".sub");
 
         auto op = picker.PickSingleFileAsync();
-        op.Completed([this, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
+        auto weak = get_weak();
+        op.Completed([weak, dispatcher = DispatcherQueue()](auto const& asyncOp, auto const& status)
         {
             if (status == winrt::Windows::Foundation::AsyncStatus::Completed)
             {
                 if (auto file = asyncOp.GetResults())
                 {
                     std::wstring subPath{ file.Path().c_str() };
-                    dispatcher.TryEnqueue([this, subPath]()
+                    dispatcher.TryEnqueue([weak, subPath]()
                     {
-                        if (m_backend)
+                        auto strong = weak.get();
+                        if (!strong) return;
+                        if (strong->m_useNativeMediaPlayer)
                         {
-                            m_backend->LoadExternalSubtitle(subPath);
+                            strong->AttachExternalSubtitleToNativePlayer(subPath);
+                        }
+                        else if (strong->m_backend)
+                        {
+                            strong->m_backend->LoadExternalSubtitle(subPath);
                         }
                     });
                 }
@@ -1790,10 +2029,15 @@ namespace winrt::MpcWin11::implementation
         title.Style(Application::Current().Resources().Lookup(box_value(L"SubtitleTextBlockStyle")).try_as<Style>());
         panel.Children().Append(title);
 
-        std::wstring backendName = m_backend ? m_backend->Name() : L"None";
+        std::wstring backendName = m_useNativeMediaPlayer
+            ? L"Windows Media Foundation (D3D11)"
+            : (m_backend ? m_backend->Name() : L"None");
         TextBlock details;
-        details.Text(hstring{ L"100% Native WinUI 3 shell (Windows App SDK)\nLicense: GPL-3.0\nActive backend: " + backendName });
+        details.Text(hstring{
+            L"100% Native WinUI 3 shell (Windows App SDK)\nLicense: GPL-3.0\nActive backend: " + backendName +
+            L"\nConfig: " + m_settingsStore.GetSettingsFilePath() });
         details.TextWrapping(TextWrapping::Wrap);
+        details.IsTextSelectionEnabled(true);
         panel.Children().Append(details);
 
         ContentDialog dialog;
@@ -1815,7 +2059,8 @@ namespace winrt::MpcWin11::implementation
             auto ticks = static_cast<int64_t>(e.NewValue() * 10000000.0);
             m_mediaPlayer.PlaybackSession().Position(winrt::Windows::Foundation::TimeSpan{ ticks });
             m_lastPositionSeconds = e.NewValue();
-            TimeTextBlock().Text(hstring{ FormatTime(e.NewValue()) + L" / " + FormatTime(m_durationSeconds) });
+            const bool forceHours = (m_durationSeconds >= 3600.0);
+            TimeTextBlock().Text(hstring{ FormatTime(e.NewValue(), forceHours) + L" / " + FormatTime(m_durationSeconds, forceHours) });
             return;
         }
         if (m_backend)
@@ -1847,7 +2092,6 @@ namespace winrt::MpcWin11::implementation
         bool shuffle = !m_playlistManager.IsShuffleEnabled();
         m_playlistManager.SetShuffleEnabled(shuffle);
         PlaylistShuffleButton().IsChecked(shuffle);
-        ShuffleToggle().IsChecked(shuffle);
     }
 
     void MainWindow::PlaylistRemove_Click(IInspectable const&, RoutedEventArgs const&)
