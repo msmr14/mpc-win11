@@ -12,6 +12,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ([IO.Path]::GetFileName($AssetName) -ne $AssetName) { throw "Invalid AssetName (expected plain file name): $AssetName" }
+if ($ReleaseTag -notmatch '^[A-Za-z0-9._-]+$') { throw "Invalid ReleaseTag: $ReleaseTag" }
+
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 if ([string]::IsNullOrWhiteSpace($Destination)) {
     $Destination = Join-Path $scriptDir '..\third_party\libmpv'
@@ -56,13 +59,12 @@ try {
     }
 
     $includeDest = Join-Path $destFull 'include\mpv'
-    New-Item -ItemType Directory -Path $includeDest -Force | Out-Null
 
     $mpvHeaders = Get-ChildItem -Path $extractDir -Recurse -File | Where-Object {
         $_.DirectoryName -match '[\\/]include[\\/]mpv$'
     }
-    foreach ($hdr in $mpvHeaders) {
-        Copy-Item -Path $hdr.FullName -Destination (Join-Path $includeDest $hdr.Name) -Force
+    if (-not $mpvHeaders -or $mpvHeaders.Count -eq 0) {
+        throw "mpv headers not found inside $AssetName."
     }
 
     $dll = Get-ChildItem -Path $extractDir -Recurse -Filter 'libmpv-2.dll' -File | Select-Object -First 1
@@ -70,14 +72,7 @@ try {
         throw "libmpv-2.dll not found inside $AssetName."
     }
     $destDll = Join-Path $destFull 'libmpv-2.dll'
-    Copy-Item -Path $dll.FullName -Destination $destDll -Force
-
-    foreach ($name in @('libmpv.dll.a', 'mpv.def', 'mpv.lib', 'libmpv-2.lib')) {
-        $f = Get-ChildItem -Path $extractDir -Recurse -Filter $name -File | Select-Object -First 1
-        if ($f) {
-            Copy-Item -Path $f.FullName -Destination (Join-Path $destFull $name) -Force
-        }
-    }
+    # Destination is only written at the publish step below, after mpv.lib generation succeeds.
 
     # Resolve MSVC Hostx64\x64 tools (lib.exe and dumpbin.exe)
     $libExe = Get-Command lib.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
@@ -100,16 +95,20 @@ try {
         }
     }
 
-    $mpvDef = Join-Path $destFull 'mpv.def'
-    $mpvLib = Join-Path $destFull 'mpv.lib'
+    $mpvDef = Join-Path $tempDir 'mpv.def'
+    $mpvLib = Join-Path $tempDir 'mpv.lib'
 
     # Generate mpv.def directly from libmpv-2.dll exports if not bundled in archive
-    if (-not (Test-Path $mpvDef)) {
+    $srcDef = Get-ChildItem -Path $extractDir -Recurse -Filter 'mpv.def' -File | Select-Object -First 1
+    if ($srcDef) {
+        Copy-Item -Path $srcDef.FullName -Destination $mpvDef -Force
+    }
+    else {
         if (-not $dumpbinExe -or -not (Test-Path $dumpbinExe)) {
             throw "mpv.def not in archive and dumpbin.exe not found to generate it."
         }
         Write-Host "Generating mpv.def from libmpv-2.dll exports..." -ForegroundColor Cyan
-        $exports = & $dumpbinExe /nologo /exports $destDll
+        $exports = & $dumpbinExe /nologo /exports $dll.FullName
         $symbols = @()
         foreach ($line in $exports) {
             if ($line -match '^\s+\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+(mpv_[A-Za-z0-9_]+)') {
@@ -123,7 +122,7 @@ try {
         Set-Content -Path $mpvDef -Value $defLines -Encoding ASCII
     }
 
-    # Always generate fresh MSVC mpv.lib matching the downloaded libmpv-2.dll
+    # Always generate fresh MSVC mpv.lib matching the downloaded libmpv-2.dll (in temp, before publishing)
     if (-not $libExe -or -not (Test-Path $libExe)) {
         throw "lib.exe not found; cannot generate MSVC import library mpv.lib."
     }
@@ -132,6 +131,22 @@ try {
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mpvLib)) {
         throw "lib.exe failed generating mpv.lib (exit $LASTEXITCODE)."
     }
+
+    # Publish verified files to destination only after generation succeeded.
+    New-Item -ItemType Directory -Path $includeDest -Force | Out-Null
+    New-Item -ItemType Directory -Path $destFull -Force | Out-Null
+    foreach ($hdr in $mpvHeaders) {
+        Copy-Item -Path $hdr.FullName -Destination (Join-Path $includeDest $hdr.Name) -Force
+    }
+    Copy-Item -Path $dll.FullName -Destination $destDll -Force
+    foreach ($name in @('libmpv.dll.a', 'libmpv-2.lib')) {
+        $f = Get-ChildItem -Path $extractDir -Recurse -Filter $name -File | Select-Object -First 1
+        if ($f) {
+            Copy-Item -Path $f.FullName -Destination (Join-Path $destFull $name) -Force
+        }
+    }
+    Copy-Item -Path $mpvDef -Destination (Join-Path $destFull 'mpv.def') -Force
+    Copy-Item -Path $mpvLib -Destination (Join-Path $destFull 'mpv.lib') -Force
 
     Write-Host "Pinned libmpv ready in: $destFull (mpv.lib + libmpv-2.dll verified)" -ForegroundColor Green
 }

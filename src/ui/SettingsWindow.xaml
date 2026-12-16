@@ -39,14 +39,13 @@
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.MenuItems>
                         <NavigationViewItem Content="General" Tag="player_general" IsSelected="True" />
-                        <NavigationViewItem Content="Toolbar" Tag="player_toolbar" />
-                        <NavigationViewItem Content="Toolbar Layout" Tag="player_toolbar_layout" />
                         <NavigationViewItem Content="User Interface" Tag="player_ui" />
+                        <NavigationViewItem Content="Toolbar" Tag="player_toolbar" />
                         <NavigationViewItem Content="Formats" Tag="player_formats" />
                         <NavigationViewItem Content="Keys" Tag="player_keys" />
                         <NavigationViewItem Content="Mouse" Tag="player_mouse" />
-                        <NavigationViewItem Content="Logo" Tag="player_logo" />
-                        <NavigationViewItem Content="Web Interface" Tag="player_web" />
+                        <NavigationViewItem Content="Storage" Tag="player_logo" />
+                        <NavigationViewItem Content="IPC / Remote Control" Tag="player_web" />
                     </NavigationViewItem.MenuItems>
                 </NavigationViewItem>
                 <NavigationViewItem Content="Playback" Tag="playback_general" IsExpanded="True">
@@ -83,19 +82,8 @@
                     <NavigationViewItem.MenuItems>
                         <NavigationViewItem Content="General" Tag="subtitles_general" />
                         <NavigationViewItem Content="Default Style" Tag="subtitles_style" />
-                        <NavigationViewItem Content="Misc" Tag="subtitles_misc" />
                         <NavigationViewItem Content="AI Subtitles &amp; Chapters" Tag="subtitles_ai" />
                     </NavigationViewItem.MenuItems>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Tweaks" Tag="tweaks">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE9E9;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Miscellaneous" Tag="miscellaneous">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE712;" />
-                    </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="Advanced" Tag="advanced">
                     <NavigationViewItem.Icon>

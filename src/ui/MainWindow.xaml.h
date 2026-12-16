@@ -78,6 +78,7 @@ namespace winrt::MpcWin11::implementation
 
         // Sliders
         void SeekSlider_ValueChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Controls::Primitives::RangeBaseValueChangedEventArgs const& e);
+        void SeekSlider_PointerCaptureLost(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void VolumeSlider_ValueChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Controls::Primitives::RangeBaseValueChangedEventArgs const& e);
 
         // Playlist
@@ -108,6 +109,8 @@ namespace winrt::MpcWin11::implementation
         void UpdateTaskbarThumbPlayPause(bool isPlaying);
         void SetPlaybackRate(double rate);
         void SeekByDelta(double deltaSeconds);
+        void BeginPendingSeek(double targetSeconds);
+        void CompleteSeekDrag();
         void AdjustVolume(double delta);
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
@@ -119,6 +122,7 @@ namespace winrt::MpcWin11::implementation
         void UpdateAudioDevicesUi(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices);
         static std::wstring FormatTime(double seconds, bool forceHours = false);
         void AttachExternalSubtitleToNativePlayer(std::wstring const& subPath);
+        double QueryCurrentDisplayFps();
 
         winrt::Microsoft::UI::Windowing::AppWindow m_appWindow{ nullptr };
         winrt::Microsoft::UI::Xaml::Window m_settingsWindow{ nullptr };
@@ -130,6 +134,7 @@ namespace winrt::MpcWin11::implementation
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_autoHideTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_singleTapTimer{ nullptr };
         winrt::Microsoft::UI::Xaml::DispatcherTimer m_statsTimer{ nullptr };
+        winrt::Microsoft::UI::Xaml::DispatcherTimer m_seekDebounceTimer{ nullptr };
         HIMAGELIST m_thumbImageList{ nullptr };
         HWND m_subclassedHwnd{ nullptr };
         double m_playbackRate{ 1.0 };
@@ -156,6 +161,9 @@ namespace winrt::MpcWin11::implementation
 
         ::MpcWin11::Playback::PlaybackState m_playbackState{ ::MpcWin11::Playback::PlaybackState::Idle };
         bool m_isUpdatingSeekSlider{ false };
+        bool m_isSeekDragging{ false };
+        double m_pendingSeekTarget{ -1.0 };
+        uint64_t m_pendingSeekTickMs{ 0 };
         bool m_isUpdatingVolumeSlider{ false };
         bool m_isFullscreen{ false };
         bool m_isMuted{ false };
@@ -163,6 +171,8 @@ namespace winrt::MpcWin11::implementation
         double m_lastPositionSeconds{ 0.0 };
         double m_durationSeconds{ 0.0 };
         std::atomic<uint32_t> m_aiChildPid{ 0 };
+        std::atomic<HANDLE> m_aiJobHandle{ nullptr };
+        std::atomic<HANDLE> m_aiProcessHandle{ nullptr };
         std::atomic<bool> m_aiRunning{ false };
     };
 }

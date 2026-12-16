@@ -47,6 +47,7 @@ namespace winrt::MpcWin11::implementation
         std::function<void()> m_onApplied;
         bool m_cancelled{ false };
         bool m_savedExplicitly{ false };
+        bool m_pendingClearPositions{ false };
     };
 }
 

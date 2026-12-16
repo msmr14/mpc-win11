@@ -28,6 +28,7 @@ namespace winrt::MpcWin11::implementation
         ::MpcWin11::Core::Localization::SetLanguage(m_working.UiLanguage);
         ApplyThemeToWindow(m_working.ThemeMode);
         ApplyLocalizationToChrome();
+        SectionTitleText().Text(hstring{ ::MpcWin11::Core::L10n("nav_general") });
         RenderPage(L"player_general");
         Closed({ this, &SettingsWindow::OnWindowClosed });
     }
@@ -141,12 +142,12 @@ namespace winrt::MpcWin11::implementation
         };
 
         auto topItems = SettingsNavView().MenuItems();
-        const char* topKeys[] = { "nav_player", "nav_playback", "nav_internal", "nav_external", "nav_subtitles", "nav_tweaks", "nav_misc", "nav_advanced" };
+        const char* topKeys[] = { "nav_player", "nav_playback", "nav_internal", "nav_external", "nav_subtitles", "nav_advanced" };
         for (uint32_t i = 0; i < topItems.Size(); ++i)
         {
             if (auto top = topItems.GetAt(i).try_as<NavigationViewItem>())
             {
-                if (i < 8) top.Content(box_value(hstring{ L10n(topKeys[i]) }));
+                if (i < 6) top.Content(box_value(hstring{ L10n(topKeys[i]) }));
                 for (auto const& subObj : top.MenuItems())
                 {
                     if (auto sub = subObj.try_as<NavigationViewItem>())
@@ -384,60 +385,51 @@ namespace winrt::MpcWin11::implementation
     void SettingsWindow::RenderPage(std::wstring const& tag)
     {
         m_activeTag = tag;
+        using ::MpcWin11::Core::L10n;
         PageContentHost().Children().Clear();
 
         if (tag == L"player_general")
         {
-            auto g1 = AddGroup(L"Open Options & Process");
-            AddToggle(g1, L"Single instance mode", L"Reuse existing player window via WM_COPYDATA when opening files", m_working.SingleInstance);
-            AddToggle(g1, L"Prevent display & system sleep during playback", L"Keep screen awake via SetThreadExecutionState while playing", m_working.PreventDisplaySleep);
-            AddToggle(g1, L"Use above-normal process priority", L"Reduce frame drops under heavy background CPU load", m_working.HighProcessPriority);
-            AddToggle(g1, L"Pause video when minimized", L"Automatically pause playback when minimizing the window", m_working.PauseWhenMinimized);
-            AddToggle(g1, L"Always on top", L"Keep player window above other windows (Ctrl+A)", m_working.AlwaysOnTop);
-            AddComboIndex(g1, L"Title bar display", L"Text shown in the Windows 11 title bar", m_working.TitleBarDisplayMode,
-                { L"Display file name", L"Display full path", L"Display application name only" });
+            auto g1 = AddGroup(L10n("grp_open_process"));
+            AddToggle(g1, L10n("set_single_instance"), L10n("set_single_instance_desc"), m_working.SingleInstance);
+            AddToggle(g1, L10n("set_prevent_sleep"), L10n("set_prevent_sleep_desc"), m_working.PreventDisplaySleep);
+            AddToggle(g1, L10n("set_high_priority"), L10n("set_high_priority_desc"), m_working.HighProcessPriority);
+            AddToggle(g1, L10n("set_pause_minimized"), L10n("set_pause_minimized_desc"), m_working.PauseWhenMinimized);
+            AddToggle(g1, L10n("set_always_on_top"), L10n("set_always_on_top_desc"), m_working.AlwaysOnTop);
 
-            auto g2 = AddGroup(L"History & Persistence");
-            AddToggle(g2, L"Remember file position", L"Resume playback from last saved timestamp in positions.json", m_working.RememberPosition);
-            AddToggle(g2, L"Remember last window size", L"Restore DPI-aware logical window dimensions on startup", m_working.RememberWindowSize);
-            AddToggle(g2, L"Remember last Pan-N-Scan zoom", L"Preserve video zoom level across sessions", m_working.RememberPanScanZoom);
-            AddToggle(g2, L"Keep video open at end of file", L"Hold final frame instead of clearing viewport", m_working.KeepOpenAtEnd);
-            AddActionRow(g2, L"Clear playback position history", L"Erase all saved timestamps from positions.json", L"Clear history", false, [this]()
+            auto g2 = AddGroup(L10n("grp_history"));
+            AddToggle(g2, L10n("set_remember_position"), L10n("set_remember_position_desc"), m_working.RememberPosition);
+            AddToggle(g2, L10n("set_remember_window_size"), L10n("set_remember_window_size_desc"), m_working.RememberWindowSize);
+            AddToggle(g2, L10n("set_remember_panscan"), L10n("set_remember_panscan_desc"), m_working.RememberPanScanZoom);
+            AddToggle(g2, L10n("set_keep_open_end"), L10n("set_keep_open_end_desc"), m_working.KeepOpenAtEnd);
+            AddActionRow(g2, L10n("set_clear_history_title"), L10n("set_clear_history_desc"), L10n("set_clear_history_btn"), false, [this]()
             {
-                m_settingsStore.ClearSavedPositions();
-                if (m_onApplied)
-                {
-                    m_onApplied();
-                }
-                ShowSettingsStatus(InfoBarSeverity::Success, L"History cleared", L"All saved resume timestamps were removed.");
+                m_pendingClearPositions = true;
+                ShowSettingsStatus(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("set_status_clear_pending_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_clear_pending_msg") });
             });
         }
         else if (tag == L"player_toolbar")
         {
-            auto g = AddGroup(L"Transport Bar Buttons");
-            AddToggle(g, L"Show transport bar", L"Display floating Windows 11 Acrylic transport dock (Ctrl+2)", m_working.ShowControls);
-            AddToggle(g, L"Show seek bar", L"Display timeline slider inside transport dock (Ctrl+1)", m_working.ShowSeekBar);
-            AddToggle(g, L"Show Tracks & Subtitles button", L"Quick access to Video, Audio, Subtitles, Chapters, and Output Device", m_working.ShowTracksButton);
-            AddToggle(g, L"Show Playback Speed button", L"Display 1.0x speed selector flyout on dock", m_working.ShowSpeedButton);
-            AddToggle(g, L"Show Volume slider", L"Display compact inline volume slider next to Mute", m_working.ShowVolumeSlider);
-            AddToggle(g, L"Show Playlist button", L"Display Playlist pane toggle button on dock", m_working.ShowPlaylistButton);
-            AddToggle(g, L"Show Fullscreen button", L"Display Fullscreen toggle button on dock", m_working.ShowFullscreenButton);
-        }
-        else if (tag == L"player_toolbar_layout")
-        {
-            auto g = AddGroup(L"Floating Dock Geometry & Auto-Hide");
-            AddToggle(g, L"Full-width transport bar", L"Stretch dock across entire window width instead of centered floating island", m_working.DockFullWidth);
-            AddIntBox(g, L"Side margins (px)", L"Left and right breathing space around the floating dock", m_working.DockHorizontalMargin, 0, 80, 2);
-            AddIntBox(g, L"Bottom margin (px)", L"Distance from bottom edge of window", m_working.DockBottomMargin, 0, 48, 2);
-            AddToggle(g, L"Auto-hide controls & cursor", L"Fade out dock and mouse cursor during playback when idle", m_working.AutoHideControls);
-            AddIntBox(g, L"Auto-hide delay (seconds)", L"Idle timeout before hiding dock and cursor", m_working.AutoHideDelaySeconds, 1, 30, 1);
+            auto g = AddGroup(L10n("grp_transport_buttons"));
+            AddToggle(g, L10n("set_show_controls"), L10n("set_show_controls_desc"), m_working.ShowControls);
+            AddToggle(g, L10n("set_show_seekbar"), L10n("set_show_seekbar_desc"), m_working.ShowSeekBar);
+            AddToggle(g, L10n("set_show_tracks_btn"), L10n("set_show_tracks_btn_desc"), m_working.ShowTracksButton);
+            AddToggle(g, L10n("set_show_speed_btn"), L10n("set_show_speed_btn_desc"), m_working.ShowSpeedButton);
+            AddToggle(g, L10n("set_show_volume"), L10n("set_show_volume_desc"), m_working.ShowVolumeSlider);
+            AddToggle(g, L10n("set_show_playlist_btn"), L10n("set_show_playlist_btn_desc"), m_working.ShowPlaylistButton);
+            AddToggle(g, L10n("set_show_fullscreen_btn"), L10n("set_show_fullscreen_btn_desc"), m_working.ShowFullscreenButton);
+
+            auto gLayout = AddGroup(L10n("grp_dock_layout"));
+            AddToggle(gLayout, L10n("set_dock_fullwidth"), L10n("set_dock_fullwidth_desc"), m_working.DockFullWidth);
+            AddIntBox(gLayout, L10n("set_dock_side_margins"), L10n("set_dock_side_margins_desc"), m_working.DockHorizontalMargin, 0, 80, 2);
+            AddIntBox(gLayout, L10n("set_dock_bottom_margin"), L10n("set_dock_bottom_margin_desc"), m_working.DockBottomMargin, 0, 48, 2);
         }
         else if (tag == L"player_ui")
         {
-            auto g1 = AddGroup(L"Language, Theme & Windows 11 Material");
+            auto g1 = AddGroup(L10n("grp_lang_theme"));
             AddComboValue(g1, ::MpcWin11::Core::L10n("language"), ::MpcWin11::Core::L10n("language_desc"), m_working.UiLanguage,
                 {
-                    { L"Auto (Windows 11 System)", L"auto" },
+                    { L10n("set_ui_lang_auto"), L"auto" },
                     { L"Русский (Russian)", L"ru" },
                     { L"English", L"en" },
                     { L"Українська (Ukrainian)", L"uk" },
@@ -447,237 +439,217 @@ namespace winrt::MpcWin11::implementation
                     { L"中文 (Chinese)", L"zh" },
                     { L"日本語 (Japanese)", L"ja" }
                 });
-            AddComboIndex(g1, L"Theme", L"Follow Windows 11 system theme or force Dark / Light", m_working.ThemeMode,
-                { L"System default", L"Dark", L"Light" }, [this](int32_t m) { ApplyThemeToWindow(m); });
-            AddComboIndex(g1, L"Window backdrop material", L"Native Windows 11 DWM backdrop behind window", m_working.BackdropMode,
-                { L"Mica Alt (Recommended)", L"Mica Base", L"Desktop Acrylic" });
-            AddToggle(g1, L"Show legacy menu bar", L"Display classic File / View / Play / Navigate / Help bar (Ctrl+0)", m_working.ShowLegacyMenuBar);
+            AddComboIndex(g1, L10n("set_theme"), L10n("set_theme_desc"), m_working.ThemeMode,
+                { L10n("set_opt_theme_system"), L10n("set_opt_theme_dark"), L10n("set_opt_theme_light") }, [this](int32_t m) { ApplyThemeToWindow(m); });
+            AddComboIndex(g1, L10n("set_backdrop"), L10n("set_backdrop_desc"), m_working.BackdropMode,
+                { L10n("set_opt_mica_alt"), L10n("set_opt_mica_base"), L10n("set_opt_acrylic") });
+            AddToggle(g1, L10n("set_show_menu_bar"), L10n("set_show_menu_bar_desc"), m_working.ShowLegacyMenuBar);
+            AddComboIndex(g1, L10n("set_title_bar_display"), L10n("set_title_bar_display_desc"), m_working.TitleBarDisplayMode,
+                { L10n("set_opt_title_filename"), L10n("set_opt_title_fullpath"), L10n("set_opt_title_appname") });
 
-            auto g2 = AddGroup(L"Seekbar & Time Display");
-            AddToggle(g2, L"Show seekbar hover preview", L"Display timestamp and chapter title above seek slider on hover", m_working.ShowSeekHoverPreview);
-            AddToggle(g2, L"Show remaining time", L"Display -MM:SS remaining instead of total duration", m_working.TimeShowRemaining);
-            AddToggle(g2, L"Always show hours (HH:MM:SS)", L"Force hours column even for videos shorter than 1 hour", m_working.TimeAlwaysShowHours);
+            auto g2 = AddGroup(L10n("grp_seekbar_time"));
+            AddToggle(g2, L10n("set_seek_hover"), L10n("set_seek_hover_desc"), m_working.ShowSeekHoverPreview);
+            AddToggle(g2, L10n("set_time_remaining"), L10n("set_time_remaining_desc"), m_working.TimeShowRemaining);
+            AddToggle(g2, L10n("set_time_always_hours"), L10n("set_time_always_hours_desc"), m_working.TimeAlwaysShowHours);
 
-            auto g3 = AddGroup(L"Windows 11 Shell Integration");
-            AddToggle(g3, L"Control via Windows UI (SMTC)", L"Integrate with Windows 11 volume flyout and hardware media keys", m_working.EnableSmtc);
-            AddToggle(g3, L"Enhanced taskbar progress & thumbnail buttons", L"Show playback progress bar and Prev/Stop/Play/Next/Fullscreen taskbar buttons", m_working.EnableTaskbarProgress);
+            auto gHide = AddGroup(L10n("grp_autohide"));
+            AddToggle(gHide, L10n("set_autohide"), L10n("set_autohide_desc"), m_working.AutoHideControls);
+            AddIntBox(gHide, L10n("set_autohide_delay"), L10n("set_autohide_delay_desc"), m_working.AutoHideDelaySeconds, 1, 30, 1);
+
+            auto g3 = AddGroup(L10n("grp_shell"));
+            AddToggle(g3, L10n("set_enable_smtc"), L10n("set_enable_smtc_desc"), m_working.EnableSmtc);
+            AddToggle(g3, L10n("set_taskbar_progress"), L10n("set_taskbar_progress_desc"), m_working.EnableTaskbarProgress);
         }
         else if (tag == L"player_formats")
         {
-            auto g = AddGroup(L"File Associations & Windows 11 Open With");
+            auto g = AddGroup(L10n("grp_formats"));
             AddActionRow(g,
-                L"Register in Windows 11 Open With (HKCU)",
-                L"Registers 18 video & audio formats (.mp4, .mkv, .avi, .mov, .webm, .ts, .m2ts, .mp3, .flac, .opus, etc.) and refreshes Explorer immediately. No admin rights required.",
-                L"Register Open With", true, [this]() { RegisterOpenWithAction(); });
-            AddToggle(g, L"Auto-play when opening files", L"Start playback immediately when launched from Explorer or Drag & Drop", m_working.AutoPlayOnOpen);
+                L10n("set_register_openwith_title"),
+                L10n("set_register_openwith_desc"),
+                L10n("set_register_openwith_btn"), true, [this]() { RegisterOpenWithAction(); });
         }
         else if (tag == L"player_keys")
         {
-            auto g = AddGroup(L"Active Keyboard Shortcuts (MPC-HC Parity)");
+            auto g = AddGroup(L10n("grp_keys"));
             TextBlock keys;
             keys.FontFamily(Media::FontFamily(L"Cascadia Mono, Consolas"));
             keys.FontSize(12);
             keys.IsTextSelectionEnabled(true);
             keys.TextWrapping(TextWrapping::Wrap);
-            keys.Text(
-                L"Space            Play / Pause\n"
-                L"F / Alt+Enter    Toggle Fullscreen\n"
-                L"Escape           Exit Fullscreen\n"
-                L"Ctrl+J           Cycle Display Stats OSD (Off / Full / Compact)\n"
-                L"V                Toggle NVIDIA RTX VSR On / Off live\n"
-                L"Left / Right     Seek backward / forward (normal step)\n"
-                L"Shift+Left/Right Fine seek (small step)\n"
-                L"Ctrl+Left/Right  Frame step backward / forward\n"
-                L"Up / Down        Volume up / down\n"
-                L"Ctrl+Up / Down   Playback speed +step / -step\n"
-                L"Backspace        Reset playback speed to 1.0x\n"
-                L"M                Mute / Unmute\n"
-                L"A / S / W        Cycle Audio / Cycle Subtitles / Toggle Subtitles\n"
-                L"F1 / F2          Subtitle delay -100ms / +100ms\n"
-                L"+ / -            Audio delay +50ms / -50ms\n"
-                L"[ / ] / \\        A-B Loop: Set A / Set B / Clear\n"
-                L"Numpad 9 / 1 / 5 Video Zoom In / Out / Reset\n"
-                L"Alt+R / Ctrl+R   Rotate +90 deg / Reset Frame & Speed\n"
-                L"PageUp / PageDn  Previous / Next playlist item\n"
-                L"Ctrl+G           Go To Timestamp\n"
-                L"Alt+I / F5       Save Screenshot\n"
-                L"Shift+F10        MediaInfo / Properties\n"
-                L"Ctrl+O / Shift+O Open File / Open Directory\n"
-                L"Ctrl+Q / Ctrl+L  Open URL / Load External Subtitle\n"
-                L"Ctrl+S           Stop playback\n"
-                L"Ctrl+0 / Ctrl+7  Toggle Legacy Menu Bar / Playlist\n"
-                L"Ctrl+1 / Ctrl+2  Toggle Seek Bar / Controls\n"
-                L"Ctrl+A           Toggle Always on Top\n"
-                L"O                Open Options");
+            keys.Text(hstring{ L10n("set_keys_text") });
             g.Children().Append(keys);
         }
         else if (tag == L"player_mouse")
         {
-            auto g = AddGroup(L"Mouse Button & Wheel Bindings");
-            AddToggle(g, L"Left click video: Play / Pause", L"Debounced 220ms so double-click never causes accidental pause", m_working.SingleClickPlayPause);
-            AddToggle(g, L"Double-click video: Fullscreen", L"Toggle native Windows 11 Fullscreen presenter", m_working.DoubleClickFullscreen);
-            AddComboIndex(g, L"Middle click action", L"Action on mouse wheel button click", m_working.MiddleClickAction,
-                { L"None", L"Toggle Fullscreen", L"Mute / Unmute", L"Play / Pause" });
-            AddComboIndex(g, L"Mouse wheel action", L"Default scroll wheel behavior over video", m_working.WheelAction,
-                { L"Volume", L"Seek", L"Video Zoom" });
-            AddComboIndex(g, L"Ctrl + Mouse wheel action", L"Scroll wheel behavior while holding Ctrl", m_working.CtrlWheelAction,
-                { L"Volume", L"Seek", L"Playback Speed" });
-            AddIntBox(g, L"Volume step (%)", L"Volume change per wheel notch or Up/Down key", m_working.VolumeStep, 1, 25, 1);
+            auto g = AddGroup(L10n("grp_mouse"));
+            AddToggle(g, L10n("set_click_playpause"), L10n("set_click_playpause_desc"), m_working.SingleClickPlayPause);
+            AddToggle(g, L10n("set_dblclick_fullscreen"), L10n("set_dblclick_fullscreen_desc"), m_working.DoubleClickFullscreen);
+            AddComboIndex(g, L10n("set_middle_click"), L10n("set_middle_click_desc"), m_working.MiddleClickAction,
+                { L10n("set_opt_none"), L10n("set_opt_toggle_fullscreen"), L10n("set_opt_mute_unmute"), L10n("set_opt_play_pause") });
+            AddComboIndex(g, L10n("set_wheel_action"), L10n("set_wheel_action_desc"), m_working.WheelAction,
+                { L10n("set_opt_volume"), L10n("set_opt_seek"), L10n("set_opt_video_zoom") });
+            AddComboIndex(g, L10n("set_ctrl_wheel"), L10n("set_ctrl_wheel_desc"), m_working.CtrlWheelAction,
+                { L10n("set_opt_volume"), L10n("set_opt_seek"), L10n("set_opt_playback_speed") });
+            AddIntBox(g, L10n("set_volume_step"), L10n("set_volume_step_desc"), m_working.VolumeStep, 1, 25, 1);
         }
         else if (tag == L"player_logo")
         {
-            auto g = AddGroup(L"Application Identity & Config Storage");
+            auto g = AddGroup(L10n("grp_storage"));
             TextBlock mode;
-            mode.Text(m_settingsStore.IsPortable() ? L"Storage Mode: Portable (portable.flag detected)" : L"Storage Mode: Per-user (%LOCALAPPDATA%\\MpcWin11)");
+            mode.Text(hstring{ m_settingsStore.IsPortable() ? L10n("set_storage_portable") : L10n("set_storage_peruser") });
             mode.Style(Application::Current().Resources().Lookup(box_value(L"BodyStrongTextBlockStyle")).try_as<Style>());
             g.Children().Append(mode);
 
             TextBlock pathTb;
-            pathTb.Text(hstring{ L"Settings JSON: " + m_settingsStore.GetSettingsFilePath() });
+            pathTb.Text(hstring{ L10n("set_storage_path_prefix") + m_settingsStore.GetSettingsFilePath() });
             pathTb.IsTextSelectionEnabled(true);
             pathTb.TextWrapping(TextWrapping::Wrap);
             pathTb.Style(Application::Current().Resources().Lookup(box_value(L"CaptionTextBlockStyle")).try_as<Style>());
             g.Children().Append(pathTb);
 
-            AddActionRow(g, L"Open configuration folder", L"Browse settings.json and positions.json in File Explorer", L"Open folder", false, [this]()
+            AddActionRow(g, L10n("set_open_folder_title"), L10n("set_open_folder_desc"), L10n("set_open_folder_btn"), false, [this]()
             {
                 ShellExecuteW(nullptr, L"open", m_settingsStore.GetDataDirectory().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             });
         }
         else if (tag == L"player_web")
         {
-            auto g = AddGroup(L"IPC / Remote Control Interface");
-            AddToggle(g, L"Enable mpv JSON IPC pipe", L"Expose local named pipe for external scripts and remote tools", m_working.EnableIpcServer);
-            AddTextBox(g, L"Named pipe path", L"Windows named pipe endpoint (e.g. \\\\.\\pipe\\mpc-win11-mpv)", m_working.IpcPipeName, L"\\\\.\\pipe\\mpc-win11-mpv");
+            auto g = AddGroup(L10n("grp_ipc"));
+            AddToggle(g, L10n("set_enable_ipc"), L10n("set_enable_ipc_desc"), m_working.EnableIpcServer);
+            AddTextBox(g, L10n("set_ipc_pipe_path"), L10n("set_ipc_pipe_path_desc"), m_working.IpcPipeName, L"\\\\.\\pipe\\mpc-win11-mpv");
         }
         else if (tag == L"playback_general")
         {
-            auto g1 = AddGroup(L"Playback & Repeat");
-            AddToggle(g1, L"Auto-play on open", L"Begin playback immediately when media loads", m_working.AutoPlayOnOpen);
-            AddComboIndex(g1, L"Repeat mode", L"Action at end of file or playlist", m_working.RepeatModeIndex,
-                { L"Off", L"Repeat One", L"Repeat All" });
-            AddDoubleBox(g1, L"Default playback speed", L"Initial playback speed multiplier (0.25x to 4.0x)", m_working.DefaultPlaybackRate, 0.25, 4.0, 0.25);
-            AddDoubleBox(g1, L"Speed step (Ctrl+Up/Down)", L"Increment when adjusting playback speed", m_working.SpeedStep, 0.05, 1.0, 0.05);
+            auto g1 = AddGroup(L10n("grp_playback_repeat"));
+            AddToggle(g1, L10n("set_autoplay"), L10n("set_autoplay_desc"), m_working.AutoPlayOnOpen);
+            AddComboIndex(g1, L10n("set_repeat_mode"), L10n("set_repeat_mode_desc"), m_working.RepeatModeIndex,
+                { L10n("set_opt_off"), L10n("set_opt_repeat_one"), L10n("set_opt_repeat_all") });
+            AddDoubleBox(g1, L10n("set_default_speed"), L10n("set_default_speed_desc"), m_working.DefaultPlaybackRate, 0.25, 4.0, 0.25);
+            AddDoubleBox(g1, L10n("set_speed_step"), L10n("set_speed_step_desc"), m_working.SpeedStep, 0.05, 1.0, 0.05);
 
-            auto g2 = AddGroup(L"Preferred Track Languages");
-            AddTextBox(g2, L"Preferred audio languages", L"Comma-separated ISO-639 codes (e.g. rus,ru,eng,en)", m_working.PreferredAudioLang, L"rus,ru,eng,en");
-            AddTextBox(g2, L"Preferred subtitle languages", L"Comma-separated ISO-639 codes (e.g. rus,ru,eng,en)", m_working.PreferredSubLang, L"rus,ru,eng,en");
+            auto gSeek = AddGroup(L10n("grp_seek"));
+            AddToggle(gSeek, L10n("set_fast_seek"), L10n("set_fast_seek_desc"), m_working.FastSeekKeyframes);
+            AddIntBox(gSeek, L10n("set_seek_small"), L10n("set_seek_small_desc"), m_working.SeekStepSmallSeconds, 1, 30, 1);
+            AddIntBox(gSeek, L10n("set_seek_medium"), L10n("set_seek_medium_desc"), m_working.SeekStepSeconds, 1, 120, 1);
+            AddIntBox(gSeek, L10n("set_seek_large"), L10n("set_seek_large_desc"), m_working.SeekStepLargeSeconds, 10, 300, 5);
+
+            auto g2 = AddGroup(L10n("grp_track_langs"));
+            AddTextBox(g2, L10n("set_pref_audio_lang"), L10n("set_pref_lang_desc"), m_working.PreferredAudioLang, L"rus,ru,eng,en");
+            AddTextBox(g2, L10n("set_pref_sub_lang"), L10n("set_pref_lang_desc"), m_working.PreferredSubLang, L"rus,ru,eng,en");
         }
         else if (tag == L"playback_dvd")
         {
-            auto g = AddGroup(L"DVD / Blu-ray Defaults");
-            AddTextBox(g, L"Preferred DVD menu language", L"ISO-639 language code", m_working.DvdMenuLang, L"en");
-            AddToggle(g, L"Enable Closed Captions", L"Decode CEA-608/708 closed captions when present", m_working.DvdClosedCaptions);
+            auto g = AddGroup(L10n("grp_dvd"));
+            AddTextBox(g, L10n("set_dvd_lang"), L10n("set_dvd_lang_desc"), m_working.DvdMenuLang, L"en");
+            AddToggle(g, L10n("set_closed_captions"), L10n("set_closed_captions_desc"), m_working.DvdClosedCaptions);
         }
         else if (tag == L"playback_output")
         {
-            auto g1 = AddGroup(L"Video Renderer & Hardware Acceleration");
-            AddComboValue(g1, L"Playback backend", L"libmpv + libplacebo (D3D11) or Windows Media Foundation (restart to switch)", m_working.PreferredBackend,
-                { { L"libmpv + libplacebo (D3D11)", L"mpv" }, { L"Windows Media Foundation", L"mf" } });
-            AddComboValue(g1, L"Video output driver", L"gpu-next (libplacebo) or classic gpu", m_working.VideoRenderer,
-                { { L"gpu-next (libplacebo)", L"gpu-next" }, { L"gpu (legacy)", L"gpu" } });
-            AddComboValue(g1, L"Hardware decoding", L"d3d11va zero-copy is required for NVIDIA RTX VSR", m_working.HardwareDecoding,
-                { { L"D3D11VA (Zero-copy, RTX VSR)", L"d3d11va" }, { L"Auto Safe", L"auto-safe" }, { L"Software (Disabled)", L"no" } });
-            AddComboIndex(g1, L"Video scaling mode", L"Aspect behavior inside window", m_working.StretchMode,
-                { L"Fit (Uniform)", L"Crop / Fill frame", L"Stretch" });
+            auto g1 = AddGroup(L10n("grp_renderer"));
+            AddComboValue(g1, L10n("set_backend"), L10n("set_backend_desc"), m_working.PreferredBackend,
+                { { L10n("set_opt_backend_mpv"), L"mpv" }, { L10n("set_opt_backend_mf"), L"mf" } });
+            AddComboValue(g1, L10n("set_video_driver"), L10n("set_video_driver_desc"), m_working.VideoRenderer,
+                { { L10n("set_opt_gpu_next"), L"gpu-next" }, { L10n("set_opt_gpu_legacy"), L"gpu" } });
+            AddComboValue(g1, L10n("set_hw_decoding"), L10n("set_hw_decoding_desc"), m_working.HardwareDecoding,
+                { { L10n("set_opt_d3d11va"), L"d3d11va" }, { L10n("set_opt_auto_safe"), L"auto-safe" }, { L10n("set_opt_software_disabled"), L"no" } });
+            AddComboIndex(g1, L10n("set_stretch_mode"), L10n("set_stretch_mode_desc"), m_working.StretchMode,
+                { L10n("set_opt_fit"), L10n("set_opt_crop"), L10n("set_opt_stretch") });
 
-            auto g2 = AddGroup(L"NVIDIA RTX Video Enhancements");
-            AddToggle(g2, L"NVIDIA RTX Video Super Resolution (VSR)", L"Hardware Tensor Core AI upscaling via d3d11vpp (hotkey: V)", m_working.EnableNvidiaVsr);
-            AddComboIndex(g2, L"VSR scale factor", L"Auto matches viewport within 4K ceiling; 1.5x / 2.0x forces fixed multiplier", m_working.NvidiaVsrScaleMode,
-                { L"Auto (Viewport-aware)", L"1.5x", L"2.0x" });
-            AddToggle(g2, L"NVIDIA RTX Video HDR (True HDR)", L"SDR-to-HDR Tensor Core conversion (requires Windows HDR enabled)", m_working.EnableNvidiaTrueHdr);
+            auto g2 = AddGroup(L10n("grp_rtx"));
+            AddToggle(g2, L10n("set_enable_vsr"), L10n("set_enable_vsr_desc"), m_working.EnableNvidiaVsr);
+            AddComboIndex(g2, L10n("set_vsr_scale"), L10n("set_vsr_scale_desc"), m_working.NvidiaVsrScaleMode,
+                { L10n("set_opt_vsr_auto"), L"1.5x", L"2.0x" });
+            AddToggle(g2, L10n("set_enable_hdr"), L10n("set_enable_hdr_desc"), m_working.EnableNvidiaTrueHdr);
 
-            auto g3 = AddGroup(L"Scaling, Debanding & HDR Tone Mapping");
-            AddComboValue(g3, L"Luma scaler", L"libplacebo shader kernel when not using VSR", m_working.VideoScaler,
-                { { L"Spline36 (Balanced)", L"spline36" }, { L"Lanczos (Sharp)", L"lanczos" }, { L"EWA Lanczos (High quality)", L"ewa_lanczos" }, { L"Bilinear (Fastest)", L"bilinear" } });
-            AddToggle(g3, L"Enable Debanding", L"Remove 8-bit color banding in dark scenes", m_working.EnableDeband);
-            AddComboValue(g3, L"Dither depth", L"Output dithering precision", m_working.DitherDepth,
-                { { L"Auto", L"auto" }, { L"8-bit", L"8" }, { L"10-bit", L"10" }, { L"Disabled", L"no" } });
-            AddComboValue(g3, L"HDR tone mapping", L"Curve used when playing HDR on SDR display", m_working.ToneMapping,
-                { { L"Auto", L"auto" }, { L"BT.2446a", L"bt.2446a" }, { L"Spline", L"spline" }, { L"Reinhard", L"reinhard" }, { L"Hable", L"hable" } });
+            auto g3 = AddGroup(L10n("grp_scaling_deband"));
+            AddComboValue(g3, L10n("set_luma_scaler"), L10n("set_luma_scaler_desc"), m_working.VideoScaler,
+                { { L10n("set_opt_spline36"), L"spline36" }, { L10n("set_opt_lanczos"), L"lanczos" }, { L10n("set_opt_ewa"), L"ewa_lanczos" }, { L10n("set_opt_bilinear"), L"bilinear" } });
+            AddToggle(g3, L10n("set_deband"), L10n("set_deband_desc"), m_working.EnableDeband);
+            AddComboValue(g3, L10n("set_dither_depth"), L10n("set_dither_depth_desc"), m_working.DitherDepth,
+                { { L10n("set_opt_auto"), L"auto" }, { L10n("set_opt_8bit"), L"8" }, { L10n("set_opt_10bit"), L"10" }, { L10n("set_opt_disabled"), L"no" } });
+            AddComboValue(g3, L10n("set_tone_mapping"), L10n("set_tone_mapping_desc"), m_working.ToneMapping,
+                { { L10n("set_opt_auto"), L"auto" }, { L"BT.2446a", L"bt.2446a" }, { L"Spline", L"spline" }, { L"Reinhard", L"reinhard" }, { L"Hable", L"hable" } });
         }
         else if (tag == L"playback_shaders")
         {
-            auto g = AddGroup(L"Custom GLSL Shaders (libplacebo)");
-            AddToggle(g, L"Enable custom GLSL shaders", L"Load user shader chain (e.g. Anime4K, FSRCNNX, KrigBilateral)", m_working.EnableGlslShaders);
-            AddTextBox(g, L"GLSL shader paths", L"Semicolon-separated paths to .glsl shader files", m_working.ActiveShaderPreset, L"C:\\shaders\\FSRCNNX.glsl");
+            auto g = AddGroup(L10n("grp_shaders"));
+            AddToggle(g, L10n("set_enable_glsl"), L10n("set_enable_glsl_desc"), m_working.EnableGlslShaders);
+            AddTextBox(g, L10n("set_glsl_paths"), L10n("set_glsl_paths_desc"), m_working.ActiveShaderPreset, L"C:\\shaders\\FSRCNNX.glsl");
         }
         else if (tag == L"playback_fullscreen")
         {
-            auto g = AddGroup(L"Fullscreen Behavior");
-            AddToggle(g, L"Launch files in Fullscreen", L"Automatically enter Fullscreen when opening media", m_working.LaunchInFullscreen);
-            AddToggle(g, L"Exit Fullscreen at end of playback", L"Return to windowed mode when playlist finishes", m_working.ExitFullscreenAtEnd);
-            AddToggle(g, L"Hide title bar in Fullscreen", L"Hide floating Windows 11 title bar together with dock when idle", m_working.HideTitleBarInFullscreen);
+            auto g = AddGroup(L10n("grp_fullscreen"));
+            AddToggle(g, L10n("set_launch_fullscreen"), L10n("set_launch_fullscreen_desc"), m_working.LaunchInFullscreen);
+            AddToggle(g, L10n("set_exit_fullscreen_end"), L10n("set_exit_fullscreen_end_desc"), m_working.ExitFullscreenAtEnd);
+            AddToggle(g, L10n("set_hide_title_fullscreen"), L10n("set_hide_title_fullscreen_desc"), m_working.HideTitleBarInFullscreen);
         }
         else if (tag == L"playback_capture")
         {
-            auto g = AddGroup(L"Screenshot Export (Alt+I / F5)");
-            AddComboValue(g, L"Image format", L"Output file format for saved screenshots", m_working.ScreenshotFormat,
-                { { L"PNG (Lossless)", L"png" }, { L"JPEG", L"jpg" }, { L"WebP", L"webp" } });
-            AddIntBox(g, L"JPEG / WebP quality", L"Compression quality (1 to 100)", m_working.ScreenshotQuality, 1, 100, 5);
-            AddToggle(g, L"Include subtitles in screenshot", L"Burn active subtitles into captured frame", m_working.ScreenshotIncludeSubs);
-            AddTextBox(g, L"Custom output folder", L"Leave empty to save to Windows Pictures folder", m_working.ScreenshotDirectory, L"Default: Pictures");
+            auto g = AddGroup(L10n("grp_capture"));
+            AddComboValue(g, L10n("set_screenshot_format"), L10n("set_screenshot_format_desc"), m_working.ScreenshotFormat,
+                { { L10n("set_opt_png"), L"png" }, { L"JPEG", L"jpg" }, { L"WebP", L"webp" } });
+            AddIntBox(g, L10n("set_screenshot_quality"), L10n("set_screenshot_quality_desc"), m_working.ScreenshotQuality, 1, 100, 5);
+            AddToggle(g, L10n("set_screenshot_subs"), L10n("set_screenshot_subs_desc"), m_working.ScreenshotIncludeSubs);
+            AddTextBox(g, L10n("set_screenshot_dir"), L10n("set_screenshot_dir_desc"), m_working.ScreenshotDirectory, L10n("set_placeholder_pictures"));
         }
         else if (tag == L"internal_general")
         {
-            auto g = AddGroup(L"Internal Demuxer & Video Processing");
-            AddComboValue(g, L"Deinterlacing", L"Hardware/filter deinterlace mode for interlaced broadcasts", m_working.DeinterlaceMode,
-                { { L"Auto", L"auto" }, { L"Off", L"no" }, { L"Force On", L"yes" } });
-            AddIntBox(g, L"Demuxer cache size (MB)", L"Memory buffer for network streams and instant seeking", m_working.DemuxerCacheMb, 16, 2048, 16);
-            AddIntBox(g, L"Read-ahead buffer (seconds)", L"How many seconds to buffer ahead", m_working.ReadAheadSeconds, 1, 600, 5);
+            auto g = AddGroup(L10n("grp_demuxer"));
+            AddComboValue(g, L10n("set_deinterlace"), L10n("set_deinterlace_desc"), m_working.DeinterlaceMode,
+                { { L10n("set_opt_auto"), L"auto" }, { L10n("set_opt_off"), L"no" }, { L10n("set_opt_force_on"), L"yes" } });
+            AddIntBox(g, L10n("set_demuxer_cache"), L10n("set_demuxer_cache_desc"), m_working.DemuxerCacheMb, 16, 2048, 16);
+            AddIntBox(g, L10n("set_readahead"), L10n("set_readahead_desc"), m_working.ReadAheadSeconds, 1, 600, 5);
         }
         else if (tag == L"internal_audio")
         {
-            auto g = AddGroup(L"Audio Switcher & WASAPI Output");
-            AddToggle(g, L"WASAPI Exclusive mode", L"Bit-exact audio output bypassing Windows mixer", m_working.AudioExclusive);
-            AddToggle(g, L"Pitch correction on speed change", L"Keep natural voices when playing faster or slower (scaletempo2)", m_working.AudioPitchCorrection);
-            AddToggle(g, L"Audio loudness normalization (dynaudnorm)", L"Boost quiet dialogue and level loud explosions", m_working.AudioNormalize);
-            AddComboValue(g, L"Speaker channel layout", L"Output channel downmix / passthrough layout", m_working.AudioChannels,
-                { { L"Auto Safe", L"auto-safe" }, { L"Stereo (2.0)", L"stereo" }, { L"Surround 5.1", L"5.1" }, { L"Surround 7.1", L"7.1" } });
-            AddIntBox(g, L"Audio delay (ms)", L"Sync offset (+ / - hotkeys adjust by 50ms)", m_working.AudioDelayMs, -60000, 60000, 50);
-            AddIntBox(g, L"Maximum volume boost (%)", L"Allow software amplification up to 200%", m_working.MaxVolumePercent, 100, 200, 10);
+            auto g = AddGroup(L10n("grp_audio_switcher"));
+            AddToggle(g, L10n("set_wasapi_exclusive"), L10n("set_wasapi_exclusive_desc"), m_working.AudioExclusive);
+            AddToggle(g, L10n("set_pitch_correction"), L10n("set_pitch_correction_desc"), m_working.AudioPitchCorrection);
+            AddToggle(g, L10n("set_audio_normalize"), L10n("set_audio_normalize_desc"), m_working.AudioNormalize);
+            AddComboValue(g, L10n("set_speaker_layout"), L10n("set_speaker_layout_desc"), m_working.AudioChannels,
+                { { L10n("set_opt_auto_safe"), L"auto-safe" }, { L10n("set_opt_stereo"), L"stereo" }, { L10n("set_opt_surround51"), L"5.1" }, { L10n("set_opt_surround71"), L"7.1" } });
+            AddIntBox(g, L10n("set_audio_delay"), L10n("set_audio_delay_desc"), m_working.AudioDelayMs, -60000, 60000, 50);
+            AddIntBox(g, L10n("set_max_volume"), L10n("set_max_volume_desc"), m_working.MaxVolumePercent, 100, 200, 10);
         }
         else if (tag == L"external_filters")
         {
-            auto g = AddGroup(L"Custom Filter Chains (FFmpeg / libavfilter)");
-            AddTextBox(g, L"Custom video filter (vf)", L"Appended after VSR (e.g. lavfi=[unsharp=5:5:0.8])", m_working.CustomVideoFilter, L"Optional mpv vf string");
-            AddTextBox(g, L"Custom audio filter (af)", L"Appended to audio graph (e.g. lavfi=[equalizer=...])", m_working.CustomAudioFilter, L"Optional mpv af string");
+            auto g = AddGroup(L10n("grp_external_filters"));
+            AddTextBox(g, L10n("set_custom_vf"), L10n("set_custom_vf_desc"), m_working.CustomVideoFilter, L10n("set_placeholder_vf"));
+            AddTextBox(g, L10n("set_custom_af"), L10n("set_custom_af_desc"), m_working.CustomAudioFilter, L10n("set_placeholder_af"));
         }
         else if (tag == L"subtitles_general")
         {
-            auto g = AddGroup(L"Subtitle Loading & Sync");
-            AddToggle(g, L"Auto-load external subtitles", L"Automatically discover matching .ass / .srt / .vtt files", m_working.AutoLoadSubtitles);
-            AddComboValue(g, L"Auto-load matching mode", L"How strictly filenames must match the video", m_working.SubAutoMode,
-                { { L"Fuzzy (Recommended)", L"fuzzy" }, { L"Exact filename only", L"exact" }, { L"All subtitles in folder", L"all" }, { L"Disabled", L"no" } });
-            AddToggle(g, L"Show subtitles by default", L"Initial subtitle visibility (hotkey: W)", m_working.SubVisibleByDefault);
-            AddIntBox(g, L"Subtitle delay (ms)", L"Sync offset (F1 / F2 hotkeys adjust by 100ms)", m_working.SubtitleDelayMs, -60000, 60000, 100);
-            AddTextBox(g, L"Subtitle search paths", L"Semicolon-separated relative directories", m_working.SubSearchPaths, L".;subtitles;subs");
+            auto g = AddGroup(L10n("grp_sub_loading"));
+            AddToggle(g, L10n("set_sub_autoload"), L10n("set_sub_autoload_desc"), m_working.AutoLoadSubtitles);
+            AddComboValue(g, L10n("set_sub_autoload_mode"), L10n("set_sub_autoload_mode_desc"), m_working.SubAutoMode,
+                { { L10n("set_opt_fuzzy"), L"fuzzy" }, { L10n("set_opt_exact"), L"exact" }, { L10n("set_opt_all_folder"), L"all" }, { L10n("set_opt_disabled"), L"no" } });
+            AddToggle(g, L10n("set_sub_visible_default"), L10n("set_sub_visible_default_desc"), m_working.SubVisibleByDefault);
+            AddIntBox(g, L10n("set_subtitle_delay"), L10n("set_subtitle_delay_desc"), m_working.SubtitleDelayMs, -60000, 60000, 100);
+            AddTextBox(g, L10n("set_sub_search_paths"), L10n("set_sub_search_paths_desc"), m_working.SubSearchPaths, L".;subtitles;subs");
+
+            auto gScale = AddGroup(L10n("grp_sub_scaling"));
+            AddToggle(gScale, L10n("set_sub_scale_window"), L10n("set_sub_scale_window_desc"), m_working.SubScaleByWindow);
+            AddDoubleBox(gScale, L10n("set_sub_scale_factor"), L10n("set_sub_scale_factor_desc"), m_working.SubScaleFactor, 0.25, 3.0, 0.1);
+            AddToggle(gScale, L10n("set_sub_fix_timing"), L10n("set_sub_fix_timing_desc"), m_working.SubFixTiming);
         }
         else if (tag == L"subtitles_style")
         {
-            auto g = AddGroup(L"Default Subtitle Typography (libass)");
-            AddTextBox(g, L"Font family", L"Font used for plain-text .srt / .vtt subtitles", m_working.SubFontFamily, L"Segoe UI");
-            AddIntBox(g, L"Font size", L"Virtual 720p canvas font height (16 to 120)", m_working.SubFontSize, 16, 120, 2);
-            AddToggle(g, L"Bold font", L"Render text subtitles in bold weight", m_working.SubBold);
-            AddIntBox(g, L"Outline / border size", L"Thickness of text outline (0 to 10)", m_working.SubBorderSize, 0, 10, 1);
-            AddIntBox(g, L"Drop shadow offset", L"Shadow depth behind subtitle text (0 to 10)", m_working.SubShadowOffset, 0, 10, 1);
-            AddIntBox(g, L"Vertical position (%)", L"Screen vertical anchor (0=top, 100=bottom)", m_working.SubVerticalPos, 0, 100, 1);
-            AddComboValue(g, L"Override ASS/SSA styles", L"Control whether default style overrides embedded ASS styling", m_working.SubAssOverride,
-                { { L"No (Respect ASS script)", L"no" }, { L"Yes (Override font/pos)", L"yes" }, { L"Force (Full override)", L"force" }, { L"Strip all ASS tags", L"strip" } });
-        }
-        else if (tag == L"subtitles_misc")
-        {
-            auto g = AddGroup(L"Subtitle Scaling & Timing");
-            AddToggle(g, L"Scale subtitles with window size", L"Keep consistent visual size regardless of video resolution", m_working.SubScaleByWindow);
-            AddDoubleBox(g, L"Subtitle scale multiplier", L"Global subtitle size factor (0.25 to 3.0)", m_working.SubScaleFactor, 0.25, 3.0, 0.1);
-            AddToggle(g, L"Fix subtitle timing overlaps", L"Smooth out minor timestamp gaps/overlaps in SRT files", m_working.SubFixTiming);
+            auto g = AddGroup(L10n("grp_sub_typography"));
+            AddTextBox(g, L10n("set_sub_font_family"), L10n("set_sub_font_family_desc"), m_working.SubFontFamily, L"Segoe UI");
+            AddIntBox(g, L10n("set_sub_font_size"), L10n("set_sub_font_size_desc"), m_working.SubFontSize, 16, 120, 2);
+            AddToggle(g, L10n("set_sub_bold"), L10n("set_sub_bold_desc"), m_working.SubBold);
+            AddIntBox(g, L10n("set_sub_border"), L10n("set_sub_border_desc"), m_working.SubBorderSize, 0, 10, 1);
+            AddIntBox(g, L10n("set_sub_shadow"), L10n("set_sub_shadow_desc"), m_working.SubShadowOffset, 0, 10, 1);
+            AddIntBox(g, L10n("set_sub_vertical_pos"), L10n("set_sub_vertical_pos_desc"), m_working.SubVerticalPos, 0, 100, 1);
+            AddComboValue(g, L10n("set_sub_ass_override"), L10n("set_sub_ass_override_desc"), m_working.SubAssOverride,
+                { { L10n("set_opt_ass_no"), L"no" }, { L10n("set_opt_ass_yes"), L"yes" }, { L10n("set_opt_ass_force"), L"force" }, { L10n("set_opt_ass_strip"), L"strip" } });
         }
         else if (tag == L"subtitles_ai")
         {
-            auto g1 = AddGroup(L"On-Device Windows AI Stack (Parakeet v3 INT8 + Hy-MT2-1.8B + Qwen3.5-4B)");
-            AddComboValue(g1, L"Target translation & chapters language", L"Auto matches your Windows 11 system language", m_working.AiTargetLanguage,
+            auto g1 = AddGroup(L10n("grp_ai_stack"));
+            AddComboValue(g1, L10n("set_ai_target_lang"), L10n("set_ai_target_lang_desc"), m_working.AiTargetLanguage,
                 {
-                    { L"Auto (Windows System)", L"auto" },
+                    { L10n("set_ai_lang_auto"), L"auto" },
                     { L"Русский (Russian)", L"ru" },
                     { L"English", L"en" },
                     { L"Українська (Ukrainian)", L"uk" },
@@ -687,18 +659,18 @@ namespace winrt::MpcWin11::implementation
                     { L"中文 (Chinese)", L"zh" },
                     { L"日本語 (Japanese)", L"ja" }
                 });
-            AddComboValue(g1, L"Compute device (llama.cpp)", L"CUDA for NVIDIA RTX GPUs, Vulkan for AMD/Intel, or CPU", m_working.AiComputeDevice,
-                { { L"NVIDIA CUDA (RTX GPU)", L"cuda" }, { L"Vulkan GPU", L"vulkan" }, { L"CPU", L"cpu" } });
-            AddToggle(g1, L"Translate generated subtitles (Hy-MT2-1.8B GGUF)", L"Creates translated <video>.<lang>.srt preserving exact timecodes", m_working.AiTranslateSubtitles);
-            AddToggle(g1, L"Generate chapters / timecodes (Qwen3.5-4B GGUF)", L"Creates <video>.chapters.txt and loads chapters into player", m_working.AiGenerateChapters);
-            AddToggle(g1, L"Export timestamped transcript (.transcript.txt)", L"Saves full speech-to-text transcript automatically", m_working.AiExportTranscript);
-            AddTextBox(g1, L"Transcript export folder", L"Leave empty to save beside the video file", m_working.AiTranscriptDirectory, L"Default: Beside video");
+            AddComboValue(g1, L10n("set_ai_compute"), L10n("set_ai_compute_desc"), m_working.AiComputeDevice,
+                { { L10n("set_opt_cuda"), L"cuda" }, { L10n("set_opt_vulkan"), L"vulkan" }, { L"CPU", L"cpu" } });
+            AddToggle(g1, L10n("set_ai_translate"), L10n("set_ai_translate_desc"), m_working.AiTranslateSubtitles);
+            AddToggle(g1, L10n("set_ai_chapters"), L10n("set_ai_chapters_desc"), m_working.AiGenerateChapters);
+            AddToggle(g1, L10n("set_ai_transcript"), L10n("set_ai_transcript_desc"), m_working.AiExportTranscript);
+            AddTextBox(g1, L10n("set_ai_transcript_dir"), L10n("set_ai_transcript_dir_desc"), m_working.AiTranscriptDirectory, L10n("set_placeholder_beside"));
 
-            auto g2 = AddGroup(L"Local Model Cache (%LOCALAPPDATA%\\MpcWin11\\ai)");
+            auto g2 = AddGroup(L10n("grp_ai_cache"));
             AddActionRow(g2,
-                L"Download & prepare AI models (~4.7 GB total)",
-                L"Parakeet TDT 0.6B v3 INT8 ONNX + Silero VAD (~600 MB), Hy-MT2-1.8B Q4_K_M (~1.1 GB), Qwen3.5-4B Q4_K_M (~3.0 GB), llama.cpp x64",
-                L"Setup AI Models", true, [this]()
+                L10n("set_ai_download_title"),
+                L10n("set_ai_download_desc"),
+                L10n("set_ai_setup_btn"), true, [this]()
                 {
                     std::wstring exeBuf(32768, L'\0');
                     DWORD len = GetModuleFileNameW(nullptr, exeBuf.data(), static_cast<DWORD>(exeBuf.size()));
@@ -708,42 +680,32 @@ namespace winrt::MpcWin11::implementation
                     if (dev != L"cuda" && dev != L"vulkan" && dev != L"cpu") dev = L"cuda";
                     std::wstring cmdArgs = L"/k python \"" + scriptPath.wstring() + L"\" --setup-only --device " + dev;
                     ShellExecuteW(nullptr, L"open", L"cmd.exe", cmdArgs.c_str(), nullptr, SW_SHOWNORMAL);
-                    ShowSettingsStatus(InfoBarSeverity::Informational, L"AI Model Setup started", L"Downloading ONNX & GGUF models in terminal window.");
+                    ShowSettingsStatus(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("set_status_ai_started_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_ai_started_msg") });
                 });
         }
-        else if (tag == L"tweaks")
+        else if (tag == L"advanced")
         {
-            auto g = AddGroup(L"Seek Jumps & Responsiveness");
-            AddToggle(g, L"Fast seek (on keyframe)", L"Instant seeking to nearest keyframe instead of exact frame decode", m_working.FastSeekKeyframes);
-            AddIntBox(g, L"Small jump (Shift + Left/Right, sec)", L"Fine seek interval in seconds", m_working.SeekStepSmallSeconds, 1, 30, 1);
-            AddIntBox(g, L"Medium jump (Left/Right, sec)", L"Standard seek interval in seconds", m_working.SeekStepSeconds, 1, 120, 1);
-            AddIntBox(g, L"Large jump (sec)", L"Large seek interval in seconds", m_working.SeekStepLargeSeconds, 10, 300, 5);
-        }
-        else if (tag == L"miscellaneous")
-        {
-            auto g1 = AddGroup(L"Color Control Defaults");
-            AddIntBox(g1, L"Brightness", L"-100 to +100 (0 = default)", m_working.ColorBrightness, -100, 100, 5);
-            AddIntBox(g1, L"Contrast", L"-100 to +100 (0 = default)", m_working.ColorContrast, -100, 100, 5);
-            AddIntBox(g1, L"Saturation", L"-100 to +100 (0 = default)", m_working.ColorSaturation, -100, 100, 5);
-            AddIntBox(g1, L"Gamma", L"-100 to +100 (0 = default)", m_working.ColorGamma, -100, 100, 5);
+            auto g = AddGroup(L10n("grp_sync_color"));
+            AddComboValue(g, L10n("set_video_sync"), L10n("set_video_sync_desc"), m_working.VideoSyncMode,
+                { { L10n("set_opt_sync_audio"), L"audio" }, { L10n("set_opt_sync_display"), L"display-resample" }, { L10n("set_opt_desync"), L"desync" } });
+            AddToggle(g, L10n("set_interpolation"), L10n("set_interpolation_desc"), m_working.EnableInterpolation);
+            AddToggle(g, L10n("set_icc_auto"), L10n("set_icc_auto_desc"), m_working.IccProfileAuto);
+            AddToggle(g, L10n("set_gpu_shader_cache"), L10n("set_gpu_shader_cache_desc"), m_working.GpuShaderCache);
 
-            auto g2 = AddGroup(L"Settings Management");
-            AddActionRow(g2, L"Reset all settings to factory defaults", L"Restores all 25 Options pages to clean Windows 11 defaults (click Apply or OK to save)", L"Reset defaults", false, [this]()
+            auto gColor = AddGroup(L10n("grp_color_defaults"));
+            AddIntBox(gColor, L10n("set_brightness"), L10n("set_color_range_desc"), m_working.ColorBrightness, -100, 100, 5);
+            AddIntBox(gColor, L10n("set_contrast"), L10n("set_color_range_desc"), m_working.ColorContrast, -100, 100, 5);
+            AddIntBox(gColor, L10n("set_saturation"), L10n("set_color_range_desc"), m_working.ColorSaturation, -100, 100, 5);
+            AddIntBox(gColor, L10n("set_gamma"), L10n("set_color_range_desc"), m_working.ColorGamma, -100, 100, 5);
+
+            auto gReset = AddGroup(L10n("grp_settings_mgmt"));
+            AddActionRow(gReset, L10n("set_reset_title"), L10n("set_reset_desc"), L10n("set_reset_btn"), false, [this]()
             {
                 m_working = ::MpcWin11::Config::AppSettings{};
                 ApplyThemeToWindow(m_working.ThemeMode);
                 RenderPage(m_activeTag);
-                ShowSettingsStatus(InfoBarSeverity::Informational, L"Defaults loaded", L"Click Apply or OK to save, or Cancel to discard.");
+                ShowSettingsStatus(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("set_status_defaults_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_defaults_msg") });
             });
-        }
-        else if (tag == L"advanced")
-        {
-            auto g = AddGroup(L"Advanced Synchronization & Color Management");
-            AddComboValue(g, L"Video synchronization mode", L"audio (default) or display-resample (smooth motion on matching refresh rates)", m_working.VideoSyncMode,
-                { { L"Audio clock (Default)", L"audio" }, { L"Display resample (Smooth)", L"display-resample" }, { L"Desync", L"desync" } });
-            AddToggle(g, L"Temporal interpolation (Smooth motion)", L"Reduce judder when video-sync is display-resample", m_working.EnableInterpolation);
-            AddToggle(g, L"Auto-load Windows ICC display profile", L"Enable color-managed output for wide-gamut monitors", m_working.IccProfileAuto);
-            AddToggle(g, L"GPU shader cache", L"Cache compiled libplacebo shaders on disk for instant startup", m_working.GpuShaderCache);
         }
     }
 
@@ -753,7 +715,7 @@ namespace winrt::MpcWin11::implementation
         DWORD len = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
         if (len == 0)
         {
-            ShowSettingsStatus(InfoBarSeverity::Error, L"Registration failed", L"Could not resolve executable path.");
+            ShowSettingsStatus(InfoBarSeverity::Error, hstring{ ::MpcWin11::Core::L10n("set_status_reg_failed_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_reg_failed_msg") });
             return;
         }
         exe.resize(len);
@@ -793,14 +755,19 @@ namespace winrt::MpcWin11::implementation
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         ShowSettingsStatus(
             ok ? InfoBarSeverity::Success : InfoBarSeverity::Error,
-            ok ? L"Registered in Windows 11 Open With" : L"Registration incomplete",
-            ok ? hstring{ L"18 media extensions registered for " + exe } : L"Failed writing to HKCU\\Software\\Classes.");
+            hstring{ ::MpcWin11::Core::L10n(ok ? "set_status_reg_ok_title" : "set_status_reg_incomplete_title") },
+            ok ? hstring{ ::MpcWin11::Core::L10n("set_status_reg_ok_msg_prefix") + exe } : hstring{ ::MpcWin11::Core::L10n("set_status_reg_fail_msg") });
     }
 
     void SettingsWindow::CommitWorkingCopy()
     {
         m_settingsStore.Data() = m_working;
         bool saved = m_settingsStore.Save();
+        if (m_pendingClearPositions)
+        {
+            m_pendingClearPositions = false;
+            m_settingsStore.ClearSavedPositions();
+        }
         ::MpcWin11::Core::Localization::SetLanguage(m_working.UiLanguage);
         ApplyLocalizationToChrome();
         RenderPage(m_activeTag);
@@ -810,7 +777,7 @@ namespace winrt::MpcWin11::implementation
         }
         if (!saved)
         {
-            ShowSettingsStatus(InfoBarSeverity::Error, L"Failed to save settings", L"Check write permissions for settings.json (read-only folder?).");
+            ShowSettingsStatus(InfoBarSeverity::Error, hstring{ ::MpcWin11::Core::L10n("set_status_save_failed_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_save_failed_msg") });
         }
     }
 
@@ -831,7 +798,7 @@ namespace winrt::MpcWin11::implementation
     {
         CommitWorkingCopy();
         m_savedExplicitly = true;
-        ShowSettingsStatus(InfoBarSeverity::Success, L"Settings applied", L"Saved to settings.json and applied live.");
+        ShowSettingsStatus(InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("set_status_applied_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_applied_msg") });
     }
 
     void SettingsWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)
