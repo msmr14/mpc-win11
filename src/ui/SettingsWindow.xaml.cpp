@@ -396,12 +396,12 @@ namespace winrt::MpcWin11::implementation
             AddToggle(g1, L10n("set_high_priority"), L10n("set_high_priority_desc"), m_working.HighProcessPriority);
             AddToggle(g1, L10n("set_pause_minimized"), L10n("set_pause_minimized_desc"), m_working.PauseWhenMinimized);
             AddToggle(g1, L10n("set_always_on_top"), L10n("set_always_on_top_desc"), m_working.AlwaysOnTop);
+            AddToggle(g1, L10n("set_keep_open_end"), L10n("set_keep_open_end_desc"), m_working.KeepOpenAtEnd);
 
             auto g2 = AddGroup(L10n("grp_history"));
             AddToggle(g2, L10n("set_remember_position"), L10n("set_remember_position_desc"), m_working.RememberPosition);
             AddToggle(g2, L10n("set_remember_window_size"), L10n("set_remember_window_size_desc"), m_working.RememberWindowSize);
             AddToggle(g2, L10n("set_remember_panscan"), L10n("set_remember_panscan_desc"), m_working.RememberPanScanZoom);
-            AddToggle(g2, L10n("set_keep_open_end"), L10n("set_keep_open_end_desc"), m_working.KeepOpenAtEnd);
             AddActionRow(g2, L10n("set_clear_history_title"), L10n("set_clear_history_desc"), L10n("set_clear_history_btn"), false, [this]()
             {
                 m_pendingClearPositions = true;
@@ -443,9 +443,6 @@ namespace winrt::MpcWin11::implementation
                 { L10n("set_opt_theme_system"), L10n("set_opt_theme_dark"), L10n("set_opt_theme_light") }, [this](int32_t m) { ApplyThemeToWindow(m); });
             AddComboIndex(g1, L10n("set_backdrop"), L10n("set_backdrop_desc"), m_working.BackdropMode,
                 { L10n("set_opt_mica_alt"), L10n("set_opt_mica_base"), L10n("set_opt_acrylic") });
-            AddToggle(g1, L10n("set_show_menu_bar"), L10n("set_show_menu_bar_desc"), m_working.ShowLegacyMenuBar);
-            AddComboIndex(g1, L10n("set_title_bar_display"), L10n("set_title_bar_display_desc"), m_working.TitleBarDisplayMode,
-                { L10n("set_opt_title_filename"), L10n("set_opt_title_fullpath"), L10n("set_opt_title_appname") });
 
             auto g2 = AddGroup(L10n("grp_seekbar_time"));
             AddToggle(g2, L10n("set_seek_hover"), L10n("set_seek_hover_desc"), m_working.ShowSeekHoverPreview);
@@ -457,6 +454,9 @@ namespace winrt::MpcWin11::implementation
             AddIntBox(gHide, L10n("set_autohide_delay"), L10n("set_autohide_delay_desc"), m_working.AutoHideDelaySeconds, 1, 30, 1);
 
             auto g3 = AddGroup(L10n("grp_shell"));
+            AddToggle(g3, L10n("set_show_menu_bar"), L10n("set_show_menu_bar_desc"), m_working.ShowLegacyMenuBar);
+            AddComboIndex(g3, L10n("set_title_bar_display"), L10n("set_title_bar_display_desc"), m_working.TitleBarDisplayMode,
+                { L10n("set_opt_title_filename"), L10n("set_opt_title_fullpath"), L10n("set_opt_title_appname") });
             AddToggle(g3, L10n("set_enable_smtc"), L10n("set_enable_smtc_desc"), m_working.EnableSmtc);
             AddToggle(g3, L10n("set_taskbar_progress"), L10n("set_taskbar_progress_desc"), m_working.EnableTaskbarProgress);
         }
