@@ -70,7 +70,19 @@ namespace winrt::MpcWin11::implementation
             if (s_singleInstanceMutex && GetLastError() == ERROR_ALREADY_EXISTS)
             {
                 HWND existingHwnd = nullptr;
-                EnumWindows(FindExistingMainWindowProc, reinterpret_cast<LPARAM>(&existingHwnd));
+                for (int attempt = 0; attempt < 20 && !existingHwnd; ++attempt)
+                {
+                    EnumWindows(FindExistingMainWindowProc, reinterpret_cast<LPARAM>(&existingHwnd));
+                    if (!existingHwnd) Sleep(100);
+                }
+                if (!existingHwnd)
+                {
+                    // Another instance owns the mutex but never published its window:
+                    // exit instead of creating a duplicate instance that would clobber settings.json.
+                    if (argv) LocalFree(argv);
+                    Exit();
+                    return;
+                }
                 if (existingHwnd)
                 {
                     if (argv && argc > 1)

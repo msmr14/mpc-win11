@@ -3,6 +3,7 @@
 #include "IPlaybackBackend.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -67,11 +68,15 @@ namespace MpcWin11::Playback
         void ToggleSubtitlesVisibility() override;
         std::wstring GetVideoStatsSummary() const override;
         std::wstring GetDisplayStatsOverlay(bool compact) const override;
+        void SetStatsOverlayEnabled(bool enabled, bool compact) override;
+        void SetDisplayFps(double fps) override;
 
         void Shutdown() override;
 
     private:
         void SetState(PlaybackState state);
+        void StatsWorkerLoop();
+        std::wstring ComputeDisplayStatsOverlay(bool compact) const;
         static std::string WideToUtf8(const std::wstring& wide);
         static std::wstring Utf8ToWide(const std::string& utf8);
 
@@ -104,5 +109,13 @@ namespace MpcWin11::Playback
         std::wstring m_customVideoFilter;
         uint32_t m_viewWidth = 1280;
         uint32_t m_viewHeight = 720;
+        std::atomic<double> m_displayFps{ 0.0 };
+        std::atomic<bool> m_statsEnabled{ false };
+        std::atomic<bool> m_statsCompact{ false };
+        std::thread m_statsThread;
+        mutable std::mutex m_statsMutex;
+        mutable std::mutex m_statsCvMutex;
+        std::condition_variable m_statsCv;
+        mutable std::wstring m_statsCache;
     };
 }

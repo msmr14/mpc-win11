@@ -5,6 +5,7 @@
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <algorithm>
+#include <cmath>
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
@@ -170,7 +171,18 @@ namespace MpcWin11::Config
             case '\n': out += "\\n"; break;
             case '\r': out += "\\r"; break;
             case '\t': out += "\\t"; break;
-            default: out.push_back(c); break;
+            default: {
+                unsigned char uc = static_cast<unsigned char>(c);
+                if (uc < 0x20) {
+                    const char* hex = "0123456789abcdef";
+                    out += "\\u00";
+                    out += hex[(uc >> 4) & 0xF];
+                    out += hex[uc & 0xF];
+                } else {
+                    out.push_back(c);
+                }
+                break;
+            }
             }
         }
         return out;
@@ -215,7 +227,11 @@ namespace MpcWin11::Config
                 auto v = root.GetNamedValue(wk);
                 if (v.ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
                 {
-                    target = static_cast<int32_t>(v.GetNumber());
+                    double d = v.GetNumber();
+                    if (std::isfinite(d))
+                    {
+                        target = static_cast<int32_t>(std::clamp(d, -2147483648.0, 2147483647.0));
+                    }
                 }
             }
         };
@@ -226,7 +242,11 @@ namespace MpcWin11::Config
                 auto v = root.GetNamedValue(wk);
                 if (v.ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
                 {
-                    target = v.GetNumber();
+                    double d = v.GetNumber();
+                    if (std::isfinite(d))
+                    {
+                        target = d;
+                    }
                 }
             }
         };
@@ -407,7 +427,7 @@ namespace MpcWin11::Config
         std::ostringstream out;
         auto wb = [&](const char* k, bool v) { out << "  \"" << k << "\": " << (v ? "true" : "false") << ",\n"; };
         auto wi = [&](const char* k, int32_t v) { out << "  \"" << k << "\": " << v << ",\n"; };
-        auto wd = [&](const char* k, double v) { out << "  \"" << k << "\": " << v << ",\n"; };
+        auto wd = [&](const char* k, double v) { out << "  \"" << k << "\": " << (std::isfinite(v) ? v : 0.0) << ",\n"; };
         auto ws = [&](const char* k, const std::wstring& v, bool last = false) {
             out << "  \"" << k << "\": \"" << EscapeJson(WideToUtf8(v)) << "\"" << (last ? "\n" : ",\n");
         };

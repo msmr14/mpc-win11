@@ -1,8 +1,11 @@
 #include "MpvBackend.h"
 #include "../config/SettingsStore.h"
+#include "../core/Localization.h"
 
 #include <Windows.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <sstream>
 
 #ifdef MPC_HAS_LIBMPV
@@ -171,6 +174,30 @@ namespace MpcWin11::Playback
         }
     }
 
+    void MpvBackend::SetDisplayFps(double fps)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!std::isfinite(fps) || fps <= 0.0)
+        {
+            return;
+        }
+
+        fps = std::clamp(fps, 1.0, 1000.0);
+        m_displayFps.store(fps);
+
+        if (!m_mpv)
+        {
+            return;
+        }
+
+        char fpsText[32]{};
+        std::snprintf(fpsText, sizeof(fpsText), "%.3f", fps);
+        mpv_set_property_string(m_mpv, "override-display-fps", fpsText);
+#else
+        (void)fps;
+#endif
+    }
+
     void MpvBackend::ApplyAppSettings(const ::MpcWin11::Config::AppSettings& s)
     {
 #ifdef MPC_HAS_LIBMPV
@@ -269,6 +296,16 @@ namespace MpcWin11::Playback
         // Advanced
         setStr("video-sync", s.VideoSyncMode);
         setBool("interpolation", s.EnableInterpolation);
+        if (s.EnableInterpolation || s.VideoSyncMode.rfind(L"display-", 0) == 0)
+        {
+            const double displayFps = m_displayFps.load();
+            if (displayFps > 0.0)
+            {
+                char fpsText[32]{};
+                std::snprintf(fpsText, sizeof(fpsText), "%.3f", displayFps);
+                mpv_set_property_string(m_mpv, "override-display-fps", fpsText);
+            }
+        }
         setBool("icc-profile-auto", s.IccProfileAuto);
         setBool("gpu-shader-cache", s.GpuShaderCache);
 
@@ -393,7 +430,7 @@ namespace MpcWin11::Playback
             SetState(PlaybackState::Error);
             if (callbacks.OnError)
             {
-                callbacks.OnError(L"mpv_create() failed.");
+                callbacks.OnError(::MpcWin11::Core::L10n("mw_err_mpv_create"));
             }
             return false;
         }
@@ -433,7 +470,7 @@ namespace MpcWin11::Playback
             SetState(PlaybackState::Error);
             if (callbacks.OnError)
             {
-                callbacks.OnError(L"mpv_initialize() failed.");
+                callbacks.OnError(::MpcWin11::Core::L10n("mw_err_mpv_init"));
             }
             return false;
         }
@@ -589,7 +626,7 @@ namespace MpcWin11::Playback
                     if (cb.OnError)
                     {
                         const char* errText = mpv_error_string(endData->error);
-                        cb.OnError(L"Playback failed: " + Utf8ToWide(errText ? errText : "unknown error"));
+                        cb.OnError(::MpcWin11::Core::L10n("mw_err_playback_failed") + Utf8ToWide(errText ? errText : "unknown error"));
                     }
                 }
                 else
@@ -726,7 +763,7 @@ namespace MpcWin11::Playback
                     if (key == "title" && v.format == MPV_FORMAT_STRING && v.u.string) info.Title = Utf8ToWide(v.u.string);
                     else if (key == "time" && v.format == MPV_FORMAT_DOUBLE) info.TimeSeconds = v.u.double_;
                 }
-                if (info.Title.empty()) info.Title = L"Chapter " + std::to_wstring(i + 1);
+                if (info.Title.empty()) info.Title = ::MpcWin11::Core::L10n("mw_chapter_fallback") + std::to_wstring(i + 1);
                 chapters.push_back(std::move(info));
             }
         }
@@ -1143,10 +1180,65 @@ namespace MpcWin11::Playback
 #endif
     }
 
+    void MpvBackend::SetStatsOverlayEnabled(bool enabled, bool compact)
+    {
+#ifdef MPC_HAS_LIBMPV
+        m_statsCompact.store(compact);
+        bool was = m_statsEnabled.exchange(enabled);
+        if (enabled && !was)
+        {
+            std::wstring fresh = ComputeDisplayStatsOverlay(compact);
+            {
+                std::lock_guard<std::mutex> lock(m_statsMutex);
+                m_statsCache = std::move(fresh);
+            }
+            if (!m_statsThread.joinable())
+            {
+                m_statsThread = std::thread(&MpvBackend::StatsWorkerLoop, this);
+            }
+        }
+        m_statsCv.notify_all();
+#else
+        (void)enabled;
+        (void)compact;
+#endif
+    }
+
+    void MpvBackend::StatsWorkerLoop()
+    {
+#ifdef MPC_HAS_LIBMPV
+        while (true)
+        {
+            std::wstring fresh = ComputeDisplayStatsOverlay(m_statsCompact.load());
+            {
+                std::lock_guard<std::mutex> lock(m_statsMutex);
+                m_statsCache = std::move(fresh);
+            }
+            std::unique_lock<std::mutex> lk(m_statsCvMutex);
+            if (m_statsCv.wait_for(lk, std::chrono::milliseconds(500), [this] { return !m_statsEnabled.load(); }))
+            {
+                break;
+            }
+        }
+#endif
+    }
+
     std::wstring MpvBackend::GetDisplayStatsOverlay(bool compact) const
     {
 #ifdef MPC_HAS_LIBMPV
-        if (!m_mpv) return L"Display Stats: No active playback";
+        if (m_statsEnabled.load())
+        {
+            std::lock_guard<std::mutex> lock(m_statsMutex);
+            return m_statsCache;
+        }
+#endif
+        return ComputeDisplayStatsOverlay(compact);
+    }
+
+    std::wstring MpvBackend::ComputeDisplayStatsOverlay(bool compact) const
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return ::MpcWin11::Core::L10n("mw_stats_no_playback");
 
         auto getStr = [&](const char* prop) -> std::wstring
         {
@@ -1199,32 +1291,25 @@ namespace MpcWin11::Playback
         if (compact)
         {
             _snwprintf_s(buf, _countof(buf), _TRUNCATE,
-                L"Frame: %lldx%lld -> %lldx%lld (%ls) | %.2f fps (Display %.1f Hz)\n"
-                L"HWDec: %ls | VSR: %ls | Dropped: %lld (VO) / %lld (Dec) | Sync: %+.1f ms",
+                ::MpcWin11::Core::L10n("mw_stats_compact_fmt").c_str(),
                 inW, inH, outW, outH, pixfmt.c_str(), vFps, dFps,
-                hwdec.c_str(), (vf.find(L"nvidia") != std::wstring::npos ? L"RTX VSR Active" : L"Off"),
+                hwdec.c_str(), (vf.find(L"nvidia") != std::wstring::npos ? ::MpcWin11::Core::L10n("mw_stats_vsr_active").c_str() : ::MpcWin11::Core::L10n("set_opt_off").c_str()),
                 dropVo, dropDec, avsync);
             return buf;
         }
 
         _snwprintf_s(buf, _countof(buf), _TRUNCATE,
-            L"Renderer: libmpv gpu-next (D3D11 Composition / libplacebo)\n"
-            L"Video: %ls | %lldx%lld -> %lldx%lld (%ls) | %.0f kbps\n"
-            L"Color: %ls / %ls | HWDec: %ls\n"
-            L"RTX VSR: %ls (%ls)\n"
-            L"Framerate: %.3f fps | Display: %.2f Hz | A-V Sync: %+.2f ms\n"
-            L"Frames: Dropped %lld (VO) / %lld (Dec) | Mistimed: %lld | Cache: %.1fs\n"
-            L"Audio: %ls | %lld Hz | %lld ch | %.0f kbps",
+            ::MpcWin11::Core::L10n("mw_stats_full_fmt").c_str(),
             vCodec.c_str(), inW, inH, outW, outH, pixfmt.c_str(), vBitrate,
             primaries.c_str(), gamma.c_str(), hwdec.c_str(),
-            (vf.find(L"nvidia") != std::wstring::npos ? L"Active" : L"Off"), vf.c_str(),
+            (vf.find(L"nvidia") != std::wstring::npos ? ::MpcWin11::Core::L10n("mw_stats_active").c_str() : ::MpcWin11::Core::L10n("set_opt_off").c_str()), vf.c_str(),
             vFps, dFps, avsync,
             dropVo, dropDec, mistimed, cacheSec,
             aCodec.c_str(), aRate, aCh, aBitrate);
         return buf;
 #else
         (void)compact;
-        return L"Display Stats require libmpv backend";
+        return ::MpcWin11::Core::L10n("mw_stats_require_libmpv");
 #endif
     }
 
@@ -1242,21 +1327,21 @@ namespace MpcWin11::Playback
         std::wstring summary;
         if (inW > 0 && inH > 0)
         {
-            summary += L"Input: " + std::to_wstring(inW) + L"x" + std::to_wstring(inH);
+            summary += ::MpcWin11::Core::L10n("mw_stats_input") + std::to_wstring(inW) + L"x" + std::to_wstring(inH);
         }
         if (outW > 0 && outH > 0)
         {
-            summary += L" -> Output: " + std::to_wstring(outW) + L"x" + std::to_wstring(outH);
+            summary += ::MpcWin11::Core::L10n("mw_stats_output") + std::to_wstring(outW) + L"x" + std::to_wstring(outH);
         }
         if (hwdec)
         {
-            summary += L"\nHW Decoder: " + Utf8ToWide(hwdec);
+            summary += ::MpcWin11::Core::L10n("mw_stats_hw_decoder") + Utf8ToWide(hwdec);
             mpv_free(hwdec);
         }
         if (vf)
         {
             std::string vfStr{ vf };
-            summary += L"\nVideo Filter / VSR: " + (vfStr.empty() ? L"Off" : Utf8ToWide(vfStr));
+            summary += ::MpcWin11::Core::L10n("mw_stats_video_filter") + (vfStr.empty() ? ::MpcWin11::Core::L10n("set_opt_off") : Utf8ToWide(vfStr));
             mpv_free(vf);
         }
         return summary;
@@ -1315,6 +1400,12 @@ namespace MpcWin11::Playback
     {
         m_running.store(false);
 #ifdef MPC_HAS_LIBMPV
+        m_statsEnabled.store(false);
+        m_statsCv.notify_all();
+        if (m_statsThread.joinable())
+        {
+            m_statsThread.join();
+        }
         if (m_mpv)
         {
             mpv_wakeup(m_mpv);

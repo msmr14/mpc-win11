@@ -99,6 +99,8 @@ namespace MpcWin11::Playback
         virtual void ToggleSubtitlesVisibility() {}
         virtual std::wstring GetVideoStatsSummary() const { return {}; }
         virtual std::wstring GetDisplayStatsOverlay(bool compact) const { (void)compact; return {}; }
+        virtual void SetStatsOverlayEnabled(bool enabled, bool compact) { (void)enabled; (void)compact; }
+        virtual void SetDisplayFps(double fps) { (void)fps; }
 
         virtual void Shutdown() = 0;
     };
