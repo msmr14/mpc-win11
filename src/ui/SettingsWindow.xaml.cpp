@@ -124,7 +124,6 @@ namespace winrt::MpcWin11::implementation
             else if (t == L"player_logo") item.Content(box_value(hstring{ L10n("nav_logo") }));
             else if (t == L"player_web") item.Content(box_value(hstring{ L10n("nav_web") }));
             else if (t == L"playback_general") item.Content(box_value(hstring{ L10n("nav_general") }));
-            else if (t == L"playback_dvd") item.Content(box_value(hstring{ L10n("nav_dvd") }));
             else if (t == L"playback_output") item.Content(box_value(hstring{ L10n("nav_output") }));
             else if (t == L"playback_shaders") item.Content(box_value(hstring{ L10n("nav_shaders") }));
             else if (t == L"playback_fullscreen") item.Content(box_value(hstring{ L10n("nav_fullscreen") }));
@@ -394,14 +393,12 @@ namespace winrt::MpcWin11::implementation
             AddToggle(g1, L10n("set_single_instance"), L10n("set_single_instance_desc"), m_working.SingleInstance);
             AddToggle(g1, L10n("set_prevent_sleep"), L10n("set_prevent_sleep_desc"), m_working.PreventDisplaySleep);
             AddToggle(g1, L10n("set_high_priority"), L10n("set_high_priority_desc"), m_working.HighProcessPriority);
-            AddToggle(g1, L10n("set_pause_minimized"), L10n("set_pause_minimized_desc"), m_working.PauseWhenMinimized);
             AddToggle(g1, L10n("set_always_on_top"), L10n("set_always_on_top_desc"), m_working.AlwaysOnTop);
             AddToggle(g1, L10n("set_keep_open_end"), L10n("set_keep_open_end_desc"), m_working.KeepOpenAtEnd);
 
             auto g2 = AddGroup(L10n("grp_history"));
             AddToggle(g2, L10n("set_remember_position"), L10n("set_remember_position_desc"), m_working.RememberPosition);
             AddToggle(g2, L10n("set_remember_window_size"), L10n("set_remember_window_size_desc"), m_working.RememberWindowSize);
-            AddToggle(g2, L10n("set_remember_panscan"), L10n("set_remember_panscan_desc"), m_working.RememberPanScanZoom);
             AddActionRow(g2, L10n("set_clear_history_title"), L10n("set_clear_history_desc"), L10n("set_clear_history_btn"), false, [this]()
             {
                 m_pendingClearPositions = true;
@@ -484,8 +481,6 @@ namespace winrt::MpcWin11::implementation
             auto g = AddGroup(L10n("grp_mouse"));
             AddToggle(g, L10n("set_click_playpause"), L10n("set_click_playpause_desc"), m_working.SingleClickPlayPause);
             AddToggle(g, L10n("set_dblclick_fullscreen"), L10n("set_dblclick_fullscreen_desc"), m_working.DoubleClickFullscreen);
-            AddComboIndex(g, L10n("set_middle_click"), L10n("set_middle_click_desc"), m_working.MiddleClickAction,
-                { L10n("set_opt_none"), L10n("set_opt_toggle_fullscreen"), L10n("set_opt_mute_unmute"), L10n("set_opt_play_pause") });
             AddComboIndex(g, L10n("set_wheel_action"), L10n("set_wheel_action_desc"), m_working.WheelAction,
                 { L10n("set_opt_volume"), L10n("set_opt_seek"), L10n("set_opt_video_zoom") });
             AddComboIndex(g, L10n("set_ctrl_wheel"), L10n("set_ctrl_wheel_desc"), m_working.CtrlWheelAction,
@@ -531,25 +526,16 @@ namespace winrt::MpcWin11::implementation
             AddToggle(gSeek, L10n("set_fast_seek"), L10n("set_fast_seek_desc"), m_working.FastSeekKeyframes);
             AddIntBox(gSeek, L10n("set_seek_small"), L10n("set_seek_small_desc"), m_working.SeekStepSmallSeconds, 1, 30, 1);
             AddIntBox(gSeek, L10n("set_seek_medium"), L10n("set_seek_medium_desc"), m_working.SeekStepSeconds, 1, 120, 1);
-            AddIntBox(gSeek, L10n("set_seek_large"), L10n("set_seek_large_desc"), m_working.SeekStepLargeSeconds, 10, 300, 5);
 
             auto g2 = AddGroup(L10n("grp_track_langs"));
             AddTextBox(g2, L10n("set_pref_audio_lang"), L10n("set_pref_lang_desc"), m_working.PreferredAudioLang, L"rus,ru,eng,en");
             AddTextBox(g2, L10n("set_pref_sub_lang"), L10n("set_pref_lang_desc"), m_working.PreferredSubLang, L"rus,ru,eng,en");
-        }
-        else if (tag == L"playback_dvd")
-        {
-            auto g = AddGroup(L10n("grp_dvd"));
-            AddTextBox(g, L10n("set_dvd_lang"), L10n("set_dvd_lang_desc"), m_working.DvdMenuLang, L"en");
-            AddToggle(g, L10n("set_closed_captions"), L10n("set_closed_captions_desc"), m_working.DvdClosedCaptions);
         }
         else if (tag == L"playback_output")
         {
             auto g1 = AddGroup(L10n("grp_renderer"));
             AddComboValue(g1, L10n("set_backend"), L10n("set_backend_desc"), m_working.PreferredBackend,
                 { { L10n("set_opt_backend_mpv"), L"mpv" }, { L10n("set_opt_backend_mf"), L"mf" } });
-            AddComboValue(g1, L10n("set_video_driver"), L10n("set_video_driver_desc"), m_working.VideoRenderer,
-                { { L10n("set_opt_gpu_next"), L"gpu-next" }, { L10n("set_opt_gpu_legacy"), L"gpu" } });
             AddComboValue(g1, L10n("set_hw_decoding"), L10n("set_hw_decoding_desc"), m_working.HardwareDecoding,
                 { { L10n("set_opt_d3d11va"), L"d3d11va" }, { L10n("set_opt_auto_safe"), L"auto-safe" }, { L10n("set_opt_software_disabled"), L"no" } });
             AddComboIndex(g1, L10n("set_stretch_mode"), L10n("set_stretch_mode_desc"), m_working.StretchMode,
@@ -580,7 +566,6 @@ namespace winrt::MpcWin11::implementation
         {
             auto g = AddGroup(L10n("grp_fullscreen"));
             AddToggle(g, L10n("set_launch_fullscreen"), L10n("set_launch_fullscreen_desc"), m_working.LaunchInFullscreen);
-            AddToggle(g, L10n("set_exit_fullscreen_end"), L10n("set_exit_fullscreen_end_desc"), m_working.ExitFullscreenAtEnd);
             AddToggle(g, L10n("set_hide_title_fullscreen"), L10n("set_hide_title_fullscreen_desc"), m_working.HideTitleBarInFullscreen);
         }
         else if (tag == L"playback_capture")
