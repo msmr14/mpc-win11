@@ -1104,6 +1104,51 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
+    void MainWindow::PauseForScrub()
+    {
+        if (m_scrubPausedPlayback || m_playbackState != ::MpcWin11::Playback::PlaybackState::Playing)
+        {
+            return;
+        }
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.Pause();
+        }
+        else if (m_backend)
+        {
+            m_backend->Pause();
+        }
+        else
+        {
+            return;
+        }
+        m_scrubPausedPlayback = true;
+        m_scrubWasPlaying = true;
+    }
+
+    void MainWindow::RestoreScrubPlayback()
+    {
+        if (!m_scrubPausedPlayback)
+        {
+            return;
+        }
+        m_scrubPausedPlayback = false;
+        const bool wasPlaying = m_scrubWasPlaying;
+        m_scrubWasPlaying = false;
+        if (!wasPlaying)
+        {
+            return;
+        }
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.Play();
+        }
+        else if (m_backend)
+        {
+            m_backend->Play();
+        }
+    }
+
     void MainWindow::ApplyScrubPreviewSeek(double targetSeconds)
     {
         if (m_durationSeconds <= 0.0)
@@ -1156,6 +1201,7 @@ namespace winrt::MpcWin11::implementation
             m_mediaPlayer.PlaybackSession().Position(
                 winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(target * 10000000.0) });
             UpdatePositionUi(target, m_durationSeconds);
+            RestoreScrubPlayback();
             return;
         }
         if (m_backend)
@@ -1164,6 +1210,7 @@ namespace winrt::MpcWin11::implementation
             UpdatePositionUi(target, m_durationSeconds);
             BeginPendingSeek(target);
         }
+        RestoreScrubPlayback();
     }
 
     void MainWindow::SeekByDelta(double deltaSeconds)
@@ -1202,6 +1249,7 @@ namespace winrt::MpcWin11::implementation
             UpdatePositionUi(target, m_durationSeconds);
             BeginPendingSeek(target);
         }
+        RestoreScrubPlayback();
         ResetAutoHideTimer();
     }
 
@@ -3947,6 +3995,9 @@ namespace winrt::MpcWin11::implementation
             m_seekDebounceTimer.Stop();
             m_seekDebounceTimer.Start();
         }
+        // Hold playback still while scrubbing so the position cannot run
+        // ahead of the thumb between preview seeks. Restored on drag end.
+        PauseForScrub();
         const bool forceHours = m_settingsStore.Data().TimeAlwaysShowHours || (m_durationSeconds >= 3600.0);
         std::wstring rightTime = m_settingsStore.Data().TimeShowRemaining && m_durationSeconds > 0.0
             ? (L"-" + FormatTime((m_durationSeconds - value) > 0.0 ? (m_durationSeconds - value) : 0.0, forceHours))

@@ -113,6 +113,8 @@ namespace winrt::MpcWin11::implementation
         void CompleteSeekDrag();
         void ApplyScrubPreviewSeek(double targetSeconds);
         void RestoreScrubAudio();
+        void PauseForScrub();
+        void RestoreScrubPlayback();
         void AdjustVolume(double delta);
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
@@ -169,6 +171,8 @@ namespace winrt::MpcWin11::implementation
         double m_lastPreviewSeekTarget{ -1.0 };
         uint64_t m_lastPreviewSeekTickMs{ 0 };
         bool m_scrubAudioMuted{ false };
+        bool m_scrubPausedPlayback{ false };
+        bool m_scrubWasPlaying{ false };
         bool m_isUpdatingVolumeSlider{ false };
         bool m_isFullscreen{ false };
         bool m_isMuted{ false };
