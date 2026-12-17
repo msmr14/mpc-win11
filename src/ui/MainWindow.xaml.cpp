@@ -1087,6 +1087,54 @@ namespace winrt::MpcWin11::implementation
         m_pendingSeekTickMs = GetTickCount64();
     }
 
+    void MainWindow::RestoreScrubAudio()
+    {
+        if (!m_scrubAudioMuted)
+        {
+            return;
+        }
+        m_scrubAudioMuted = false;
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.IsMuted(m_isMuted);
+        }
+        else if (m_backend)
+        {
+            m_backend->SetMuted(m_isMuted);
+        }
+    }
+
+    void MainWindow::ApplyScrubPreviewSeek(double targetSeconds)
+    {
+        if (m_durationSeconds <= 0.0)
+        {
+            return;
+        }
+        // Silence audio bursts from preview seeks; restored on drag end.
+        if (!m_isMuted && !m_scrubAudioMuted)
+        {
+            if (m_useNativeMediaPlayer && m_mediaPlayer)
+            {
+                m_mediaPlayer.IsMuted(true);
+                m_scrubAudioMuted = true;
+            }
+            else if (m_backend)
+            {
+                m_backend->SetMuted(true);
+                m_scrubAudioMuted = true;
+            }
+        }
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.PlaybackSession().Position(
+                winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(targetSeconds * 10000000.0) });
+        }
+        else if (m_backend)
+        {
+            m_backend->Seek(targetSeconds, true);
+        }
+    }
+
     void MainWindow::CompleteSeekDrag()
     {
         if (!m_isSeekDragging)
@@ -1098,6 +1146,8 @@ namespace winrt::MpcWin11::implementation
         {
             m_seekDebounceTimer.Stop();
         }
+        RestoreScrubAudio();
+        m_lastPreviewSeekTarget = -1.0;
         const double target = SeekSlider().Value();
         m_lastPositionSeconds = target;
 
@@ -1124,6 +1174,8 @@ namespace winrt::MpcWin11::implementation
             m_seekDebounceTimer.Stop();
         }
         m_isSeekDragging = false;
+        RestoreScrubAudio();
+        m_lastPreviewSeekTarget = -1.0;
 
         double base = m_lastPositionSeconds;
         if (!m_useNativeMediaPlayer && m_pendingSeekTarget >= 0.0 &&
@@ -3884,10 +3936,11 @@ namespace winrt::MpcWin11::implementation
 
         // Any non-programmatic change is a user seek gesture (thumb drag,
         // slider keyboard, track click, accessibility set). The thumb
-        // swallows PointerPressed/Released, so drag state is inferred here:
-        // preview only now, seek once on CaptureLost or debounce expiry.
-        // This keeps time-pos updates from fighting the thumb and avoids a
-        // keyframe seek per pointer-move pixel.
+        // swallows PointerPressed/Released, so drag state is inferred here.
+        // Time label previews immediately and throttled exact seeks below
+        // show live frames; the final seek on CaptureLost/debounce expiry
+        // keeps the previous semantics. This keeps time-pos updates from
+        // fighting the thumb and avoids a seek per pointer-move pixel.
         m_isSeekDragging = true;
         if (m_seekDebounceTimer)
         {
@@ -3899,6 +3952,18 @@ namespace winrt::MpcWin11::implementation
             ? (L"-" + FormatTime((m_durationSeconds - value) > 0.0 ? (m_durationSeconds - value) : 0.0, forceHours))
             : FormatTime(m_durationSeconds, forceHours);
         TimeTextBlock().Text(hstring{ FormatTime(value, forceHours) + L" / " + rightTime });
+
+        // Live scrub preview: throttled exact seeks so the video surface
+        // shows the frame at the drag position while scrubbing. The final
+        // seek on drag end (CompleteSeekDrag) keeps existing semantics.
+        const uint64_t now = GetTickCount64();
+        if (std::abs(value - m_lastPreviewSeekTarget) >= 0.25 &&
+            now >= m_lastPreviewSeekTickMs && (now - m_lastPreviewSeekTickMs) >= 150)
+        {
+            m_lastPreviewSeekTarget = value;
+            m_lastPreviewSeekTickMs = now;
+            ApplyScrubPreviewSeek(value);
+        }
     }
 
     void MainWindow::VolumeSlider_ValueChanged(IInspectable const&, RangeBaseValueChangedEventArgs const& e)
