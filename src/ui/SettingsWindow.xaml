@@ -54,7 +54,6 @@
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.MenuItems>
                         <NavigationViewItem Content="General" Tag="playback_general" />
-                        <NavigationViewItem Content="DVD" Tag="playback_dvd" />
                         <NavigationViewItem Content="Output" Tag="playback_output" />
                         <NavigationViewItem Content="Shaders" Tag="playback_shaders" />
                         <NavigationViewItem Content="Fullscreen" Tag="playback_fullscreen" />
