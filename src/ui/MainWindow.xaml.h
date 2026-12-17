@@ -111,6 +111,8 @@ namespace winrt::MpcWin11::implementation
         void SeekByDelta(double deltaSeconds);
         void BeginPendingSeek(double targetSeconds);
         void CompleteSeekDrag();
+        void ApplyScrubPreviewSeek(double targetSeconds);
+        void RestoreScrubAudio();
         void AdjustVolume(double delta);
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
@@ -164,6 +166,9 @@ namespace winrt::MpcWin11::implementation
         bool m_isSeekDragging{ false };
         double m_pendingSeekTarget{ -1.0 };
         uint64_t m_pendingSeekTickMs{ 0 };
+        double m_lastPreviewSeekTarget{ -1.0 };
+        uint64_t m_lastPreviewSeekTickMs{ 0 };
+        bool m_scrubAudioMuted{ false };
         bool m_isUpdatingVolumeSlider{ false };
         bool m_isFullscreen{ false };
         bool m_isMuted{ false };
