@@ -1235,11 +1235,16 @@ namespace MpcWin11::Playback
     void MpvBackend::Seek(double seconds, bool exact)
     {
 #ifdef MPC_HAS_LIBMPV
-        if (!m_mpv)
+        if (!m_mpv || !std::isfinite(seconds))
         {
             return;
         }
-        std::string sec = std::to_string(seconds);
+        if (seconds < 0.0) seconds = 0.0;
+        std::ostringstream oss;
+        oss.imbue(std::locale::classic());
+        oss.precision(3);
+        oss << std::fixed << seconds;
+        std::string sec = oss.str();
         const char* mode = exact ? "absolute+exact" : "absolute+keyframes";
         const char* args[] = { "seek", sec.c_str(), mode, nullptr };
         mpv_command_async(m_mpv, 0, args);

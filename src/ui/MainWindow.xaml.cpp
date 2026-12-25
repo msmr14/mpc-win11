@@ -147,9 +147,15 @@ namespace winrt::MpcWin11::implementation
         ConfigureWindowChrome();
 
         m_seekDebounceTimer = DispatcherTimer{};
-        m_seekDebounceTimer.Interval(std::chrono::milliseconds(120));
+        m_seekDebounceTimer.Interval(std::chrono::milliseconds(100));
         m_seekDebounceTimer.Tick([this](IInspectable const&, IInspectable const&)
         {
+            // Never end a drag while the user is still holding down the mouse button.
+            if ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
+            {
+                m_seekDebounceTimer.Start();
+                return;
+            }
             CompleteSeekDrag();
         });
 
@@ -1525,8 +1531,9 @@ namespace winrt::MpcWin11::implementation
         }
         RestoreScrubAudio();
         m_lastPreviewSeekTarget = -1.0;
-        const double target = SeekSlider().Value();
+        const double target = std::clamp(SeekSlider().Value(), 0.0, m_durationSeconds > 0.0 ? m_durationSeconds : SeekSlider().Maximum());
         m_lastPositionSeconds = target;
+        m_pendingSeekTarget = -1.0;
 
         if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
@@ -1568,6 +1575,7 @@ namespace winrt::MpcWin11::implementation
         if (target < 0.0) target = 0.0;
         if (m_durationSeconds > 0.0 && target > m_durationSeconds) target = m_durationSeconds;
         m_lastPositionSeconds = target;
+        m_pendingSeekTarget = -1.0;
 
         if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
@@ -2493,8 +2501,8 @@ namespace winrt::MpcWin11::implementation
             // land earlier). Only treat a matching sample as landed once it is
             // at least 200ms old, otherwise keyframe seeks would lose the
             // pending target instantly and block delta accumulation.
-            const bool landed = age >= 200 && std::abs(seconds - m_pendingSeekTarget) <= 1.0;
-            const bool expired = age > 1000;
+            const bool landed = age >= 200 && std::abs(seconds - m_pendingSeekTarget) <= 2.5;
+            const bool expired = age > 1800;
             if (landed || expired)
             {
                 m_pendingSeekTarget = -1.0;
@@ -2539,6 +2547,7 @@ namespace winrt::MpcWin11::implementation
             RenderChapterMarkers();
         }
         UpdateCurrentChapterLabel(seconds);
+        UpdateChapterTickOcclusion(seconds);
         UpdateSkipButtonForPosition(seconds);
         const uint64_t tbNow = GetTickCount64();
         const int32_t tbPct = duration > 0.0 ? static_cast<int32_t>(std::clamp(seconds / duration, 0.0, 1.0) * 100.0) : -1;
@@ -2922,6 +2931,7 @@ namespace winrt::MpcWin11::implementation
                 Canvas::SetLeft(canvas.Children().GetAt(idx++), ratio * width - 1.0);
             }
             m_lastMarkerRenderWidth = width;
+            UpdateChapterTickOcclusion(m_lastPositionSeconds);
             return;
         }
 
@@ -2948,15 +2958,36 @@ namespace winrt::MpcWin11::implementation
             const double ratio = std::clamp(ch.TimeSeconds / m_durationSeconds, 0.0, 1.0);
             Shapes::Rectangle tick;
             tick.Width(2.0);
-            tick.Height(8.0);
-            tick.RadiusX(1.0);
-            tick.RadiusY(1.0);
+            tick.Height(4.0);
+            tick.RadiusX(0.5);
+            tick.RadiusY(0.5);
             tick.Fill(tickBrush);
-            tick.Opacity(0.9);
+            tick.Opacity(0.75);
             tick.IsHitTestVisible(false);
             Canvas::SetLeft(tick, ratio * width - 1.0);
-            Canvas::SetTop(tick, 2.0);
+            Canvas::SetTop(tick, 4.0);
             canvas.Children().Append(tick);
+        }
+        UpdateChapterTickOcclusion(m_lastPositionSeconds);
+    }
+
+    void MainWindow::UpdateChapterTickOcclusion(double seconds)
+    {
+        auto canvas = ChapterMarkersCanvas();
+        const double width = canvas.ActualWidth();
+        if (width <= 8.0 || m_durationSeconds <= 0.0 || canvas.Children().Size() == 0)
+        {
+            return;
+        }
+        const double thumbX = std::clamp(seconds / m_durationSeconds, 0.0, 1.0) * width;
+        constexpr double kThumbClearance = 13.0;
+        auto children = canvas.Children();
+        for (uint32_t i = 0; i < children.Size(); ++i)
+        {
+            auto el = children.GetAt(i);
+            const double tickX = Canvas::GetLeft(el) + 1.0;
+            const double dist = std::abs(tickX - thumbX);
+            el.Opacity(dist <= kThumbClearance ? 0.0 : 0.75);
         }
     }
 
@@ -6061,6 +6092,7 @@ namespace winrt::MpcWin11::implementation
             TimeTextBlock().Text(hstring{ FormatTime(value, forceHours) + L" / " + rightTime });
         }
         UpdateCurrentChapterLabel(value);
+        UpdateChapterTickOcclusion(value);
 
         // Live scrub preview: fast keyframe seeks throttled to ~16 FPS (60ms) so the
         // video stays snappy and never stalls the decoder queue while scrubbing.

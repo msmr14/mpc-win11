@@ -143,6 +143,7 @@ namespace winrt::MpcWin11::implementation
         void UpdateChaptersUi(std::vector<::MpcWin11::Playback::ChapterInfo> const& chapters);
         void LoadSidecarChapters(std::wstring const& mediaPath);
         void RenderChapterMarkers();
+        void UpdateChapterTickOcclusion(double seconds);
         void UpdateCurrentChapterLabel(double seconds);
         void LoadSidecarSkips(std::wstring const& mediaPath);
         void UpdateSkipButtonForPosition(double seconds);
