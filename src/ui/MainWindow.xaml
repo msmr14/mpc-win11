@@ -19,7 +19,7 @@
             PaneBackground="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
 
             <SplitView.Content>
-                <Grid x:Name="VideoViewportGrid" Background="Transparent" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged">
+                <Grid x:Name="VideoViewportGrid" Background="Transparent" IsTapEnabled="True" IsDoubleTapEnabled="True" SizeChanged="VideoViewportGrid_SizeChanged" Tapped="VideoViewportGrid_Tapped" DoubleTapped="VideoViewportGrid_DoubleTapped" PointerPressed="VideoViewportGrid_PointerPressed" PointerWheelChanged="VideoViewportGrid_PointerWheelChanged">
                     <Grid.ContextFlyout>
                         <MenuFlyout>
                             <MenuFlyoutItem x:Name="CtxPlayPauseItem" Text="Play / Pause" Click="PlayPause_Click">
@@ -202,7 +202,11 @@
                 x:Name="AppTitleBar"
                 Title="MPC-HC"
                 IsBackButtonVisible="False"
-                IsPaneToggleButtonVisible="False" />
+                IsPaneToggleButtonVisible="False">
+                <TitleBar.OpacityTransition>
+                    <ScalarTransition Duration="0:0:0.18" />
+                </TitleBar.OpacityTransition>
+            </TitleBar>
 
             <MenuBar x:Name="MainMenuBar" Visibility="Collapsed" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
                 <MenuBarItem x:Name="MenuFileBar" Title="File">
@@ -325,18 +329,21 @@
                 </MenuBarItem>
             </MenuBar>
 
-            <InfoBar
-                x:Name="NotificationInfoBar"
-                IsOpen="False"
-                IsClosable="True"
-                Severity="Informational"
-                Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
-                BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-                BorderThickness="1"
-                HorizontalAlignment="Center"
-                MaxWidth="760"
-                Margin="16,6,16,0" />
         </StackPanel>
+
+        <!-- Layer 1.4: Floating InfoBar overlay so opening notifications never shifts TitleBar/MenuBar layout -->
+        <InfoBar
+            x:Name="NotificationInfoBar"
+            IsOpen="False"
+            IsClosable="True"
+            Severity="Informational"
+            VerticalAlignment="Top"
+            HorizontalAlignment="Center"
+            Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+            BorderThickness="1"
+            MaxWidth="760"
+            Margin="16,44,16,0" />
 
         <!-- Layer 1.5: Native WinUI 3 Display Stats OSD (Ctrl+J: Off / Full / Compact) -->
         <Border
@@ -391,6 +398,9 @@
             BorderThickness="1"
             PointerEntered="TransportDock_PointerEntered"
             PointerExited="TransportDock_PointerExited">
+            <Border.OpacityTransition>
+                <ScalarTransition Duration="0:0:0.18" />
+            </Border.OpacityTransition>
             <Grid x:Name="ControlsContainer" MinHeight="36">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -448,8 +458,8 @@
                     </Button>
                 </StackPanel>
 
-                <!-- Center: Inline native Seek Slider (exact vertical center + hover timestamp preview) -->
-                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Background="Transparent" PointerMoved="SeekBarContainer_PointerMoved" PointerExited="SeekBarContainer_PointerExited">
+                <!-- Center: Inline native Seek Slider (exact vertical center + YouTube-style chapter ticks + hover timestamp preview) -->
+                <Grid x:Name="SeekBarContainer" Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Background="Transparent" SizeChanged="SeekBarContainer_SizeChanged" PointerMoved="SeekBarContainer_PointerMoved" PointerExited="SeekBarContainer_PointerExited">
                     <Slider
                         x:Name="SeekSlider"
                         Minimum="0"
@@ -466,17 +476,34 @@
                         AutomationProperties.Name="Seek position"
                         ValueChanged="SeekSlider_ValueChanged"
                         PointerCaptureLost="SeekSlider_PointerCaptureLost" />
+                    <Canvas
+                        x:Name="ChapterMarkersCanvas"
+                        Margin="9,0,9,0"
+                        Height="12"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False" />
                 </Grid>
 
-                <!-- Inline compact timestamp -->
-                <TextBlock
-                    x:Name="TimeTextBlock"
-                    Grid.Column="2"
-                    Text="00:00 / 00:00"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    VerticalAlignment="Center"
-                    Margin="0,0,6,0" />
+                <!-- Inline compact timestamp + fixed-width active chapter (zero seekbar jitter) -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6" Margin="0,0,6,0">
+                    <TextBlock
+                        x:Name="TimeTextBlock"
+                        Text="00:00 / 00:00"
+                        Typography.NumeralAlignment="Tabular"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="CurrentChapterText"
+                        Text=""
+                        Visibility="Collapsed"
+                        Width="160"
+                        MaxLines="1"
+                        TextTrimming="CharacterEllipsis"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        VerticalAlignment="Center" />
+                </StackPanel>
 
                 <!-- Right: Tracks (Video/Audio/Subs) + Speed + Mute + compact Volume + Playlist + Fullscreen + Overflow Menu -->
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
@@ -708,8 +735,6 @@
         <!-- Floating WinUI 3 loading / buffering pill (visible only while loading/buffering) -->
         <Grid
             x:Name="StatusBarGrid"
-            Grid.Row="0"
-            Grid.RowSpan="3"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Visibility="Collapsed"

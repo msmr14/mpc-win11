@@ -48,7 +48,8 @@ namespace MpcWin11::Playback
 
         void SelectTrack(const std::wstring& kind, int64_t trackId) override;
         void LoadExternalSubtitle(const std::wstring& path) override;
-        void ReloadSubtitles() override;
+        void ReloadSubtitles(int64_t trackId = -1) override;
+        int64_t GetSelectedSubtitleTrackId() const override;
         void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) override;
         void SetNvidiaVsrEnabled(bool enabled) override;
         void SetNvidiaTrueHdrEnabled(bool enabled) override;
@@ -107,8 +108,12 @@ namespace MpcWin11::Playback
         bool m_screenshotIncludeSubs = true;
         std::wstring m_userHwdec = L"d3d11va";
         std::wstring m_customVideoFilter;
+        std::wstring m_videoRenderer = L"gpu-next";
+        std::atomic<int64_t> m_selectedSubTrackId{ -1 };
         uint32_t m_viewWidth = 1280;
         uint32_t m_viewHeight = 720;
+        uint32_t m_appliedViewWidth = 0;
+        uint32_t m_appliedViewHeight = 0;
         std::atomic<double> m_displayFps{ 0.0 };
         std::atomic<bool> m_statsEnabled{ false };
         std::atomic<bool> m_statsCompact{ false };

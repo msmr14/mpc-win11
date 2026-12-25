@@ -2,6 +2,10 @@
 #include "App.xaml.h"
 #include "MainWindow.xaml.h"
 #include "../config/SettingsStore.h"
+#include "../core/Logger.h"
+
+#include <cstdio>
+#include <exception>
 
 using namespace winrt;
 using namespace Microsoft::UI::Xaml;
@@ -22,30 +26,45 @@ namespace winrt::MpcWin11::implementation
             }
             return TRUE;
         }
+
+        LONG WINAPI CrashUnhandledExceptionFilter(EXCEPTION_POINTERS* info)
+        {
+            wchar_t buf[256]{};
+            DWORD code = (info && info->ExceptionRecord) ? info->ExceptionRecord->ExceptionCode : 0;
+            void* addr = (info && info->ExceptionRecord) ? info->ExceptionRecord->ExceptionAddress : nullptr;
+            std::swprintf(buf, _countof(buf), L"SEH crash: code=0x%08lX addr=%p", code, addr);
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Fatal, "Crash", buf);
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
     }
 
     App::App()
     {
+        try
+        {
+            ::MpcWin11::Config::SettingsStore initStore;
+            ::MpcWin11::Core::Logger::Initialize(initStore.GetDataDirectory());
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Info, "App", L"Starting MPC-HC Win11");
+        }
+        catch (...) {}
+
+        SetUnhandledExceptionFilter(CrashUnhandledExceptionFilter);
+        std::set_terminate([]()
+        {
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Fatal, "Crash", L"std::terminate invoked (uncaught C++ exception)");
+            std::abort();
+        });
+
         UnhandledException([](IInspectable const&, UnhandledExceptionEventArgs const& e)
         {
             try
             {
-                ::MpcWin11::Config::SettingsStore store;
-                std::wstring logPath = store.GetSettingsFilePath() + L".crash.log";
-                HANDLE h = CreateFileW(logPath.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-                if (h != INVALID_HANDLE_VALUE)
-                {
-                    std::wstring msg = L"[UnhandledException] " + std::wstring{ e.Message().c_str() } + L"\r\n";
-                    int n = WideCharToMultiByte(CP_UTF8, 0, msg.c_str(), static_cast<int>(msg.size()), nullptr, 0, nullptr, nullptr);
-                    if (n > 0)
-                    {
-                        std::string u8(static_cast<size_t>(n), '\0');
-                        WideCharToMultiByte(CP_UTF8, 0, msg.c_str(), static_cast<int>(msg.size()), u8.data(), n, nullptr, nullptr);
-                        DWORD written = 0;
-                        WriteFile(h, u8.data(), static_cast<DWORD>(u8.size()), &written, nullptr);
-                    }
-                    CloseHandle(h);
-                }
+                wchar_t hrBuf[64]{};
+                std::swprintf(hrBuf, _countof(hrBuf), L" (HRESULT 0x%08lX)", static_cast<unsigned long>(e.Exception().value));
+                ::MpcWin11::Core::Logger::Log(
+                    ::MpcWin11::Core::LogLevel::Fatal,
+                    "XamlUnhandled",
+                    std::wstring{ e.Message().c_str() } + hrBuf);
             }
             catch (...) {}
 #if defined _DEBUG && !defined DISABLE_XAML_GENERATED_BREAK_ON_UNHANDLED_EXCEPTION
@@ -79,6 +98,7 @@ namespace winrt::MpcWin11::implementation
                 {
                     // Another instance owns the mutex but never published its window:
                     // exit instead of creating a duplicate instance that would clobber settings.json.
+                    ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Warn, "SingleInstance", L"Mutex already held but no main HWND found; exiting");
                     if (argv) LocalFree(argv);
                     Exit();
                     return;

@@ -22,14 +22,18 @@ namespace winrt::MpcWin11::implementation
         void VideoViewportGrid_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
         void VideoViewportGrid_Tapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::TappedRoutedEventArgs const& e);
         void VideoViewportGrid_DoubleTapped(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const& e);
+        void VideoViewportGrid_PointerPressed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void VideoViewportGrid_PointerWheelChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void TransportDock_PointerEntered(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void TransportDock_PointerExited(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
+        void SeekBarContainer_SizeChanged(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::SizeChangedEventArgs const& e);
         void SeekBarContainer_PointerMoved(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void SeekBarContainer_PointerExited(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const& e);
         void OpenMediaUri(std::wstring const& uriOrPath, bool addToPlaylist);
         void AddToPlaylist(std::wstring const& uriOrPath);
         void SetupTaskbarThumbButtons(HWND hwnd);
+        void HandleMinimizeState(bool minimized);
+        bool IsCursorHidden() const { return m_cursorHidden; }
 
         // File menu
         void OpenFile_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
@@ -94,8 +98,20 @@ namespace winrt::MpcWin11::implementation
         void RegisterCommandHandlers();
         void ApplyLocalization();
         void ApplySettings(bool applyWindowGeometry = false);
-        void RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang);
+        void RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang, bool saveBeside);
+        void CheckForUpdatesAsync(bool manual);
+        static std::filesystem::path GetAiMediaCacheDirectory(std::wstring const& mediaPath);
+        void CancelAiPipeline();
         void SaveCurrentSettings();
+        void UpdateTitleBarText();
+        void ApplyTitleBarThemeColors(int32_t themeMode);
+        void ShowContentDialogSafe(winrt::Microsoft::UI::Xaml::Controls::ContentDialog const& dialog);
+        void EnsureHiddenCursor();
+        void SetCursorHidden(bool hidden);
+        void PrepareWindowEntrance();
+        void PlayWindowEntranceAnimation();
+        void PlayWindowExitAnimation(std::function<void()> onDone);
+        void OnAppWindowClosing(winrt::Microsoft::UI::Windowing::AppWindow const& sender, winrt::Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args);
         void RefreshPlaylistView();
         void PlayPlaylistItem(::MpcWin11::Core::PlaylistItem const* item);
         void InitializeNativeMediaPlayer();
@@ -123,6 +139,9 @@ namespace winrt::MpcWin11::implementation
         void UpdatePositionUi(double seconds, double duration);
         void UpdateTracksUi(std::vector<::MpcWin11::Playback::TrackInfo> const& tracks);
         void UpdateChaptersUi(std::vector<::MpcWin11::Playback::ChapterInfo> const& chapters);
+        void LoadSidecarChapters(std::wstring const& mediaPath);
+        void RenderChapterMarkers();
+        void UpdateCurrentChapterLabel(double seconds);
         void UpdateAudioDevicesUi(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices);
         static std::wstring FormatTime(double seconds, bool forceHours = false);
         void AttachExternalSubtitleToNativePlayer(std::wstring const& subPath);
@@ -150,11 +169,39 @@ namespace winrt::MpcWin11::implementation
         int32_t m_colorGamma{ 0 };
         int32_t m_statsMode{ 0 }; // 0=Off, 1=Full, 2=Compact
         std::vector<::MpcWin11::Playback::ChapterInfo> m_chapters;
+        std::vector<::MpcWin11::Playback::ChapterInfo> m_externalChapters;
+        double m_lastMarkerRenderDuration{ 0.0 };
+        double m_lastMarkerRenderWidth{ 0.0 };
+        double m_lastSliderMax{ 0.0 };
+        int64_t m_lastDisplayedTimeSec{ -1 };
+        int64_t m_lastDisplayedDurSec{ -1 };
+        int32_t m_lastActiveChapterIdx{ -2 };
+        int32_t m_lastHoverSec{ -1 };
+        int32_t m_lastHoverChapterIdx{ -2 };
+        double m_lastHoverLeft{ -1.0 };
+        double m_lastHoverBottom{ -1.0 };
+        uint64_t m_lastTaskbarTickMs{ 0 };
+        int32_t m_lastTaskbarPct{ -1 };
         double m_abLoopA{ -1.0 };
         double m_abLoopB{ -1.0 };
-        bool m_pendingMpvResume{ false };
+        double m_pendingResumePos{ 0.0 };
+        std::wstring m_pendingResumePath;
+        bool m_hasPlaybackPosition{ false };
         int32_t m_autoSaveTick{ 0 };
         bool m_cursorHidden{ false };
+        HCURSOR m_blankHcursor{ nullptr };
+        winrt::Microsoft::UI::Input::InputCursor m_hiddenCursor{ nullptr };
+        POINT m_lastCursorPos{ -1, -1 };
+        int32_t m_appliedBackdropMode{ -1 };
+        bool m_isClosing{ false };
+        bool m_closeAnimationStarted{ false };
+        bool m_closeAnimationDone{ false };
+        bool m_entrancePlayed{ false };
+        bool m_pausedByMinimize{ false };
+        bool m_dialogOpen{ false };
+        bool m_settingsAppliedThisSession{ false };
+        winrt::event_token m_settingsClosedToken{};
+        std::wstring m_currentAspectRatio;
         bool m_isPointerOverDock{ false };
         bool m_useNativeMediaPlayer{ true };
 
@@ -183,6 +230,8 @@ namespace winrt::MpcWin11::implementation
         std::atomic<HANDLE> m_aiJobHandle{ nullptr };
         std::atomic<HANDLE> m_aiProcessHandle{ nullptr };
         std::atomic<bool> m_aiRunning{ false };
+        std::atomic<uint64_t> m_aiRunGeneration{ 0 };
+        std::wstring m_aiExpectedMediaPath;
     };
 }
 

@@ -6,10 +6,14 @@
 
 #include "../../resource.h"
 #include "../core/Localization.h"
+#include "../core/Logger.h"
+#include "../core/AppVersion.h"
+#include "../core/Updater.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <ShlObj.h>
 #include <shellapi.h>
 #include <cmath>
+#include <thread>
 
 using namespace winrt;
 using namespace Microsoft::UI;
@@ -30,6 +34,7 @@ namespace winrt::MpcWin11::implementation
         ApplyLocalizationToChrome();
         SectionTitleText().Text(hstring{ ::MpcWin11::Core::L10n("nav_general") });
         RenderPage(L"player_general");
+        PrepareWindowEntrance();
         Closed({ this, &SettingsWindow::OnWindowClosed });
     }
 
@@ -44,9 +49,11 @@ namespace winrt::MpcWin11::implementation
             HWND hwnd{ nullptr };
             if (SUCCEEDED(windowNative->get_WindowHandle(&hwnd)) && hwnd)
             {
+                m_hwnd = hwnd;
                 WindowId windowId = GetWindowIdFromWindow(hwnd);
                 if (auto appWindow = AppWindow::GetFromWindowId(windowId))
                 {
+                    m_appWindow = appWindow;
                     auto titleBar = appWindow.TitleBar();
                     titleBar.ExtendsContentIntoTitleBar(true);
                     titleBar.ButtonBackgroundColor(Colors::Transparent());
@@ -80,7 +87,8 @@ namespace winrt::MpcWin11::implementation
                     const double dpiScale = rawScale > 1.0 ? rawScale : 1.0;
                     int32_t physW = static_cast<int32_t>(920 * dpiScale);
                     int32_t physH = static_cast<int32_t>(660 * dpiScale);
-                    if (auto displayArea = DisplayArea::GetFromWindowId(windowId, DisplayAreaFallback::Primary))
+                    WindowId targetId = m_ownerHwnd ? GetWindowIdFromWindow(m_ownerHwnd) : windowId;
+                    if (auto displayArea = DisplayArea::GetFromWindowId(targetId, DisplayAreaFallback::Nearest))
                     {
                         auto work = displayArea.WorkArea();
                         if (physW > work.Width - 40) physW = work.Width - 40;
@@ -101,6 +109,36 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
+    void SettingsWindow::SetOwnerWindow(HWND ownerHwnd)
+    {
+        m_ownerHwnd = ownerHwnd;
+        if (!ownerHwnd) return;
+        auto windowNative{ try_as<::IWindowNative>() };
+        if (!windowNative) return;
+        HWND hwnd{ nullptr };
+        if (FAILED(windowNative->get_WindowHandle(&hwnd)) || !hwnd) return;
+        WindowId windowId = GetWindowIdFromWindow(hwnd);
+        WindowId ownerId = GetWindowIdFromWindow(ownerHwnd);
+        if (auto appWindow = AppWindow::GetFromWindowId(windowId))
+        {
+            if (auto displayArea = DisplayArea::GetFromWindowId(ownerId, DisplayAreaFallback::Nearest))
+            {
+                auto work = displayArea.WorkArea();
+                auto curSize = appWindow.Size();
+                int32_t physW = curSize.Width;
+                int32_t physH = curSize.Height;
+                if (physW > work.Width - 40) physW = work.Width - 40;
+                if (physH > work.Height - 40) physH = work.Height - 40;
+                appWindow.MoveAndResize({
+                    work.X + (work.Width - physW) / 2,
+                    work.Y + (work.Height - physH) / 2,
+                    physW,
+                    physH
+                });
+            }
+        }
+    }
+
     void SettingsWindow::ApplyLocalizationToChrome()
     {
         using ::MpcWin11::Core::L10n;
@@ -116,7 +154,6 @@ namespace winrt::MpcWin11::implementation
             std::wstring t{ tag->c_str() };
             if (t == L"player_general") item.Content(box_value(hstring{ L10n("nav_general") }));
             else if (t == L"player_toolbar") item.Content(box_value(hstring{ L10n("nav_toolbar") }));
-            else if (t == L"player_toolbar_layout") item.Content(box_value(hstring{ L10n("nav_toolbar_layout") }));
             else if (t == L"player_ui") item.Content(box_value(hstring{ L10n("nav_ui") }));
             else if (t == L"player_formats") item.Content(box_value(hstring{ L10n("nav_formats") }));
             else if (t == L"player_keys") item.Content(box_value(hstring{ L10n("nav_keys") }));
@@ -133,10 +170,7 @@ namespace winrt::MpcWin11::implementation
             else if (t == L"external_filters") item.Content(box_value(hstring{ L10n("nav_external") }));
             else if (t == L"subtitles_general") item.Content(box_value(hstring{ L10n("nav_general") }));
             else if (t == L"subtitles_style") item.Content(box_value(hstring{ L10n("nav_sub_style") }));
-            else if (t == L"subtitles_misc") item.Content(box_value(hstring{ L10n("nav_sub_misc") }));
             else if (t == L"subtitles_ai") item.Content(box_value(hstring{ L10n("nav_sub_ai") }));
-            else if (t == L"tweaks") item.Content(box_value(hstring{ L10n("nav_tweaks") }));
-            else if (t == L"miscellaneous") item.Content(box_value(hstring{ L10n("nav_misc") }));
             else if (t == L"advanced") item.Content(box_value(hstring{ L10n("nav_advanced") }));
         };
 
@@ -191,6 +225,24 @@ namespace winrt::MpcWin11::implementation
         return body;
     }
 
+    static Style TryGetStyle(wchar_t const* key)
+    {
+        if (auto obj = Application::Current().Resources().TryLookup(box_value(key)))
+        {
+            return obj.try_as<Style>();
+        }
+        return nullptr;
+    }
+
+    static Media::Brush TryGetBrush(wchar_t const* key)
+    {
+        if (auto obj = Application::Current().Resources().TryLookup(box_value(key)))
+        {
+            return obj.try_as<Media::Brush>();
+        }
+        return nullptr;
+    }
+
     static Grid MakeSettingRow(std::wstring const& title, std::wstring const& subtitle, FrameworkElement const& control)
     {
         Grid row;
@@ -207,7 +259,7 @@ namespace winrt::MpcWin11::implementation
 
         TextBlock tbTitle;
         tbTitle.Text(hstring{ title });
-        tbTitle.Style(Application::Current().Resources().Lookup(box_value(L"BodyTextBlockStyle")).try_as<Style>());
+        if (auto st = TryGetStyle(L"BodyTextBlockStyle")) tbTitle.Style(st);
         tbTitle.TextWrapping(TextWrapping::Wrap);
         labels.Children().Append(tbTitle);
 
@@ -215,8 +267,8 @@ namespace winrt::MpcWin11::implementation
         {
             TextBlock tbSub;
             tbSub.Text(hstring{ subtitle });
-            tbSub.Style(Application::Current().Resources().Lookup(box_value(L"CaptionTextBlockStyle")).try_as<Style>());
-            tbSub.Foreground(Application::Current().Resources().Lookup(box_value(L"TextFillColorSecondaryBrush")).try_as<Media::Brush>());
+            if (auto st = TryGetStyle(L"CaptionTextBlockStyle")) tbSub.Style(st);
+            if (auto br = TryGetBrush(L"TextFillColorSecondaryBrush")) tbSub.Foreground(br);
             tbSub.TextWrapping(TextWrapping::Wrap);
             labels.Children().Append(tbSub);
         }
@@ -370,7 +422,7 @@ namespace winrt::MpcWin11::implementation
         btn.VerticalAlignment(VerticalAlignment::Center);
         if (accent)
         {
-            btn.Style(Application::Current().Resources().Lookup(box_value(L"AccentButtonStyle")).try_as<Style>());
+            if (auto st = TryGetStyle(L"AccentButtonStyle")) btn.Style(st);
         }
         btn.Click([onClick](IInspectable const&, RoutedEventArgs const&)
         {
@@ -393,16 +445,50 @@ namespace winrt::MpcWin11::implementation
             AddToggle(g1, L10n("set_single_instance"), L10n("set_single_instance_desc"), m_working.SingleInstance);
             AddToggle(g1, L10n("set_prevent_sleep"), L10n("set_prevent_sleep_desc"), m_working.PreventDisplaySleep);
             AddToggle(g1, L10n("set_high_priority"), L10n("set_high_priority_desc"), m_working.HighProcessPriority);
+            AddToggle(g1, L10n("set_pause_minimized"), L10n("set_pause_minimized_desc"), m_working.PauseWhenMinimized);
             AddToggle(g1, L10n("set_always_on_top"), L10n("set_always_on_top_desc"), m_working.AlwaysOnTop);
             AddToggle(g1, L10n("set_keep_open_end"), L10n("set_keep_open_end_desc"), m_working.KeepOpenAtEnd);
 
             auto g2 = AddGroup(L10n("grp_history"));
             AddToggle(g2, L10n("set_remember_position"), L10n("set_remember_position_desc"), m_working.RememberPosition);
             AddToggle(g2, L10n("set_remember_window_size"), L10n("set_remember_window_size_desc"), m_working.RememberWindowSize);
+            AddToggle(g2, L10n("set_remember_panscan"), L10n("set_remember_panscan_desc"), m_working.RememberPanScanZoom);
             AddActionRow(g2, L10n("set_clear_history_title"), L10n("set_clear_history_desc"), L10n("set_clear_history_btn"), false, [this]()
             {
                 m_pendingClearPositions = true;
                 ShowSettingsStatus(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("set_status_clear_pending_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_clear_pending_msg") });
+            });
+
+            auto gUpd = AddGroup(L10n("grp_updates"));
+            AddToggle(gUpd, L10n("set_upd_auto_check"), L10n("set_upd_auto_check_desc"), m_working.AutoCheckUpdates);
+            AddToggle(gUpd, L10n("set_upd_auto_libmpv"), L10n("set_upd_auto_libmpv_desc"), m_working.AutoUpdateLibMpv);
+            AddActionRow(gUpd, L10n("set_upd_check_title"), L10n("set_upd_check_desc"), L10n("set_upd_check_btn"), false, [this]()
+            {
+                ShowSettingsStatus(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("set_upd_check_title") }, hstring{ ::MpcWin11::Core::L10n("set_upd_checking") });
+                auto dispatcher = DispatcherQueue();
+                auto weak = get_weak();
+                std::wstring mpvTag = m_working.InstalledLibMpvTag;
+                std::wstring hcTag = m_working.TrackedMpcHcTag;
+                std::thread([weak, dispatcher, mpvTag, hcTag]()
+                {
+                    auto res = ::MpcWin11::Core::Updater::CheckAllUpdates(mpvTag, hcTag);
+                    if (!dispatcher) return;
+                    dispatcher.TryEnqueue([weak, res = std::move(res)]()
+                    {
+                        auto strong = weak.get();
+                        if (!strong) return;
+                        std::wstring msg =
+                            L"mpc-win11: " + std::wstring(::MpcWin11::Core::kAppVersion) +
+                            (res.App.Valid ? (L" -> " + res.App.Tag + (res.App.UpdateAvailable ? L" (NEW)" : L"")) : L" (?)") +
+                            L" | libmpv: " + (res.LibMpv.Valid ? (res.LibMpv.Tag + (res.LibMpv.UpdateAvailable ? L" (NEW)" : L"")) : L"?") +
+                            L" | clsid2/mpc-hc: " + (res.MpcHc.Valid ? (res.MpcHc.Tag + (res.MpcHc.UpdateAvailable ? L" (NEW)" : L"")) : L"?");
+                        bool anyNew = res.App.UpdateAvailable || res.LibMpv.UpdateAvailable || res.MpcHc.UpdateAvailable;
+                        if (res.MpcHc.Valid) strong->m_working.TrackedMpcHcTag = res.MpcHc.Tag;
+                        strong->ShowSettingsStatus(anyNew ? InfoBarSeverity::Informational : InfoBarSeverity::Success,
+                            hstring{ ::MpcWin11::Core::L10n(anyNew ? "set_upd_available_title" : "set_upd_up_to_date") },
+                            hstring{ msg });
+                    });
+                }).detach();
             });
         }
         else if (tag == L"player_toolbar")
@@ -452,6 +538,7 @@ namespace winrt::MpcWin11::implementation
 
             auto g3 = AddGroup(L10n("grp_shell"));
             AddToggle(g3, L10n("set_show_menu_bar"), L10n("set_show_menu_bar_desc"), m_working.ShowLegacyMenuBar);
+            AddToggle(g3, L10n("set_show_playlist_panel"), L10n("set_show_playlist_panel_desc"), m_working.ShowPlaylistPanel);
             AddComboIndex(g3, L10n("set_title_bar_display"), L10n("set_title_bar_display_desc"), m_working.TitleBarDisplayMode,
                 { L10n("set_opt_title_filename"), L10n("set_opt_title_fullpath"), L10n("set_opt_title_appname") });
             AddToggle(g3, L10n("set_enable_smtc"), L10n("set_enable_smtc_desc"), m_working.EnableSmtc);
@@ -481,6 +568,8 @@ namespace winrt::MpcWin11::implementation
             auto g = AddGroup(L10n("grp_mouse"));
             AddToggle(g, L10n("set_click_playpause"), L10n("set_click_playpause_desc"), m_working.SingleClickPlayPause);
             AddToggle(g, L10n("set_dblclick_fullscreen"), L10n("set_dblclick_fullscreen_desc"), m_working.DoubleClickFullscreen);
+            AddComboIndex(g, L10n("set_middle_click"), L10n("set_middle_click_desc"), m_working.MiddleClickAction,
+                { L10n("set_opt_none"), L10n("fullscreen"), L10n("mute"), L10n("set_opt_playpause") });
             AddComboIndex(g, L10n("set_wheel_action"), L10n("set_wheel_action_desc"), m_working.WheelAction,
                 { L10n("set_opt_volume"), L10n("set_opt_seek"), L10n("set_opt_video_zoom") });
             AddComboIndex(g, L10n("set_ctrl_wheel"), L10n("set_ctrl_wheel_desc"), m_working.CtrlWheelAction,
@@ -492,19 +581,34 @@ namespace winrt::MpcWin11::implementation
             auto g = AddGroup(L10n("grp_storage"));
             TextBlock mode;
             mode.Text(hstring{ m_settingsStore.IsPortable() ? L10n("set_storage_portable") : L10n("set_storage_peruser") });
-            mode.Style(Application::Current().Resources().Lookup(box_value(L"BodyStrongTextBlockStyle")).try_as<Style>());
+            if (auto st = TryGetStyle(L"BodyStrongTextBlockStyle")) mode.Style(st);
             g.Children().Append(mode);
 
             TextBlock pathTb;
             pathTb.Text(hstring{ L10n("set_storage_path_prefix") + m_settingsStore.GetSettingsFilePath() });
             pathTb.IsTextSelectionEnabled(true);
             pathTb.TextWrapping(TextWrapping::Wrap);
-            pathTb.Style(Application::Current().Resources().Lookup(box_value(L"CaptionTextBlockStyle")).try_as<Style>());
+            if (auto st = TryGetStyle(L"CaptionTextBlockStyle")) pathTb.Style(st);
             g.Children().Append(pathTb);
 
             AddActionRow(g, L10n("set_open_folder_title"), L10n("set_open_folder_desc"), L10n("set_open_folder_btn"), false, [this]()
             {
-                ShellExecuteW(nullptr, L"open", m_settingsStore.GetDataDirectory().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                auto rc = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", m_settingsStore.GetDataDirectory().c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+                if (rc <= 32)
+                {
+                    ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "Settings", L"Failed to open data directory, ShellExecuteW=" + std::to_wstring(rc));
+                }
+            });
+            AddActionRow(g, L10n("set_open_logs_title"), L10n("set_open_logs_desc"), L10n("set_open_logs_btn"), false, [this]()
+            {
+                std::wstring logsDir = ::MpcWin11::Core::Logger::GetLogDirectory();
+                if (logsDir.empty()) logsDir = m_settingsStore.GetDataDirectory() + L"\\logs";
+                CreateDirectoryW(logsDir.c_str(), nullptr);
+                auto rc = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", logsDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+                if (rc <= 32)
+                {
+                    ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "Settings", L"Failed to open logs directory, ShellExecuteW=" + std::to_wstring(rc));
+                }
             });
         }
         else if (tag == L"player_web")
@@ -526,6 +630,7 @@ namespace winrt::MpcWin11::implementation
             AddToggle(gSeek, L10n("set_fast_seek"), L10n("set_fast_seek_desc"), m_working.FastSeekKeyframes);
             AddIntBox(gSeek, L10n("set_seek_small"), L10n("set_seek_small_desc"), m_working.SeekStepSmallSeconds, 1, 30, 1);
             AddIntBox(gSeek, L10n("set_seek_medium"), L10n("set_seek_medium_desc"), m_working.SeekStepSeconds, 1, 120, 1);
+            AddIntBox(gSeek, L10n("set_seek_large"), L10n("set_seek_large_desc"), m_working.SeekStepLargeSeconds, 5, 300, 5);
 
             auto g2 = AddGroup(L10n("grp_track_langs"));
             AddTextBox(g2, L10n("set_pref_audio_lang"), L10n("set_pref_lang_desc"), m_working.PreferredAudioLang, L"rus,ru,eng,en");
@@ -536,6 +641,8 @@ namespace winrt::MpcWin11::implementation
             auto g1 = AddGroup(L10n("grp_renderer"));
             AddComboValue(g1, L10n("set_backend"), L10n("set_backend_desc"), m_working.PreferredBackend,
                 { { L10n("set_opt_backend_mpv"), L"mpv" }, { L10n("set_opt_backend_mf"), L"mf" } });
+            AddComboValue(g1, L10n("set_video_renderer"), L10n("set_video_renderer_desc"), m_working.VideoRenderer,
+                { { L"gpu-next (libplacebo)", L"gpu-next" }, { L"gpu (legacy)", L"gpu" } });
             AddComboValue(g1, L10n("set_hw_decoding"), L10n("set_hw_decoding_desc"), m_working.HardwareDecoding,
                 { { L10n("set_opt_d3d11va"), L"d3d11va" }, { L10n("set_opt_auto_safe"), L"auto-safe" }, { L10n("set_opt_software_disabled"), L"no" } });
             AddComboIndex(g1, L10n("set_stretch_mode"), L10n("set_stretch_mode_desc"), m_working.StretchMode,
@@ -566,6 +673,7 @@ namespace winrt::MpcWin11::implementation
         {
             auto g = AddGroup(L10n("grp_fullscreen"));
             AddToggle(g, L10n("set_launch_fullscreen"), L10n("set_launch_fullscreen_desc"), m_working.LaunchInFullscreen);
+            AddToggle(g, L10n("set_exit_fs_end"), L10n("set_exit_fs_end_desc"), m_working.ExitFullscreenAtEnd);
             AddToggle(g, L10n("set_hide_title_fullscreen"), L10n("set_hide_title_fullscreen_desc"), m_working.HideTitleBarInFullscreen);
         }
         else if (tag == L"playback_capture")
@@ -645,10 +753,12 @@ namespace winrt::MpcWin11::implementation
                     { L"日本語 (Japanese)", L"ja" }
                 });
             AddComboValue(g1, L10n("set_ai_compute"), L10n("set_ai_compute_desc"), m_working.AiComputeDevice,
-                { { L10n("set_opt_cuda"), L"cuda" }, { L10n("set_opt_vulkan"), L"vulkan" }, { L"CPU", L"cpu" } });
+                { { L"Vulkan (NVIDIA / AMD / Intel)", L"vulkan" }, { L10n("set_opt_cuda"), L"cuda" }, { L"CPU", L"cpu" } });
+            AddToggle(g1, L10n("set_ai_auto_open"), L10n("set_ai_auto_open_desc"), m_working.AiAutoGenerateOnOpen);
             AddToggle(g1, L10n("set_ai_translate"), L10n("set_ai_translate_desc"), m_working.AiTranslateSubtitles);
             AddToggle(g1, L10n("set_ai_chapters"), L10n("set_ai_chapters_desc"), m_working.AiGenerateChapters);
             AddToggle(g1, L10n("set_ai_transcript"), L10n("set_ai_transcript_desc"), m_working.AiExportTranscript);
+            AddToggle(g1, L10n("set_ai_save_beside"), L10n("set_ai_save_beside_desc"), m_working.AiSaveFilesBesideMedia);
             AddTextBox(g1, L10n("set_ai_transcript_dir"), L10n("set_ai_transcript_dir_desc"), m_working.AiTranscriptDirectory, L10n("set_placeholder_beside"));
 
             auto g2 = AddGroup(L10n("grp_ai_cache"));
@@ -662,10 +772,18 @@ namespace winrt::MpcWin11::implementation
                     exeBuf.resize(len);
                     std::filesystem::path scriptPath = std::filesystem::path(exeBuf).parent_path() / L"scripts" / L"ai_pipeline.py";
                     std::wstring dev = m_working.AiComputeDevice;
-                    if (dev != L"cuda" && dev != L"vulkan" && dev != L"cpu") dev = L"cuda";
-                    std::wstring cmdArgs = L"/k python \"" + scriptPath.wstring() + L"\" --setup-only --device " + dev;
-                    ShellExecuteW(nullptr, L"open", L"cmd.exe", cmdArgs.c_str(), nullptr, SW_SHOWNORMAL);
-                    ShowSettingsStatus(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("set_status_ai_started_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_ai_started_msg") });
+                    if (dev != L"cuda" && dev != L"vulkan" && dev != L"cpu") dev = L"vulkan";
+                    std::wstring cmdArgs = L"/k chcp 65001 >nul & set PYTHONUTF8=1 & python -X utf8 \"" + scriptPath.wstring() + L"\" --setup-only --device " + dev;
+                    auto rc = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", L"cmd.exe", cmdArgs.c_str(), nullptr, SW_SHOWNORMAL));
+                    if (rc <= 32)
+                    {
+                        ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "Settings", L"Failed to launch AI setup terminal, ShellExecuteW=" + std::to_wstring(rc));
+                        ShowSettingsStatus(InfoBarSeverity::Error, hstring{ ::MpcWin11::Core::L10n("set_status_ai_fail_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_ai_fail_msg") });
+                    }
+                    else
+                    {
+                        ShowSettingsStatus(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("set_status_ai_started_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_ai_started_msg") });
+                    }
                 });
         }
         else if (tag == L"advanced")
@@ -733,8 +851,8 @@ namespace winrt::MpcWin11::implementation
         };
         for (const wchar_t* ext : kExts)
         {
-            writeStr(std::wstring(L"Software\\Classes\\") + ext + L"\\OpenWithProgids", L"MpcWin11.Media", L"");
-            writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe\\SupportedTypes", ext, L"");
+            ok = writeStr(std::wstring(L"Software\\Classes\\") + ext + L"\\OpenWithProgids", L"MpcWin11.Media", L"") && ok;
+            ok = writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe\\SupportedTypes", ext, L"") && ok;
         }
 
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
@@ -744,7 +862,7 @@ namespace winrt::MpcWin11::implementation
             ok ? hstring{ ::MpcWin11::Core::L10n("set_status_reg_ok_msg_prefix") + exe } : hstring{ ::MpcWin11::Core::L10n("set_status_reg_fail_msg") });
     }
 
-    void SettingsWindow::CommitWorkingCopy()
+    bool SettingsWindow::CommitWorkingCopy(bool rerenderPage)
     {
         m_settingsStore.Data() = m_working;
         bool saved = m_settingsStore.Save();
@@ -754,8 +872,11 @@ namespace winrt::MpcWin11::implementation
             m_settingsStore.ClearSavedPositions();
         }
         ::MpcWin11::Core::Localization::SetLanguage(m_working.UiLanguage);
-        ApplyLocalizationToChrome();
-        RenderPage(m_activeTag);
+        if (rerenderPage)
+        {
+            ApplyLocalizationToChrome();
+            RenderPage(m_activeTag);
+        }
         if (m_onApplied)
         {
             m_onApplied();
@@ -764,26 +885,185 @@ namespace winrt::MpcWin11::implementation
         {
             ShowSettingsStatus(InfoBarSeverity::Error, hstring{ ::MpcWin11::Core::L10n("set_status_save_failed_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_save_failed_msg") });
         }
+        return saved;
+    }
+
+    void SettingsWindow::PrepareWindowEntrance()
+    {
+        if (!m_appWindow) return;
+        bool animEnabled = true;
+        try { animEnabled = winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled(); } catch (...) {}
+        if (!animEnabled) return;
+
+        if (m_hwnd)
+        {
+            BOOL cloak = TRUE;
+            DwmSetWindowAttribute(m_hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
+        }
+
+        auto visual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(SettingsRootGrid());
+        visual.Opacity(0.0f);
+        visual.Scale(winrt::Windows::Foundation::Numerics::float3{ 0.98f, 0.98f, 1.0f });
+
+        m_appWindow.Closing({ this, &SettingsWindow::OnAppWindowClosing });
+
+        auto weak = get_weak();
+        SettingsRootGrid().Loaded([weak](IInspectable const&, RoutedEventArgs const&)
+        {
+            if (auto strong = weak.get())
+            {
+                strong->PlayWindowEntranceAnimation();
+            }
+        });
+    }
+
+    void SettingsWindow::PlayWindowEntranceAnimation()
+    {
+        if (m_entrancePlayed) return;
+        m_entrancePlayed = true;
+
+        if (m_hwnd)
+        {
+            BOOL cloak = FALSE;
+            DwmSetWindowAttribute(m_hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
+        }
+
+        auto visual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(SettingsRootGrid());
+        auto compositor = visual.Compositor();
+        const float w = static_cast<float>(SettingsRootGrid().ActualWidth());
+        const float h = static_cast<float>(SettingsRootGrid().ActualHeight());
+        if (w > 0.0f && h > 0.0f)
+        {
+            visual.CenterPoint({ w * 0.5f, h * 0.5f, 0.0f });
+        }
+
+        auto easeOut = compositor.CreateCubicBezierEasingFunction({ 0.1f, 0.9f }, { 0.2f, 1.0f });
+
+        auto fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0.0f, 0.0f);
+        fade.InsertKeyFrame(1.0f, 1.0f, easeOut);
+        fade.Duration(std::chrono::milliseconds(190));
+
+        auto scale = compositor.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(0.0f, { 0.98f, 0.98f, 1.0f });
+        scale.InsertKeyFrame(1.0f, { 1.0f, 1.0f, 1.0f }, easeOut);
+        scale.Duration(std::chrono::milliseconds(210));
+
+        visual.StartAnimation(L"Opacity", fade);
+        visual.StartAnimation(L"Scale", scale);
+    }
+
+    void SettingsWindow::PlayWindowExitAnimation(std::function<void()> onDone)
+    {
+        if (m_closeAnimationStarted) return;
+        m_closeAnimationStarted = true;
+
+        bool animEnabled = true;
+        try { animEnabled = winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled(); } catch (...) {}
+        if (!animEnabled)
+        {
+            m_closeAnimationDone = true;
+            if (onDone) onDone();
+            return;
+        }
+
+        auto visual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(SettingsRootGrid());
+        auto compositor = visual.Compositor();
+        const float w = static_cast<float>(SettingsRootGrid().ActualWidth());
+        const float h = static_cast<float>(SettingsRootGrid().ActualHeight());
+        if (w > 0.0f && h > 0.0f)
+        {
+            visual.CenterPoint({ w * 0.5f, h * 0.5f, 0.0f });
+        }
+
+        auto easeIn = compositor.CreateCubicBezierEasingFunction({ 0.7f, 0.0f }, { 1.0f, 1.0f });
+
+        auto fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0.0f, visual.Opacity());
+        fade.InsertKeyFrame(1.0f, 0.0f, easeIn);
+        fade.Duration(std::chrono::milliseconds(140));
+
+        auto scale = compositor.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(0.0f, visual.Scale());
+        scale.InsertKeyFrame(1.0f, { 0.98f, 0.98f, 1.0f }, easeIn);
+        scale.Duration(std::chrono::milliseconds(140));
+
+        auto batch = compositor.CreateScopedBatch(winrt::Microsoft::UI::Composition::CompositionBatchTypes::Animation);
+        visual.StartAnimation(L"Opacity", fade);
+        visual.StartAnimation(L"Scale", scale);
+
+        auto weak = get_weak();
+        auto dispatcher = DispatcherQueue();
+        batch.Completed([weak, dispatcher, onDone = std::move(onDone)](auto const&, auto const&)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, onDone]()
+                {
+                    if (auto strong = weak.get())
+                    {
+                        strong->m_closeAnimationDone = true;
+                        if (onDone) onDone();
+                    }
+                });
+            }
+        });
+        batch.End();
+    }
+
+    void SettingsWindow::OnAppWindowClosing(winrt::Microsoft::UI::Windowing::AppWindow const&, AppWindowClosingEventArgs const& args)
+    {
+        if (m_closeAnimationDone)
+        {
+            return;
+        }
+        args.Cancel(true);
+        auto weak = get_weak();
+        PlayWindowExitAnimation([weak]()
+        {
+            if (auto strong = weak.get())
+            {
+                strong->Close();
+            }
+        });
+    }
+
+    void SettingsWindow::CloseWithoutAnimation()
+    {
+        m_closeAnimationDone = true;
+        Close();
     }
 
     void SettingsWindow::Ok_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        CommitWorkingCopy();
-        m_savedExplicitly = true;
-        Close();
+        if (CommitWorkingCopy(false))
+        {
+            m_savedExplicitly = true;
+            auto weak = get_weak();
+            PlayWindowExitAnimation([weak]()
+            {
+                if (auto strong = weak.get()) strong->Close();
+            });
+        }
     }
 
     void SettingsWindow::Cancel_Click(IInspectable const&, RoutedEventArgs const&)
     {
         m_cancelled = true;
-        Close();
+        auto weak = get_weak();
+        PlayWindowExitAnimation([weak]()
+        {
+            if (auto strong = weak.get()) strong->Close();
+        });
     }
 
     void SettingsWindow::Apply_Click(IInspectable const&, RoutedEventArgs const&)
     {
-        CommitWorkingCopy();
-        m_savedExplicitly = true;
-        ShowSettingsStatus(InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("set_status_applied_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_applied_msg") });
+        if (CommitWorkingCopy(true))
+        {
+            m_savedExplicitly = true;
+            ShowSettingsStatus(InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("set_status_applied_title") }, hstring{ ::MpcWin11::Core::L10n("set_status_applied_msg") });
+        }
     }
 
     void SettingsWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)

@@ -12,6 +12,8 @@ namespace winrt::MpcWin11::implementation
     {
         SettingsWindow();
         void SetOnSettingsApplied(std::function<void()> callback) { m_onApplied = std::move(callback); }
+        void SetOwnerWindow(HWND ownerHwnd);
+        void CloseWithoutAnimation();
 
         void SettingsNavView_SelectionChanged(
             winrt::Microsoft::UI::Xaml::Controls::NavigationView const& sender,
@@ -25,10 +27,14 @@ namespace winrt::MpcWin11::implementation
         void ConfigureWindowChrome();
         void ApplyLocalizationToChrome();
         void RenderPage(std::wstring const& tag);
-        void CommitWorkingCopy();
+        bool CommitWorkingCopy(bool rerenderPage = true);
         void ApplyThemeToWindow(int32_t themeMode);
         void ShowSettingsStatus(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
         void RegisterOpenWithAction();
+        void PrepareWindowEntrance();
+        void PlayWindowEntranceAnimation();
+        void PlayWindowExitAnimation(std::function<void()> onDone);
+        void OnAppWindowClosing(winrt::Microsoft::UI::Windowing::AppWindow const& sender, winrt::Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args);
         void OnWindowClosed(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::WindowEventArgs const& args);
 
         // Native WinUI 3 row builders (100% first-party controls)
@@ -48,6 +54,12 @@ namespace winrt::MpcWin11::implementation
         bool m_cancelled{ false };
         bool m_savedExplicitly{ false };
         bool m_pendingClearPositions{ false };
+        bool m_entrancePlayed{ false };
+        bool m_closeAnimationStarted{ false };
+        bool m_closeAnimationDone{ false };
+        winrt::Microsoft::UI::Windowing::AppWindow m_appWindow{ nullptr };
+        HWND m_hwnd{ nullptr };
+        HWND m_ownerHwnd{ nullptr };
     };
 }
 

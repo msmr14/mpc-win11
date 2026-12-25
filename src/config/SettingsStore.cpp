@@ -1,4 +1,5 @@
 #include "SettingsStore.h"
+#include "../core/Logger.h"
 
 #include <Windows.h>
 #include <ShlObj.h>
@@ -9,6 +10,7 @@
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
+#include <locale>
 #include <sstream>
 #include <unordered_map>
 
@@ -74,18 +76,26 @@ namespace MpcWin11::Config
                 nullptr);
             if (hFile == INVALID_HANDLE_VALUE)
             {
+                ::MpcWin11::Core::Logger::LogWin32Error("SettingsStore", L"CreateFileW failed for " + tmpPath, GetLastError());
                 return false;
             }
             DWORD written = 0;
             BOOL writeOk = body.empty() ? TRUE : WriteFile(hFile, body.data(), static_cast<DWORD>(body.size()), &written, nullptr);
             BOOL flushOk = writeOk ? FlushFileBuffers(hFile) : FALSE;
+            DWORD ioErr = (!writeOk || !flushOk) ? GetLastError() : 0;
             CloseHandle(hFile);
             if (!writeOk || !flushOk || written != body.size())
             {
+                ::MpcWin11::Core::Logger::LogWin32Error("SettingsStore", L"Write/Flush failed for " + tmpPath, ioErr);
                 DeleteFileW(tmpPath.c_str());
                 return false;
             }
-            return MoveFileExW(tmpPath.c_str(), targetPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+            if (MoveFileExW(tmpPath.c_str(), targetPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0)
+            {
+                ::MpcWin11::Core::Logger::LogWin32Error("SettingsStore", L"MoveFileExW failed for " + targetPath, GetLastError());
+                return false;
+            }
+            return true;
         }
     }
 
@@ -204,8 +214,10 @@ namespace MpcWin11::Config
         winrt::Windows::Data::Json::JsonObject root{ nullptr };
         if (!winrt::Windows::Data::Json::JsonObject::TryParse(wideJson, root) || !root)
         {
-            // Preserve corrupted file as .bak instead of silently losing user settings
-            CopyFileW(m_settingsPath.c_str(), (m_settingsPath + L".bak").c_str(), FALSE);
+            // Preserve corrupted file as .bak without overwriting a prior good backup
+            std::wstring bakPath = m_settingsPath + L".bak";
+            CopyFileW(m_settingsPath.c_str(), bakPath.c_str(), TRUE);
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "SettingsStore", L"Failed to parse settings.json; backed up to .bak");
             return false;
         }
 
@@ -398,7 +410,13 @@ namespace MpcWin11::Config
         getBool("aiTranslateSubtitles", m_settings.AiTranslateSubtitles);
         getBool("aiGenerateChapters", m_settings.AiGenerateChapters);
         getBool("aiExportTranscript", m_settings.AiExportTranscript);
+        getBool("aiSaveFilesBesideMedia", m_settings.AiSaveFilesBesideMedia);
         getString("aiTranscriptDirectory", m_settings.AiTranscriptDirectory);
+        getBool("autoCheckUpdates", m_settings.AutoCheckUpdates);
+        getBool("autoUpdateLibMpv", m_settings.AutoUpdateLibMpv);
+        getString("lastUpdateCheckDate", m_settings.LastUpdateCheckDate);
+        getString("installedLibMpvTag", m_settings.InstalledLibMpvTag);
+        getString("trackedMpcHcTag", m_settings.TrackedMpcHcTag);
 
         // 14. Misc (Color)
         getInt("colorBrightness", m_settings.ColorBrightness);
@@ -411,6 +429,10 @@ namespace MpcWin11::Config
         getBool("enableInterpolation", m_settings.EnableInterpolation);
         getBool("iccProfileAuto", m_settings.IccProfileAuto);
         getBool("gpuShaderCache", m_settings.GpuShaderCache);
+
+        getDouble("lastVideoZoom", m_settings.LastVideoZoom);
+        getInt("lastVideoRotate", m_settings.LastVideoRotate);
+        getString("lastAspectRatio", m_settings.LastAspectRatio);
 
         getString("lastOpenDirectory", m_settings.LastOpenDirectory);
 
@@ -425,6 +447,7 @@ namespace MpcWin11::Config
         }
 
         std::ostringstream out;
+        out.imbue(std::locale::classic());
         auto wb = [&](const char* k, bool v) { out << "  \"" << k << "\": " << (v ? "true" : "false") << ",\n"; };
         auto wi = [&](const char* k, int32_t v) { out << "  \"" << k << "\": " << v << ",\n"; };
         auto wd = [&](const char* k, double v) { out << "  \"" << k << "\": " << (std::isfinite(v) ? v : 0.0) << ",\n"; };
@@ -555,7 +578,13 @@ namespace MpcWin11::Config
         wb("aiTranslateSubtitles", m_settings.AiTranslateSubtitles);
         wb("aiGenerateChapters", m_settings.AiGenerateChapters);
         wb("aiExportTranscript", m_settings.AiExportTranscript);
+        wb("aiSaveFilesBesideMedia", m_settings.AiSaveFilesBesideMedia);
         ws("aiTranscriptDirectory", m_settings.AiTranscriptDirectory);
+        wb("autoCheckUpdates", m_settings.AutoCheckUpdates);
+        wb("autoUpdateLibMpv", m_settings.AutoUpdateLibMpv);
+        ws("lastUpdateCheckDate", m_settings.LastUpdateCheckDate);
+        ws("installedLibMpvTag", m_settings.InstalledLibMpvTag);
+        ws("trackedMpcHcTag", m_settings.TrackedMpcHcTag);
 
         wi("colorBrightness", m_settings.ColorBrightness);
         wi("colorContrast", m_settings.ColorContrast);
@@ -566,6 +595,10 @@ namespace MpcWin11::Config
         wb("enableInterpolation", m_settings.EnableInterpolation);
         wb("iccProfileAuto", m_settings.IccProfileAuto);
         wb("gpuShaderCache", m_settings.GpuShaderCache);
+
+        wd("lastVideoZoom", m_settings.LastVideoZoom);
+        wi("lastVideoRotate", m_settings.LastVideoRotate);
+        ws("lastAspectRatio", m_settings.LastAspectRatio);
 
         ws("lastOpenDirectory", m_settings.LastOpenDirectory, true);
         out << "}\n";
@@ -588,6 +621,8 @@ namespace MpcWin11::Config
         winrt::Windows::Data::Json::JsonObject root{ nullptr };
         if (!winrt::Windows::Data::Json::JsonObject::TryParse(Utf8ToWide(ss.str()), root) || !root)
         {
+            CopyFileW(m_positionsPath.c_str(), (m_positionsPath + L".bak").c_str(), TRUE);
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "SettingsStore", L"Failed to parse positions.json; backed up to .bak");
             return false;
         }
         for (auto const& pair : root)
@@ -613,6 +648,7 @@ namespace MpcWin11::Config
         }
 
         std::ostringstream out;
+        out.imbue(std::locale::classic());
         out << "{\n";
         size_t i = 0;
         const size_t total = m_positions.size();
@@ -659,12 +695,18 @@ namespace MpcWin11::Config
 
     void SettingsStore::SetSavedPosition(const std::wstring& path, double seconds, double duration)
     {
-        if (path.empty()) return;
+        if (path.empty() || !std::isfinite(seconds)) return;
         std::wstring key = NormalizePathKey(path);
-        const bool finished = (duration > 0.0) && (seconds >= duration - 3.0 || (seconds / duration) >= 0.985);
-        if (seconds < 1.0 || finished)
+        const bool finished = (duration > 3.0) && (seconds >= duration - 3.0 || (seconds / duration) >= 0.985);
+        if (finished)
         {
             m_positions.erase(key);
+            return;
+        }
+        // Never wipe an existing saved position just because playback reported < 1.0s
+        // during startup, seek settling, or quick close before resume landed.
+        if (seconds < 1.0)
+        {
             return;
         }
         if (m_positions.size() >= 200 && m_positions.find(key) == m_positions.end())

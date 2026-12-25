@@ -3,6 +3,7 @@ name: Build x64 Release
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
@@ -67,7 +68,8 @@ jobs:
           Get-ChildItem -Path $stage -Recurse -File -Include *.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb | Remove-Item -Force
           Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt" -Destination $stage -Force
           Set-Content -Path "$stage/portable.flag" -Value "MPC-Win11 portable mode enabled." -Encoding ASCII
-          $zip = "dist/MpcWin11-${{ env.PLATFORM }}-${{ env.CONFIGURATION }}-portable.zip"
+          $tagName = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "${{ env.PLATFORM }}-${{ env.CONFIGURATION }}-portable" }
+          $zip = "dist/MpcWin11-$tagName-win-x64.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip -CompressionLevel Optimal
           Remove-Item -Path $stage -Recurse -Force
           (Get-FileHash -Path $zip -Algorithm SHA256).Hash | Tee-Object -FilePath "$zip.sha256"
@@ -77,6 +79,27 @@ jobs:
         with:
           name: MpcWin11-x64-Release-portable
           path: |
-            dist/MpcWin11-x64-Release-portable.zip
-            dist/MpcWin11-x64-Release-portable.zip.sha256
+            dist/MpcWin11-*-win-x64.zip
+            dist/MpcWin11-*-win-x64.zip.sha256
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-x64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download portable artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: MpcWin11-x64-Release-portable
+          path: dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
+            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip.sha256

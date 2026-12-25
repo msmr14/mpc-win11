@@ -1,6 +1,7 @@
 #include "MpvBackend.h"
 #include "../config/SettingsStore.h"
 #include "../core/Localization.h"
+#include "../core/Logger.h"
 
 #include <Windows.h>
 #include <algorithm>
@@ -192,7 +193,10 @@ namespace MpcWin11::Playback
 
         char fpsText[32]{};
         std::snprintf(fpsText, sizeof(fpsText), "%.3f", fps);
-        mpv_set_property_string(m_mpv, "override-display-fps", fpsText);
+        if (mpv_set_property_string(m_mpv, "display-fps-override", fpsText) < 0)
+        {
+            mpv_set_property_string(m_mpv, "override-display-fps", fpsText);
+        }
 #else
         (void)fps;
 #endif
@@ -248,9 +252,28 @@ namespace MpcWin11::Playback
             mpv_set_property_string(m_mpv, "glsl-shaders", "");
         }
 
+        // Video Stretch / Crop mode (0=Fit, 1=Crop, 2=Stretch)
+        if (s.StretchMode == 1)
+        {
+            mpv_set_property_string(m_mpv, "keepaspect", "yes");
+            mpv_set_property_string(m_mpv, "panscan", "1.0");
+        }
+        else if (s.StretchMode == 2)
+        {
+            mpv_set_property_string(m_mpv, "keepaspect", "no");
+            mpv_set_property_string(m_mpv, "panscan", "0.0");
+        }
+        else
+        {
+            mpv_set_property_string(m_mpv, "keepaspect", "yes");
+            mpv_set_property_string(m_mpv, "panscan", "0.0");
+        }
+
         // Screenshot options
         setStr("screenshot-format", s.ScreenshotFormat);
-        setInt("screenshot-jpeg-quality", std::clamp(s.ScreenshotQuality, 1, 100));
+        int64_t shotQ = std::clamp(s.ScreenshotQuality, 1, 100);
+        setInt("screenshot-jpeg-quality", shotQ);
+        setInt("screenshot-webp-quality", shotQ);
 
         // Demuxer / Cache
         std::string cacheBytes = std::to_string(std::clamp(s.DemuxerCacheMb, 16, 2048)) + "MiB";
@@ -303,7 +326,10 @@ namespace MpcWin11::Playback
             {
                 char fpsText[32]{};
                 std::snprintf(fpsText, sizeof(fpsText), "%.3f", displayFps);
-                mpv_set_property_string(m_mpv, "override-display-fps", fpsText);
+                if (mpv_set_property_string(m_mpv, "display-fps-override", fpsText) < 0)
+                {
+                    mpv_set_property_string(m_mpv, "override-display-fps", fpsText);
+                }
             }
         }
         setBool("icc-profile-auto", s.IccProfileAuto);
@@ -327,6 +353,7 @@ namespace MpcWin11::Playback
             m_userHwdec = s.HardwareDecoding.empty() ? L"auto-safe" : s.HardwareDecoding;
             m_screenshotIncludeSubs = s.ScreenshotIncludeSubs;
             m_customVideoFilter = s.CustomVideoFilter;
+            m_videoRenderer = (s.VideoRenderer == L"gpu") ? L"gpu" : L"gpu-next";
         }
         SetNvidiaVsrEnabled(s.EnableNvidiaVsr);
         const char* rmCustom[] = { "no-osd", "vf", "remove", "@custom", nullptr };
@@ -335,7 +362,11 @@ namespace MpcWin11::Playback
         {
             std::string spec = "@custom:" + WideToUtf8(s.CustomVideoFilter);
             const char* addCustom[] = { "no-osd", "vf", "add", spec.c_str(), nullptr };
-            mpv_command(m_mpv, addCustom);
+            int rc = mpv_command(m_mpv, addCustom);
+            if (rc < 0)
+            {
+                ::MpcWin11::Core::Logger::LogUtf8(::MpcWin11::Core::LogLevel::Warn, "Mpv", std::string("Failed to add custom vf: ") + mpv_error_string(rc));
+            }
         }
 #else
         (void)s;
@@ -440,9 +471,13 @@ namespace MpcWin11::Playback
         mpv_set_option_string(m_mpv, "load-scripts", "no");
         mpv_set_option_string(m_mpv, "ytdl", "no");
 
-        // Configure gpu-next (libplacebo) D3D11 composition swapchain.
-        // Only enable zero-copy d3d11va + NVIDIA VSR filter when an NVIDIA GPU is detected via DXGI.
-        mpv_set_option_string(m_mpv, "vo", "gpu-next");
+        // Configure gpu-next (libplacebo) or gpu D3D11 composition swapchain.
+        std::string voName;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            voName = (m_videoRenderer == L"gpu") ? "gpu" : "gpu-next";
+        }
+        mpv_set_option_string(m_mpv, "vo", voName.c_str());
         mpv_set_option_string(m_mpv, "gpu-api", "d3d11");
         mpv_set_option_string(m_mpv, "gpu-context", "d3d11");
         mpv_set_option_string(m_mpv, "d3d11-output-mode", "composition");
@@ -453,7 +488,6 @@ namespace MpcWin11::Playback
         if (m_hasNvidiaGpu)
         {
             mpv_set_option_string(m_mpv, "hwdec", "d3d11va");
-            mpv_set_option_string(m_mpv, "vf", "@vsr:d3d11vpp=scale=2:scaling-mode=nvidia:format=bgra");
         }
         else
         {
@@ -461,19 +495,25 @@ namespace MpcWin11::Playback
         }
         mpv_set_option_string(m_mpv, "keep-open", "yes");
         mpv_set_option_string(m_mpv, "idle", "yes");
+        mpv_set_option_string(m_mpv, "hr-seek-framedrop", "yes");
+        mpv_set_option_string(m_mpv, "demuxer-seekable-cache", "yes");
 
-        if (mpv_initialize(m_mpv) < 0)
+        int initRc = mpv_initialize(m_mpv);
+        if (initRc < 0)
         {
+            std::string errDetail = mpv_error_string(initRc) ? mpv_error_string(initRc) : "unknown";
+            ::MpcWin11::Core::Logger::LogUtf8(::MpcWin11::Core::LogLevel::Error, "Mpv", "mpv_initialize failed: " + errDetail);
             mpv_terminate_destroy(m_mpv);
             m_mpv = nullptr;
             DetachSwapChain();
             SetState(PlaybackState::Error);
             if (callbacks.OnError)
             {
-                callbacks.OnError(::MpcWin11::Core::L10n("mw_err_mpv_init"));
+                callbacks.OnError(::MpcWin11::Core::L10n("mw_err_mpv_init") + L" (" + Utf8ToWide(errDetail) + L")");
             }
             return false;
         }
+        mpv_request_log_messages(m_mpv, "warn");
 
         mpv_observe_property(m_mpv, 1, "time-pos", MPV_FORMAT_DOUBLE);
         mpv_observe_property(m_mpv, 2, "duration", MPV_FORMAT_DOUBLE);
@@ -519,7 +559,15 @@ namespace MpcWin11::Playback
 
         auto* swapChain = reinterpret_cast<IDXGISwapChain*>(swapChainPtr);
         auto* panelNative = static_cast<ISwapChainPanelNative*>(m_swapChainPanelNative);
-        return SUCCEEDED(panelNative->SetSwapChain(swapChain));
+        HRESULT hr = panelNative->SetSwapChain(swapChain);
+        if (FAILED(hr))
+        {
+            wchar_t buf[128]{};
+            std::swprintf(buf, _countof(buf), L"SetSwapChain failed: HRESULT 0x%08lX", static_cast<unsigned long>(hr));
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "Mpv", buf);
+            return false;
+        }
+        return true;
     }
 
     void MpvBackend::DetachSwapChain()
@@ -577,8 +625,23 @@ namespace MpcWin11::Playback
                 break;
             }
 
+            if (event->event_id == MPV_EVENT_LOG_MESSAGE && event->data)
+            {
+                auto* logMsg = static_cast<mpv_event_log_message*>(event->data);
+                if (logMsg->text && logMsg->prefix)
+                {
+                    std::string line = std::string("[") + logMsg->prefix + "] " + logMsg->text;
+                    while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+                    auto lvl = (logMsg->log_level <= MPV_LOG_LEVEL_ERROR) ? ::MpcWin11::Core::LogLevel::Error : ::MpcWin11::Core::LogLevel::Warn;
+                    ::MpcWin11::Core::Logger::LogUtf8(lvl, "libmpv", line);
+                }
+                continue;
+            }
+
             if (event->event_id == MPV_EVENT_START_FILE)
             {
+                lastPos = 0.0;
+                lastDuration = 0.0;
                 SetState(PlaybackState::Loading);
             }
             else if (event->event_id == MPV_EVENT_FILE_LOADED || event->event_id == MPV_EVENT_VIDEO_RECONFIG)
@@ -594,14 +657,32 @@ namespace MpcWin11::Playback
                     {
                         SetNvidiaVsrEnabled(true);
                     }
+                    double dur = 0.0;
+                    if (mpv_get_property(m_mpv, "duration", MPV_FORMAT_DOUBLE, &dur) >= 0 && std::isfinite(dur) && dur > 0.0)
+                    {
+                        lastDuration = dur;
+                    }
+                    PlaybackCallbacks cb;
+                    {
+                        std::lock_guard<std::mutex> lock(m_mutex);
+                        cb = m_callbacks;
+                    }
+                    if (cb.OnFileLoaded)
+                    {
+                        cb.OnFileLoaded();
+                    }
                     EmitTrackList();
                     EmitChapterList();
                     EmitAudioDeviceList();
-                    SetState(PlaybackState::Playing);
+                    int pausedFlag = 0;
+                    mpv_get_property(m_mpv, "pause", MPV_FORMAT_FLAG, &pausedFlag);
+                    SetState(pausedFlag ? PlaybackState::Paused : PlaybackState::Playing);
                 }
             }
             else if (event->event_id == MPV_EVENT_END_FILE)
             {
+                lastPos = 0.0;
+                lastDuration = 0.0;
                 auto* endData = static_cast<mpv_event_end_file*>(event->data);
                 if (endData && endData->reason == MPV_END_FILE_REASON_EOF)
                 {
@@ -640,14 +721,35 @@ namespace MpcWin11::Playback
                 if (prop->name && prop->format == MPV_FORMAT_DOUBLE && prop->data)
                 {
                     double value = *static_cast<double*>(prop->data);
+                    if (!std::isfinite(value) || value < 0.0)
+                    {
+                        continue;
+                    }
+                    bool forceEmit = false;
                     if (std::string_view(prop->name) == "time-pos")
                     {
+                        if (std::abs(value - lastPos) > 1.0)
+                        {
+                            forceEmit = true;
+                        }
                         lastPos = value;
                     }
                     else if (std::string_view(prop->name) == "duration")
                     {
+                        if (std::abs(value - lastDuration) > 0.05)
+                        {
+                            forceEmit = true;
+                        }
                         lastDuration = value;
                     }
+
+                    static thread_local uint64_t lastPosEmitMs = 0;
+                    const uint64_t nowMs = GetTickCount64();
+                    if (!forceEmit && (nowMs - lastPosEmitMs) < 50)
+                    {
+                        continue;
+                    }
+                    lastPosEmitMs = nowMs;
 
                     PlaybackCallbacks cb;
                     {
@@ -696,6 +798,7 @@ namespace MpcWin11::Playback
         }
 
         std::vector<TrackInfo> tracks;
+        int64_t selectedSubId = -1;
         if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list)
         {
             for (int i = 0; i < node.u.list->num; ++i)
@@ -719,10 +822,15 @@ namespace MpcWin11::Playback
                 }
                 if (info.Id > 0 && !info.Kind.empty())
                 {
+                    if (info.Kind == L"sub" && info.IsSelected)
+                    {
+                        selectedSubId = info.Id;
+                    }
                     tracks.push_back(std::move(info));
                 }
             }
         }
+        m_selectedSubTrackId.store(selectedSubId);
         mpv_free_node_contents(&node);
 
         PlaybackCallbacks cb;
@@ -842,16 +950,24 @@ namespace MpcWin11::Playback
         {
             return;
         }
+        bool sizeChanged = false;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_viewWidth = pixelWidth;
             m_viewHeight = pixelHeight;
+            if (pixelWidth != m_appliedViewWidth || pixelHeight != m_appliedViewHeight)
+            {
+                m_appliedViewWidth = pixelWidth;
+                m_appliedViewHeight = pixelHeight;
+                sizeChanged = true;
+            }
         }
 #ifdef MPC_HAS_LIBMPV
-        if (m_mpv)
+        if (m_mpv && sizeChanged)
         {
             std::string sizeStr = std::to_string(pixelWidth) + "x" + std::to_string(pixelHeight);
-            mpv_set_property_string(m_mpv, "d3d11-composition-size", sizeStr.c_str());
+            const char* cstr = sizeStr.c_str();
+            mpv_set_property_async(m_mpv, 0, "d3d11-composition-size", MPV_FORMAT_STRING, &cstr);
         }
 #endif
     }
@@ -1365,11 +1481,28 @@ namespace MpcWin11::Playback
 #endif
     }
 
-    void MpvBackend::ReloadSubtitles()
+    int64_t MpvBackend::GetSelectedSubtitleTrackId() const
+    {
+        return m_selectedSubTrackId.load();
+    }
+
+    void MpvBackend::ReloadSubtitles(int64_t trackId)
     {
 #ifdef MPC_HAS_LIBMPV
         if (!m_mpv) return;
-        mpv_command_string(m_mpv, "no-osd sub-reload");
+        if (trackId > 0)
+        {
+            std::string idStr = std::to_string(trackId);
+            const char* args[] = { "no-osd", "sub-reload", idStr.c_str(), nullptr };
+            mpv_command_async(m_mpv, 0, args);
+        }
+        else
+        {
+            const char* args[] = { "no-osd", "sub-reload", nullptr };
+            mpv_command_async(m_mpv, 0, args);
+        }
+#else
+        (void)trackId;
 #endif
     }
 

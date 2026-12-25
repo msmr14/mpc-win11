@@ -34,6 +34,7 @@ namespace MpcWin11::Playback
         int32_t Index = 0;
         std::wstring Title;
         double TimeSeconds = 0.0;
+        bool IsExternal = false;
     };
 
     struct AudioDeviceInfo
@@ -52,6 +53,7 @@ namespace MpcWin11::Playback
         std::function<void(const std::vector<AudioDeviceInfo>&)> OnAudioDevicesChanged;
         std::function<void(const std::wstring& message)> OnError;
         std::function<void(void* swapChain)> OnSwapChainReady;
+        std::function<void()> OnFileLoaded;
         std::function<void()> OnFileEnded;
     };
 
@@ -79,7 +81,8 @@ namespace MpcWin11::Playback
 
         virtual void SelectTrack(const std::wstring& kind, int64_t trackId) = 0;
         virtual void LoadExternalSubtitle(const std::wstring& path) = 0;
-        virtual void ReloadSubtitles() {}
+        virtual void ReloadSubtitles(int64_t trackId = -1) { (void)trackId; }
+        virtual int64_t GetSelectedSubtitleTrackId() const { return -1; }
         virtual void SetGlslShaders(const std::vector<std::wstring>& shaderPaths) = 0;
         virtual void SetNvidiaVsrEnabled(bool) {}
         virtual void SetNvidiaTrueHdrEnabled(bool) {}

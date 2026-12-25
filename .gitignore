@@ -31,3 +31,7 @@ third_party/mediainfo/*.lib
 settings.json
 settings.json.tmp
 portable.flag
+
+# Python cache
+__pycache__/
+*.pyc

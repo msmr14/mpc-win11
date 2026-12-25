@@ -141,11 +141,12 @@ namespace MpcWin11::Config
 
         // 13b. Subtitles -> AI Subtitles, Translation, Chapters & Transcript
         std::wstring AiTargetLanguage = L"auto"; // auto (=system lang) / ru / en / de / fr / es / uk / zh / ja
-        std::wstring AiComputeDevice = L"cuda";  // cuda / vulkan / cpu
+        std::wstring AiComputeDevice = L"vulkan"; // vulkan / cuda / cpu
         bool AiAutoGenerateOnOpen = false;
         bool AiTranslateSubtitles = true;
         bool AiGenerateChapters = true;
-        bool AiExportTranscript = true;
+        bool AiExportTranscript = false;
+        bool AiSaveFilesBesideMedia = false;
         std::wstring AiTranscriptDirectory;
 
         // 14. Miscellaneous (Color defaults)
@@ -159,6 +160,18 @@ namespace MpcWin11::Config
         bool EnableInterpolation = false;
         bool IccProfileAuto = false;
         bool GpuShaderCache = true;
+
+        // Persisted video frame state (when RememberPanScanZoom is enabled)
+        double LastVideoZoom = 0.0;
+        int32_t LastVideoRotate = 0;
+        std::wstring LastAspectRatio;
+
+        // Updates & upstream tracking
+        bool AutoCheckUpdates = true;
+        bool AutoUpdateLibMpv = false;
+        std::wstring LastUpdateCheckDate;
+        std::wstring InstalledLibMpvTag;
+        std::wstring TrackedMpcHcTag;
 
         // Paths
         std::wstring LastOpenDirectory;
