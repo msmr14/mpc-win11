@@ -618,7 +618,7 @@ class LlamaServerSession:
             "--reasoning-budget", "0",
         ]
         if self.use_mtp and self.backend_key != "cpu":
-            cmd += ["--spec-type", "draft-mtp", "--spec-draft-n-max", "3"]
+            cmd += ["--spec-type", "draft-mtp", "--spec-draft-n-max", "5"]
         self._log_file = open(self.log_path, "w", encoding="utf-8", errors="replace")
         self._log_file.write(f"CMD: {' '.join(cmd)}\n")
         self._log_file.flush()
@@ -662,6 +662,7 @@ class LlamaServerSession:
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": False,
+            "cache_prompt": True,
             "chat_template_kwargs": {"enable_thinking": False},
         }).encode("utf-8")
         req = urllib.request.Request(
@@ -829,7 +830,7 @@ def stream_fast_fp16_cuda_asr(
         "nemo-parakeet-tdt-0.6b-v3",
         path=str(fp16_dir),
         quantization="fp16",
-        providers=[("CUDAExecutionProvider", {"cudnn_conv_algo_search": "EXHAUSTIVE"})],
+        providers=[("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"})],
         sess_options=so,
     )
     asr = model.asr
@@ -1306,7 +1307,7 @@ def translate_segments_live(segments, target_lang: str, ai_dir: Path, model_path
     lang_name = LANG_NAMES.get(target_lang, target_lang)
     emit("PROGRESS", f"60|Loading Hy-MT2-1.8B ({'CPU' if device == 'cpu' else 'CUDA'})...")
     translated = []
-    batch_size = 32
+    batch_size = 64
     fallback_count = 0
 
     def _run(srv: LlamaServerSession, backend_key: str):
@@ -1320,7 +1321,7 @@ def translate_segments_live(segments, target_lang: str, ai_dir: Path, model_path
                 f"Translate the following numbered subtitle lines into natural {lang_name}. "
                 f"Keep exact numbering (1., 2., ...), one line per item, no explanations:\n\n{numbered}"
             )
-            raw, _ = srv.complete(prompt, max_tokens=2048, temperature=0.1)
+            raw, _ = srv.complete(prompt, max_tokens=3072, temperature=0.1)
             parsed = {}
             for line in raw.splitlines():
                 m = re.match(r"^\s*(\d+)[\.\)\:]\s*(.+)$", line.strip())
