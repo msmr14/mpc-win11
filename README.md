@@ -2,6 +2,7 @@
   <img src="Assets/app.png" width="96" height="96" alt="MPC-HC Win11 Logo" />
   <h1>MPC-HC Win11</h1>
   <p><b>Native Windows 11 WinUI 3 (C++20 / C++/WinRT) media player powered by libmpv, D3D11 RTX VSR, and on-device live AI subtitles.</b></p>
+  <p><sub>Independent, unofficial project. Not affiliated with or endorsed by <code>clsid2/mpc-hc</code> or the original MPC-HC team.</sub></p>
 
   <p>
     <a href="https://github.com/msmr14/mpc-win11/releases/latest">
@@ -139,6 +140,16 @@ msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_L
 
 ---
 
-## License
+## Privacy & Network Disclosure
 
-Licensed under the [GNU General Public License v3.0](LICENSE).
+- **Zero telemetry or analytics:** the player sends no usage data, crash reports, or filenames to any server.
+- **Auto-updater (optional):** when **Check for updates automatically** is enabled (`Options -> Player -> General`), sends an HTTPS GET request to `api.github.com` at most once every 24 hours to check releases of `msmr14/mpc-win11`, `shinchiro/mpv-winbuild-cmake`, and `clsid2/mpc-hc`.
+- **On-device AI pipeline (opt-in):** runs 100% locally. Network requests occur only when you explicitly trigger AI setup or generation (`scripts/ai_pipeline.py`), downloading pinned models/binaries from GitHub, HuggingFace, and PyPI.
+
+---
+
+## License & Legal
+
+- Licensed under the full [GNU General Public License v3.0](LICENSE).
+- Bundled third-party components, exact `libmpv-2.dll` **Corresponding Source** links/SHA256, Microsoft VC++ 2022 CRT (`System Libraries` exception), and optional AI model cards are listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+- **Disclaimer:** This is an independent, unofficial rewrite not affiliated with `clsid2/mpc-hc` or the original MPC-HC project.

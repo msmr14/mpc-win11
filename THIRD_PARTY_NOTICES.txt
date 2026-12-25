@@ -1,33 +1,71 @@
 MPC-HC Win11 - Third-Party Software Notices and Licenses
 ========================================================
 
-This project is licensed under the GNU General Public License v3.0 (see LICENSE).
-It incorporates or interacts with the following third-party components:
+This project is an independent, unofficial rewrite licensed under the
+GNU General Public License v3.0 (full verbatim text in LICENSE).
+It is not affiliated with, endorsed by, or maintained by clsid2/mpc-hc
+or the original MPC-HC project.
+
+Bundled Components & Corresponding Source
+-----------------------------------------
 
 1. libmpv / mpv (https://mpv.io/)
    License: GPL-2.0-or-later / LGPL-2.1-or-later
-   Prebuilt Windows x64 binaries by shinchiro/mpv-winbuild-cmake.
+   Binary bundled: libmpv-2.dll (generic x86_64 build, no AVX2 required)
+   Exact release pinned by scripts/fetch-libmpv.ps1:
+     Repository: https://github.com/shinchiro/mpv-winbuild-cmake
+     Tag:        20261210
+     Archive:    mpv-dev-x86_64-20261210-git-afd386480c.7z
+     SHA256:     9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
+   Upstream source repositories (Corresponding Source):
+     - mpv:        https://github.com/mpv-player/mpv
+     - FFmpeg:     https://git.ffmpeg.org/ffmpeg.git
+     - libplacebo: https://code.videolan.org/videolan/libplacebo
+     - Build defs: https://github.com/shinchiro/mpv-winbuild-cmake
 
 2. FFmpeg (https://ffmpeg.org/)
-   License: LGPL-2.1-or-later / GPL-2.0-or-later (bundled inside libmpv-2.dll)
+   License: LGPL-2.1-or-later / GPL-2.0-or-later (compiled into libmpv-2.dll)
 
 3. libplacebo (https://code.videolan.org/videolan/libplacebo)
-   License: LGPL-2.1-or-later (bundled inside libmpv-2.dll)
+   License: LGPL-2.1-or-later (compiled into libmpv-2.dll)
 
 4. Windows App SDK / WinUI 3 (https://github.com/microsoft/WindowsAppSDK)
    Copyright (c) Microsoft Corporation. License: MIT
+   (Bundled self-contained runtime; compatible with GPL-3.0.)
 
 5. Microsoft Visual C++ 2022 Runtime (app-local x64 CRT DLLs)
-   Copyright (c) Microsoft Corporation. Redistributed under Microsoft Visual Studio License Terms.
+   Copyright (c) Microsoft Corporation.
+   Files: vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll and companion CRT DLLs
+   from Visual Studio Microsoft.VC143.CRT redist directory.
+   Redistributed under Microsoft Visual Studio License Terms and permitted alongside
+   GPL-3.0 software via the System Libraries exception (GPL-3.0 Section 1).
+   Do not remove or alter Microsoft copyright notices inside these binaries.
 
-6. Optional On-Device AI Components (downloaded on demand by scripts/ai_pipeline.py):
-   - onnx-asr (https://github.com/istupakov/onnx-asr) - MIT
-   - onnxruntime-gpu (https://github.com/microsoft/onnxruntime) - MIT
-   - sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx) - Apache-2.0
-   - Silero VAD (https://github.com/snakers4/silero-vad) - MIT
-   - NVIDIA Parakeet TDT 0.6B v3 - CC-BY-4.0
-   - llama.cpp (https://github.com/ggml-org/llama.cpp) - MIT
-   - Tencent Hy-MT2-1.8B / Qwen3.5-4B GGUF - respective model licenses
+Optional On-Device AI Components (NOT bundled in ZIP)
+-----------------------------------------------------
+Downloaded strictly on demand when the user triggers AI setup/generation via
+scripts/ai_pipeline.py. Users are responsible for reviewing each component's
+license terms before use:
 
-7. README Demo Footage:
-   - Sintel (c) copyright Blender Foundation | www.sintel.org (CC BY 3.0)
+- onnx-asr (https://github.com/istupakov/onnx-asr) - MIT
+- onnxruntime-gpu (https://github.com/microsoft/onnxruntime) - MIT
+- sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx) - Apache-2.0
+- Silero VAD (https://github.com/snakers4/silero-vad) - MIT
+- llama.cpp b13335 (https://github.com/ggml-org/llama.cpp/releases/tag/b13335) - MIT
+- NVIDIA Parakeet TDT 0.6B v3 ONNX
+  Card: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+  Model license: CC-BY-4.0 (NVIDIA)
+- Tencent Hy-MT2-1.8B GGUF
+  Card: https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF
+  Model license: Tencent Hunyuan Community License / model card terms
+- Tencent HY-MT1.5-1.8B GGUF
+  Card: https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF
+  Model license: Tencent Hunyuan Community License / model card terms
+- Qwen3.5-4B GGUF
+  Cards: https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF
+         https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
+  Model license: See upstream Qwen model card terms
+
+Demo Footage
+------------
+- Sintel (c) copyright Blender Foundation | www.sintel.org (CC BY 3.0)
