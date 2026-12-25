@@ -2740,13 +2740,15 @@ namespace winrt::MpcWin11::implementation
                             {
                                 strong->m_mediaPlayer.PlaybackSession().Position(
                                     winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(timeSec * 10000000.0) });
+                                strong->UpdatePositionUi(timeSec, strong->m_durationSeconds);
                             }
                             else if (strong->m_backend)
                             {
-                                strong->m_backend->Seek(timeSec, !strong->m_settingsStore.Data().FastSeekKeyframes);
+                                strong->m_pendingSeekTarget = -1.0;
+                                strong->m_backend->Seek(timeSec, true);
+                                strong->UpdatePositionUi(timeSec, strong->m_durationSeconds);
                                 strong->BeginPendingSeek(timeSec);
                             }
-                            strong->UpdatePositionUi(timeSec, strong->m_durationSeconds);
                         }
                         else if (strong->m_backend)
                         {
@@ -3019,8 +3021,21 @@ namespace winrt::MpcWin11::implementation
         m_lastActiveChapterIdx = activeIdx;
         if (activeIdx < 0)
         {
-            CurrentChapterButton().Visibility(Visibility::Collapsed);
-            CurrentChapterText().Text(L"");
+            // Keep the chapter picker button visible whenever chapters exist (e.g. during
+            // intro/cold-open or if a keyframe seek lands slightly before the first chapter)
+            // so the user can always jump to any chapter and the seekbar never jumps width.
+            std::wstring fallback = ::MpcWin11::Core::L10n("chapters");
+            CurrentChapterText().Text(hstring{ fallback });
+            CurrentChapterButton().Visibility(Visibility::Visible);
+            ToolTipService::SetToolTip(CurrentChapterButton(), box_value(hstring{ fallback }));
+            auto items = CurrentChapterMenuFlyout().Items();
+            for (uint32_t i = 0; i < items.Size(); ++i)
+            {
+                if (auto radio = items.GetAt(i).try_as<RadioMenuFlyoutItem>())
+                {
+                    radio.IsChecked(false);
+                }
+            }
         }
         else
         {
