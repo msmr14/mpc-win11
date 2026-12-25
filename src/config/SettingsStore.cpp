@@ -305,7 +305,6 @@ namespace MpcWin11::Config
         getString("uiLanguage", m_settings.UiLanguage);
         getInt("themeMode", m_settings.ThemeMode);
         getInt("backdropMode", m_settings.BackdropMode);
-        getBool("useMicaBackdrop", m_settings.UseMicaBackdrop);
         getBool("showLegacyMenuBar", m_settings.ShowLegacyMenuBar);
         getBool("showPlaylistPanel", m_settings.ShowPlaylistPanel);
         getBool("autoHideControls", m_settings.AutoHideControls);
@@ -343,10 +342,6 @@ namespace MpcWin11::Config
         getDouble("speedStep", m_settings.SpeedStep);
         getString("preferredAudioLang", m_settings.PreferredAudioLang);
         getString("preferredSubLang", m_settings.PreferredSubLang);
-
-        // 7. DVD
-        getString("dvdMenuLang", m_settings.DvdMenuLang);
-        getBool("dvdClosedCaptions", m_settings.DvdClosedCaptions);
 
         // 8. Output & Shaders
         getString("preferredBackend", m_settings.PreferredBackend);
@@ -410,6 +405,10 @@ namespace MpcWin11::Config
         getBool("aiAutoGenerateOnOpen", m_settings.AiAutoGenerateOnOpen);
         getBool("aiTranslateSubtitles", m_settings.AiTranslateSubtitles);
         getBool("aiGenerateChapters", m_settings.AiGenerateChapters);
+        getBool("aiAutoSkipIntro", m_settings.AiAutoSkipIntro);
+        getBool("aiAutoSkipSponsor", m_settings.AiAutoSkipSponsor);
+        getBool("aiAutoSkipOutro", m_settings.AiAutoSkipOutro);
+        getBool("aiAutoSkipRecap", m_settings.AiAutoSkipRecap);
         getBool("aiExportTranscript", m_settings.AiExportTranscript);
         getBool("aiSaveFilesBesideMedia", m_settings.AiSaveFilesBesideMedia);
         getString("aiTranscriptDirectory", m_settings.AiTranscriptDirectory);
@@ -484,7 +483,6 @@ namespace MpcWin11::Config
         ws("uiLanguage", m_settings.UiLanguage);
         wi("themeMode", m_settings.ThemeMode);
         wi("backdropMode", m_settings.BackdropMode);
-        wb("useMicaBackdrop", m_settings.UseMicaBackdrop);
         wb("showLegacyMenuBar", m_settings.ShowLegacyMenuBar);
         wb("showPlaylistPanel", m_settings.ShowPlaylistPanel);
         wb("autoHideControls", m_settings.AutoHideControls);
@@ -519,9 +517,6 @@ namespace MpcWin11::Config
         wd("speedStep", m_settings.SpeedStep);
         ws("preferredAudioLang", m_settings.PreferredAudioLang);
         ws("preferredSubLang", m_settings.PreferredSubLang);
-
-        ws("dvdMenuLang", m_settings.DvdMenuLang);
-        wb("dvdClosedCaptions", m_settings.DvdClosedCaptions);
 
         ws("preferredBackend", m_settings.PreferredBackend);
         ws("videoRenderer", m_settings.VideoRenderer);
@@ -579,6 +574,10 @@ namespace MpcWin11::Config
         wb("aiAutoGenerateOnOpen", m_settings.AiAutoGenerateOnOpen);
         wb("aiTranslateSubtitles", m_settings.AiTranslateSubtitles);
         wb("aiGenerateChapters", m_settings.AiGenerateChapters);
+        wb("aiAutoSkipIntro", m_settings.AiAutoSkipIntro);
+        wb("aiAutoSkipSponsor", m_settings.AiAutoSkipSponsor);
+        wb("aiAutoSkipOutro", m_settings.AiAutoSkipOutro);
+        wb("aiAutoSkipRecap", m_settings.AiAutoSkipRecap);
         wb("aiExportTranscript", m_settings.AiExportTranscript);
         wb("aiSaveFilesBesideMedia", m_settings.AiSaveFilesBesideMedia);
         ws("aiTranscriptDirectory", m_settings.AiTranscriptDirectory);

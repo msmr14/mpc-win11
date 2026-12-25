@@ -39,7 +39,6 @@ namespace MpcWin11::Config
         std::wstring UiLanguage = L"auto"; // auto / en / ru / uk / de / fr / es / zh / ja
         int32_t ThemeMode = 0;           // 0=System, 1=Dark, 2=Light
         int32_t BackdropMode = 0;        // 0=MicaAlt, 1=Mica, 2=Acrylic
-        bool UseMicaBackdrop = true;
         bool ShowLegacyMenuBar = false;
         bool ShowPlaylistPanel = false;
         bool AutoHideControls = true;
@@ -78,11 +77,7 @@ namespace MpcWin11::Config
         std::wstring PreferredAudioLang = L"rus,ru,eng,en";
         std::wstring PreferredSubLang = L"rus,ru,eng,en";
 
-        // 7. Playback -> DVD
-        std::wstring DvdMenuLang = L"en";
-        bool DvdClosedCaptions = false;
-
-        // 8. Playback -> Output & Shaders
+        // 7. Playback -> Output & Shaders
         std::wstring PreferredBackend = L"mpv"; // L"mpv" or L"mf"
         std::wstring VideoRenderer = L"gpu-next"; // gpu-next / gpu
         std::wstring HardwareDecoding = L"d3d11va"; // d3d11va / auto-safe / no
@@ -146,6 +141,10 @@ namespace MpcWin11::Config
         bool AiAutoGenerateOnOpen = false;
         bool AiTranslateSubtitles = true;
         bool AiGenerateChapters = true;
+        bool AiAutoSkipIntro = false;
+        bool AiAutoSkipSponsor = false;
+        bool AiAutoSkipOutro = false;
+        bool AiAutoSkipRecap = false;
         bool AiExportTranscript = false;
         bool AiSaveFilesBesideMedia = false;
         std::wstring AiTranscriptDirectory;

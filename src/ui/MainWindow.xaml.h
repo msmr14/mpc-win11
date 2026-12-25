@@ -180,6 +180,7 @@ namespace winrt::MpcWin11::implementation
         };
         std::vector<SkipSegment> m_skipSegments;
         int32_t m_activeSkipIdx{ -1 };
+        int32_t m_lastAutoSkippedIdx{ -1 };
         std::vector<::MpcWin11::Playback::ChapterInfo> m_chapters;
         std::vector<::MpcWin11::Playback::ChapterInfo> m_externalChapters;
         double m_lastMarkerRenderDuration{ 0.0 };

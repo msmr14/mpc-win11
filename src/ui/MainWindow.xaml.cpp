@@ -2086,6 +2086,7 @@ namespace winrt::MpcWin11::implementation
         m_lastFittedAspect = 0.0;
         m_skipSegments.clear();
         m_activeSkipIdx = -1;
+        m_lastAutoSkippedIdx = -1;
         SkipSegmentButton().Visibility(Visibility::Collapsed);
         m_hasPlaybackPosition = false;
         m_autoSaveTick = 0;
@@ -2105,6 +2106,7 @@ namespace winrt::MpcWin11::implementation
         m_externalChapters.clear();
         m_skipSegments.clear();
         m_activeSkipIdx = -1;
+        m_lastAutoSkippedIdx = -1;
         SkipSegmentButton().Visibility(Visibility::Collapsed);
         m_lastSliderMax = 0.0;
         m_lastDisplayedTimeSec = -1;
@@ -2955,10 +2957,41 @@ namespace winrt::MpcWin11::implementation
             return;
         }
         auto const& seg = m_skipSegments[static_cast<size_t>(foundIdx)];
+        auto const& st = m_settingsStore.Data();
+        const bool shouldAutoSkip =
+            (seg.Kind == L"INTRO" && st.AiAutoSkipIntro) ||
+            (seg.Kind == L"SPONSOR" && st.AiAutoSkipSponsor) ||
+            (seg.Kind == L"OUTRO" && st.AiAutoSkipOutro) ||
+            (seg.Kind == L"RECAP" && st.AiAutoSkipRecap);
+
         const char* key = "skip_intro";
         if (seg.Kind == L"SPONSOR") key = "skip_sponsor";
         else if (seg.Kind == L"OUTRO") key = "skip_outro";
         else if (seg.Kind == L"RECAP") key = "skip_recap";
+
+        if (shouldAutoSkip && m_lastAutoSkippedIdx != foundIdx && !m_isSeekDragging)
+        {
+            m_lastAutoSkippedIdx = foundIdx;
+            m_activeSkipIdx = -1;
+            SkipSegmentButton().Visibility(Visibility::Collapsed);
+            const double target = seg.EndSeconds;
+            if (m_useNativeMediaPlayer && m_mediaPlayer)
+            {
+                m_mediaPlayer.PlaybackSession().Position(
+                    winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(target * 10000000.0) });
+            }
+            else if (m_backend)
+            {
+                m_backend->Seek(target, !st.FastSeekKeyframes);
+                BeginPendingSeek(target);
+            }
+            m_lastPositionSeconds = target;
+            ShowInfoBar(InfoBarSeverity::Informational,
+                hstring{ ::MpcWin11::Core::L10n("auto_skipped_title") },
+                hstring{ ::MpcWin11::Core::L10n(key) });
+            return;
+        }
+
         SkipSegmentText().Text(hstring{ ::MpcWin11::Core::L10n(key) });
 
         double dockH = TransportDock().ActualHeight();
@@ -3743,6 +3776,7 @@ namespace winrt::MpcWin11::implementation
         m_lastFittedAspect = 0.0;
         m_skipSegments.clear();
         m_activeSkipIdx = -1;
+        m_lastAutoSkippedIdx = -1;
         SkipSegmentButton().Visibility(Visibility::Collapsed);
         m_hasPlaybackPosition = false;
         if (m_useNativeMediaPlayer && m_mediaPlayer)

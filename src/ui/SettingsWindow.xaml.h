@@ -18,6 +18,15 @@ namespace winrt::MpcWin11::implementation
         void SettingsNavView_SelectionChanged(
             winrt::Microsoft::UI::Xaml::Controls::NavigationView const& sender,
             winrt::Microsoft::UI::Xaml::Controls::NavigationViewSelectionChangedEventArgs const& args);
+        void SettingsSearchBox_TextChanged(
+            winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox const& sender,
+            winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxTextChangedEventArgs const& args);
+        void SettingsSearchBox_QuerySubmitted(
+            winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox const& sender,
+            winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxQuerySubmittedEventArgs const& args);
+        void SettingsSearchBox_SuggestionChosen(
+            winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBox const& sender,
+            winrt::Microsoft::UI::Xaml::Controls::AutoSuggestBoxSuggestionChosenEventArgs const& args);
 
         void Ok_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void Cancel_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
@@ -26,6 +35,7 @@ namespace winrt::MpcWin11::implementation
     private:
         void ConfigureWindowChrome();
         void ApplyLocalizationToChrome();
+        void NavigateToPage(std::wstring const& tag);
         void RenderPage(std::wstring const& tag);
         bool CommitWorkingCopy(bool rerenderPage = true);
         void ApplyThemeToWindow(int32_t themeMode);
@@ -49,7 +59,7 @@ namespace winrt::MpcWin11::implementation
 
         ::MpcWin11::Config::SettingsStore m_settingsStore;
         ::MpcWin11::Config::AppSettings m_working{};
-        std::wstring m_activeTag{ L"player_general" };
+        std::wstring m_activeTag{ L"general" };
         std::function<void()> m_onApplied;
         bool m_cancelled{ false };
         bool m_savedExplicitly{ false };
