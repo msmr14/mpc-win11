@@ -98,6 +98,7 @@ namespace winrt::MpcWin11::implementation
         void RegisterCommandHandlers();
         void ApplyLocalization();
         void ApplySettings(bool applyWindowGeometry = false);
+        void FitWindowToVideoAspect(uint32_t videoW, uint32_t videoH);
         void RunAiPipelineAsync(bool doAsr, bool doTranslate, bool doChapters, bool doTranscript, std::wstring targetLang, bool saveBeside);
         void CheckForUpdatesAsync(bool manual);
         static std::filesystem::path GetAiMediaCacheDirectory(std::wstring const& mediaPath);
@@ -226,6 +227,10 @@ namespace winrt::MpcWin11::implementation
         std::wstring m_currentMediaPath;
         double m_lastPositionSeconds{ 0.0 };
         double m_durationSeconds{ 0.0 };
+        uint32_t m_videoWidth{ 0 };
+        uint32_t m_videoHeight{ 0 };
+        bool m_autoFittedForCurrentMedia{ false };
+        double m_lastFittedAspect{ 0.0 };
         std::atomic<uint32_t> m_aiChildPid{ 0 };
         std::atomic<HANDLE> m_aiJobHandle{ nullptr };
         std::atomic<HANDLE> m_aiProcessHandle{ nullptr };

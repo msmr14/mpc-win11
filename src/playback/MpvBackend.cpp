@@ -586,6 +586,52 @@ namespace MpcWin11::Playback
         double lastPos = 0.0;
         double lastDuration = 0.0;
         int64_t lastSwapChain = 0;
+        int64_t lastVideoW = 0;
+        int64_t lastVideoH = 0;
+
+        auto emitVideoSize = [&]()
+        {
+            if (!m_mpv)
+            {
+                return;
+            }
+            int64_t vw = 0;
+            int64_t vh = 0;
+            mpv_get_property(m_mpv, "dwidth", MPV_FORMAT_INT64, &vw);
+            mpv_get_property(m_mpv, "dheight", MPV_FORMAT_INT64, &vh);
+            if (vw <= 0 || vh <= 0)
+            {
+                mpv_get_property(m_mpv, "video-params/dw", MPV_FORMAT_INT64, &vw);
+                mpv_get_property(m_mpv, "video-params/dh", MPV_FORMAT_INT64, &vh);
+            }
+            if (vw <= 0 || vh <= 0)
+            {
+                mpv_get_property(m_mpv, "video-params/w", MPV_FORMAT_INT64, &vw);
+                mpv_get_property(m_mpv, "video-params/h", MPV_FORMAT_INT64, &vh);
+                int64_t rot = 0;
+                mpv_get_property(m_mpv, "video-params/rotate", MPV_FORMAT_INT64, &rot);
+                rot = ((rot % 360) + 360) % 360;
+                if (rot == 90 || rot == 270)
+                {
+                    std::swap(vw, vh);
+                }
+            }
+            if (vw <= 0 || vh <= 0 || (vw == lastVideoW && vh == lastVideoH))
+            {
+                return;
+            }
+            lastVideoW = vw;
+            lastVideoH = vh;
+            PlaybackCallbacks cb;
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                cb = m_callbacks;
+            }
+            if (cb.OnVideoSizeChanged)
+            {
+                cb.OnVideoSizeChanged(static_cast<uint32_t>(vw), static_cast<uint32_t>(vh));
+            }
+        };
 
         auto notifySwapChain = [&](int64_t ptr)
         {
@@ -642,6 +688,8 @@ namespace MpcWin11::Playback
             {
                 lastPos = 0.0;
                 lastDuration = 0.0;
+                lastVideoW = 0;
+                lastVideoH = 0;
                 SetState(PlaybackState::Loading);
             }
             else if (event->event_id == MPV_EVENT_FILE_LOADED || event->event_id == MPV_EVENT_VIDEO_RECONFIG)
@@ -651,6 +699,7 @@ namespace MpcWin11::Playback
                 {
                     notifySwapChain(scPtr);
                 }
+                emitVideoSize();
                 if (event->event_id == MPV_EVENT_FILE_LOADED)
                 {
                     if (m_vsrEnabled.load())
@@ -683,6 +732,8 @@ namespace MpcWin11::Playback
             {
                 lastPos = 0.0;
                 lastDuration = 0.0;
+                lastVideoW = 0;
+                lastVideoH = 0;
                 auto* endData = static_cast<mpv_event_end_file*>(event->data);
                 if (endData && endData->reason == MPV_END_FILE_REASON_EOF)
                 {

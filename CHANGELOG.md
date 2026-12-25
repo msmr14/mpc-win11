@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes to MPC-HC Win11 (`msmr14/mpc-win11`) are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [v1.0.3] - 2026-12-25
+
+### Added
+- **Auto-fit borderless window to video aspect ratio** (enabled by default): automatically resizes the floating Win11 window to match each video's display dimensions (`dwidth x dheight`, accounting for SAR/PAR and rotation) with zero black bars, preserving approximate visual area and keeping the window centered within the monitor work area.
+- New setting **Options -> Player -> General -> Fit window to video aspect ratio** (`autoFitWindowToVideo`, EN/RU localized). Also re-fits cleanly when stream aspect ratio changes (for example after rotating video) or when toggled on during playback.
+- Added `CHANGELOG.md` and updated GitHub Actions release workflow to publish structured release notes extracted directly from `CHANGELOG.md`.
+
+### Changed
+- Updated `README.md` install instructions and specs to match the current release (FP16 CUDA AI pipeline, hidden AI cache, native auto-updater, and auto-fit borderless window).
+
+## [v1.0.2] - 2026-12-25
+
+### Added
+- **Native auto-updater** (`src/core/Updater.{h,cpp}`, `scripts/apply-update.ps1`): WinHTTP (TLS 1.2+, blocks HTTPS->HTTP downgrade) + BCrypt SHA256 verification. Tracks `msmr14/mpc-win11` self-updates, generic x64 `libmpv` builds (`shinchiro/mpv-winbuild-cmake`), and upstream `clsid2/mpc-hc` releases (baseline `2.8.7`).
+- **Hidden AI media cache**: generated `.srt`, translated subtitles, chapters, and transcripts now save to `%LOCALAPPDATA%\MpcWin11\ai\cache\<fnv1a64>\` by default instead of cluttering video folders. Added **Save files beside video** toggle (`aiSaveFilesBesideMedia`, default `false`).
+- **GitHub Actions auto-release**: tag pushes (`v*`) build with `MPC_HAS_LIBMPV=1`, verify `libmpv-2.dll` linkage, package a clean portable ZIP (no PDB/LIB/EXP) with SHA256 checksum, and publish the release via a least-privilege `release` job.
+- **Persistent logging**: added structured file logger (`src/core/Logger.{h,cpp}`) and unhandled exception reporting.
+
+### Performance
+- **114x-152x faster AI ASR**: replaced `sherpa-onnx` INT8 CPU/CUDA path with custom batched-TDT FP16 CUDA (`onnx-asr` + `onnxruntime-gpu`, `enc_bs=15, dec_bs=30`, vectorized NumPy decoder, overlapped `ffmpeg -ss` producer thread). Benchmarked 315x RT on 600s clip (1.904s) and 235x RT on full 46-min video (11.7s ASR, 25.43s total with 10 chapters).
+- **2.9x faster AI chapters**: `llama-server.exe` CUDA 13.5 with Flash Attention and native MTP speculative decoding (`--spec-type draft-mtp --spec-draft-n-max 3`), fallback chain `cuda+mtp -> cuda -> vulkan -> cpu`.
+- **Smooth seek and scrubbing**: switched live scrub preview to throttled keyframe seek (60ms, adaptive delta), paused playback during drag with audio muting, added `hr-seek-framedrop=yes` and `demuxer-seekable-cache=yes`, capped `time-pos` emission at 20 Hz, and added dirty-check caching for slider, chapter label, hover card, and taskbar progress.
+- **Build and footprint optimization**: enabled MSVC speed optimization (`FavorSizeOrSpeed=Speed`, `InlineFunctionExpansion=AnySuitable`) and moved PDB output to intermediate dir (`-99 MB` in release folder, `-231 MB` private memory in video playback test).
+
+### Fixed
+- Skipped redundant AI subtitle translation when detected source language matches `--target-lang` (`detect_text_language()`), eliminating duplicate `subtitles.ai.ru.srt` tracks.
+- Reverted dock eyebrow layout back to a compact single-row `TransportDock`, fixed `CurrentChapterText` width (`160px`, ellipsis, tabular numerals) to prevent seekbar jitter, and fixed `SeekHoverCard` clipping offset.
+- Fixed chapter/AI sidecar auto-loading, live playback position persistence, and cursor auto-hide reliability.
+- Completed EN/RU settings localization, reorganized Settings pages, removed dead non-functional controls and empty DVD page.
+
+## [v1.0.1] - 2026-12-23
+
+### Security & Stability
+- Fixed `IDXGISwapChain*` ownership across the mpv event thread and UI thread (`AddRef` transfer, safe detach handling).
+- Hardened `scripts/ai_pipeline.py`: pinned artifact downloads, safe tar/zip extraction (Zip-Slip protection), proper `llama-server` cleanup, UTF-8 stdio pipes for Cyrillic paths, and non-destructive sidecar handling.
+- Hardened `scripts/fetch-libmpv.ps1`: pinned generic x64 `libmpv` build (no AVX2 requirement) with SHA256 verification and PowerShell 5.1/7 compatibility.
+- Fixed `SettingsStore` crash-safe atomic writes (`FlushFileBuffers` + `MOVEFILE_WRITE_THROUGH`).
+- Fixed DXGI-based NVIDIA RTX VSR detection (removed unconditional forcing on non-NVIDIA GPUs).
+- Fixed `SettingsWindow` Cancel/Reset semantics, Clear History synchronization, and exit sleep inhibition (`ES_CONTINUOUS`).
+
+### Fixed
+- Enabled `MPC_HAS_LIBMPV=1` in GitHub Actions CI with binary linkage verification.
+- Fixed UTF-16 compilation (`/utf-8`) for non-ASCII localization strings.
+
+## [v1.0.0] - 2026-12-15
+
+### Added
+- Initial public release of MPC-HC Win11: native Windows 11 WinUI 3 (C++20 / C++/WinRT) media player shell with `MicaBackdrop` and `AcrylicInAppFillColorDefaultBrush`.
+- `libmpv` + `libplacebo` (`vo=gpu-next`, D3D11 composition `SwapChainPanel`) playback engine with WinRT `MediaPlayerElement` fallback.
+- Native NVIDIA RTX Video Super Resolution (VSR) and optional RTX Video HDR support.
+- 25-page native WinUI 3 Options dialog modeled on `clsid2/mpc-hc`, portable mode (`portable.flag`), and HKCU "Open with" registration.
+- Windows 11 shell integration: SMTC, `ITaskbarList3` progress and thumbnail buttons, `WM_COPYDATA` single-instance support.
+- On-device AI pipeline (`scripts/ai_pipeline.py`) for streaming ASR subtitles, translation, and chapter generation.

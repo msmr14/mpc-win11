@@ -71,16 +71,17 @@
 | **Playback Engine** | `libmpv` + `libplacebo` (`vo=gpu-next`, `gpu-context=d3d11`, `d3d11-output-mode=composition`, `ISwapChainPanelNative`) with WinRT `MediaPlayerElement` fallback |
 | **Hardware Upscaling** | Native **NVIDIA RTX Video Super Resolution (VSR)** via DXGI NVIDIA adapter detection, zero-copy `hwdec=d3d11va` + `d3d11vpp=scaling-mode=nvidia:format=bgra`, plus optional **RTX Video HDR** (`nvidia-true-hdr=yes`) |
 | **Windows 11 Shell** | `ISystemMediaTransportControlsInterop` (SMTC), `ITaskbarList3` progress + 5 thumbnail buttons (`Prev`, `Stop`, `Play/Pause`, `Next`, `Fullscreen`), `WM_COPYDATA` Single Instance, HKCU "Open with" (18 formats) |
-| **Options & Persistence** | **25 native WinUI 3 Options pages** (`clsid2/mpc-hc` tree + AI Subtitles), crash-safe `FlushFileBuffers` + `MOVEFILE_WRITE_THROUGH` `settings.json` + `positions.json`, portable mode (`portable.flag`) |
-| **Localization** | Auto-detects Windows 11 language (`GlobalizationPreferences::Languages()`): full chrome localization for English & Russian (`en`, `ru`), partial chrome strings for `uk`, `de`, `fr`, `es`, `zh`, `ja` |
-| **On-Device AI Pipeline** | Streaming `ffmpeg` pipe -> `sherpa-onnx` (**Parakeet TDT 0.6B v3 INT8** + **Silero VAD**) -> live `sub-reload` per speech phrase, **Hy-MT2-1.8B** (`Q4_K_M` GGUF) translation, **Qwen3.5-4B** (`Q4_K_M` GGUF) chapters via local `llama-server.exe` (`CUDA / Vulkan / CPU`); writes non-destructive `.ai.srt` files |
-| **Package Size** | `~1.2 MB` native x64 `.exe` (`~92 MB` self-contained portable ZIP including Windows App SDK runtime and `libmpv-2.dll`) |
+| **Options & Persistence** | **Native WinUI 3 Options dialog** (`clsid2/mpc-hc` tree + AI Subtitles + auto-fit borderless window + updates), crash-safe `FlushFileBuffers` + `MOVEFILE_WRITE_THROUGH` `settings.json` + `positions.json`, portable mode (`portable.flag`) |
+| **Auto-Updater** | Built-in WinHTTP (TLS 1.2+) + BCrypt SHA256 verifier tracking `msmr14/mpc-win11`, generic x64 `libmpv` builds, and upstream `clsid2/mpc-hc` releases |
+| **Localization** | Auto-detects Windows 11 language (`GlobalizationPreferences::Languages()`): full English & Russian (`en`, `ru`), partial chrome strings for `uk`, `de`, `fr`, `es`, `zh`, `ja` |
+| **On-Device AI Pipeline** | Batched-TDT FP16 CUDA (`onnx-asr` + `onnxruntime-gpu`, up to 315x RT / 114x-152x faster than CPU INT8 baseline) with CPU fallback, **Hy-MT2-1.8B** (`Q4_K_M` GGUF) translation (auto-skips same-language), **Qwen3.5-4B** (`Q4_K_M` GGUF) chapters via local `llama-server.exe` (`CUDA+MTP / CUDA / Vulkan / CPU`); saved in hidden `%LOCALAPPDATA%\MpcWin11\ai\cache\` by default |
+| **Package Size** | `~1.2 MB` native x64 `.exe` (`~95 MB` self-contained portable ZIP including Windows App SDK runtime and `libmpv-2.dll`) |
 
 ---
 
-## Install (v1.0.0 Portable)
+## Install (Portable x64)
 
-1. Download **`MpcWin11-v1.0.0-win-x64.zip`** from [Releases](https://github.com/msmr14/mpc-win11/releases/latest) and extract anywhere.
+1. Download the latest **`MpcWin11-v*-win-x64.zip`** from [Releases](https://github.com/msmr14/mpc-win11/releases/latest) (see [CHANGELOG.md](CHANGELOG.md)) and extract anywhere.
 2. Run `MpcWin11.exe`.
 3. Register in Windows 11 **Open with** (no admin required):
    - Open `Options` (`O`) -> **Player -> Formats -> Register in Windows 11 Open With**, or run:

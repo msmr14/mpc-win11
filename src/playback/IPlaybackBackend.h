@@ -55,6 +55,7 @@ namespace MpcWin11::Playback
         std::function<void(void* swapChain)> OnSwapChainReady;
         std::function<void()> OnFileLoaded;
         std::function<void()> OnFileEnded;
+        std::function<void(uint32_t width, uint32_t height)> OnVideoSizeChanged;
     };
 
     struct IPlaybackBackend

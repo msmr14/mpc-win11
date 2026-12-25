@@ -452,6 +452,7 @@ namespace winrt::MpcWin11::implementation
             auto g2 = AddGroup(L10n("grp_history"));
             AddToggle(g2, L10n("set_remember_position"), L10n("set_remember_position_desc"), m_working.RememberPosition);
             AddToggle(g2, L10n("set_remember_window_size"), L10n("set_remember_window_size_desc"), m_working.RememberWindowSize);
+            AddToggle(g2, L10n("set_auto_fit_window"), L10n("set_auto_fit_window_desc"), m_working.AutoFitWindowToVideo);
             AddToggle(g2, L10n("set_remember_panscan"), L10n("set_remember_panscan_desc"), m_working.RememberPanScanZoom);
             AddActionRow(g2, L10n("set_clear_history_title"), L10n("set_clear_history_desc"), L10n("set_clear_history_btn"), false, [this]()
             {

@@ -280,6 +280,7 @@ namespace MpcWin11::Config
         getBool("singleInstance", m_settings.SingleInstance);
         getBool("rememberPosition", m_settings.RememberPosition);
         getBool("rememberWindowSize", m_settings.RememberWindowSize);
+        getBool("autoFitWindowToVideo", m_settings.AutoFitWindowToVideo);
         getBool("rememberPanScanZoom", m_settings.RememberPanScanZoom);
         getBool("preventDisplaySleep", m_settings.PreventDisplaySleep);
         getBool("highProcessPriority", m_settings.HighProcessPriority);
@@ -460,6 +461,7 @@ namespace MpcWin11::Config
         wb("singleInstance", m_settings.SingleInstance);
         wb("rememberPosition", m_settings.RememberPosition);
         wb("rememberWindowSize", m_settings.RememberWindowSize);
+        wb("autoFitWindowToVideo", m_settings.AutoFitWindowToVideo);
         wb("rememberPanScanZoom", m_settings.RememberPanScanZoom);
         wb("preventDisplaySleep", m_settings.PreventDisplaySleep);
         wb("highProcessPriority", m_settings.HighProcessPriority);

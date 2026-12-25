@@ -90,13 +90,47 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download portable artifact
         uses: actions/download-artifact@v4
         with:
           name: MpcWin11-x64-Release-portable
           path: dist
 
-      - name: Publish GitHub Release
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        shell: bash
+        run: |
+          TAG="${{ github.ref_name }}"
+          OUT="dist/release-notes.md"
+          awk -v hdr="## [$TAG]" '
+            index($0, hdr) == 1 { in_section=1; next }
+            in_section && index($0, "## [") == 1 { exit }
+            in_section { print }
+          ' CHANGELOG.md > "$OUT"
+          if [ -s "$OUT" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "" >> "$OUT"
+            echo "---" >> "$OUT"
+            echo "**SHA256**: \`$(tr -d '\r\n' < dist/MpcWin11-${TAG}-win-x64.zip.sha256)\`" >> "$OUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            rm -f "$OUT"
+          fi
+
+      - name: Publish GitHub Release (with CHANGELOG notes)
+        if: steps.notes.outputs.found == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: dist/release-notes.md
+          files: |
+            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
+            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip.sha256
+
+      - name: Publish GitHub Release (auto notes fallback)
+        if: steps.notes.outputs.found != 'true'
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true

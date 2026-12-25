@@ -14,6 +14,7 @@ namespace MpcWin11::Config
         bool SingleInstance = true;
         bool RememberPosition = true;
         bool RememberWindowSize = true;
+        bool AutoFitWindowToVideo = true;
         bool RememberPanScanZoom = false;
         bool PreventDisplaySleep = true;
         bool HighProcessPriority = false;

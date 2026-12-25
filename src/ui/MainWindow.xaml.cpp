@@ -677,6 +677,31 @@ namespace winrt::MpcWin11::implementation
             }
         };
 
+        callbacks.OnVideoSizeChanged = [weak, dispatcher](uint32_t width, uint32_t height)
+        {
+            if (dispatcher)
+            {
+                dispatcher.TryEnqueue([weak, width, height]()
+                {
+                    auto strong = weak.get();
+                    if (!strong || width == 0 || height == 0)
+                    {
+                        return;
+                    }
+                    const double newAspect = static_cast<double>(width) / static_cast<double>(height);
+                    const bool aspectChanged = (strong->m_lastFittedAspect <= 0.0) ||
+                        (std::abs(newAspect - strong->m_lastFittedAspect) / strong->m_lastFittedAspect > 0.015);
+                    strong->m_videoWidth = width;
+                    strong->m_videoHeight = height;
+                    if (strong->m_settingsStore.Data().AutoFitWindowToVideo &&
+                        (!strong->m_autoFittedForCurrentMedia || aspectChanged))
+                    {
+                        strong->FitWindowToVideoAspect(width, height);
+                    }
+                });
+            }
+        };
+
         callbacks.OnTracksChanged = [weak, dispatcher](std::vector<::MpcWin11::Playback::TrackInfo> const& tracks)
         {
             if (dispatcher)
@@ -791,6 +816,17 @@ namespace winrt::MpcWin11::implementation
                             }
                         }
                         strong->m_lastPositionSeconds = resumePos;
+                        const uint32_t vw = session.NaturalVideoWidth();
+                        const uint32_t vh = session.NaturalVideoHeight();
+                        if (vw > 0 && vh > 0)
+                        {
+                            strong->m_videoWidth = vw;
+                            strong->m_videoHeight = vh;
+                            if (strong->m_settingsStore.Data().AutoFitWindowToVideo && !strong->m_autoFittedForCurrentMedia)
+                            {
+                                strong->FitWindowToVideoAspect(vw, vh);
+                            }
+                        }
                         strong->UpdatePositionUi(resumePos, strong->m_durationSeconds);
                         strong->UpdatePlaybackStateUi(strong->m_settingsStore.Data().AutoPlayOnOpen
                             ? ::MpcWin11::Playback::PlaybackState::Playing
@@ -1712,6 +1748,120 @@ namespace winrt::MpcWin11::implementation
         m_colorContrast = settings.ColorContrast;
         m_colorSaturation = settings.ColorSaturation;
         m_colorGamma = settings.ColorGamma;
+
+        if (!applyWindowGeometry && settings.AutoFitWindowToVideo && m_videoWidth > 0 && m_videoHeight > 0)
+        {
+            FitWindowToVideoAspect(m_videoWidth, m_videoHeight);
+        }
+    }
+
+    void MainWindow::FitWindowToVideoAspect(uint32_t videoW, uint32_t videoH)
+    {
+        if (!m_appWindow || m_isFullscreen || m_isClosing || videoW == 0 || videoH == 0)
+        {
+            return;
+        }
+        if (auto presenter = m_appWindow.Presenter().try_as<OverlappedPresenter>())
+        {
+            if (presenter.State() == OverlappedPresenterState::Maximized ||
+                presenter.State() == OverlappedPresenterState::Minimized)
+            {
+                return;
+            }
+        }
+
+        HWND hwnd = GetWindowFromWindowId(m_appWindow.Id());
+        const double rawScale = hwnd ? static_cast<double>(GetDpiForWindow(hwnd)) / 96.0 : 1.0;
+        const double dpiScale = rawScale > 1.0 ? rawScale : 1.0;
+
+        const auto curPos = m_appWindow.Position();
+        const auto outerSize = m_appWindow.Size();
+        const auto clientSize = m_appWindow.ClientSize();
+        const int32_t frameW = (std::max)(0, outerSize.Width - clientSize.Width);
+        const int32_t frameH = (std::max)(0, outerSize.Height - clientSize.Height);
+        const int32_t curClientW = clientSize.Width > 0 ? clientSize.Width : static_cast<int32_t>(std::lround(960.0 * dpiScale));
+        const int32_t curClientH = clientSize.Height > 0 ? clientSize.Height : static_cast<int32_t>(std::lround(540.0 * dpiScale));
+
+        const double aspect = static_cast<double>(videoW) / static_cast<double>(videoH);
+        const int32_t margin = static_cast<int32_t>(std::lround(24.0 * dpiScale));
+        const int32_t minClientW = static_cast<int32_t>(std::lround(480.0 * dpiScale));
+        const int32_t minClientH = static_cast<int32_t>(std::lround(270.0 * dpiScale));
+
+        auto displayArea = DisplayArea::GetFromWindowId(m_appWindow.Id(), DisplayAreaFallback::Nearest);
+        winrt::Windows::Graphics::RectInt32 work{};
+        const bool hasWork = static_cast<bool>(displayArea);
+        int32_t maxClientW = static_cast<int32_t>(std::lround(3840.0 * dpiScale));
+        int32_t maxClientH = static_cast<int32_t>(std::lround(2160.0 * dpiScale));
+        if (hasWork)
+        {
+            work = displayArea.WorkArea();
+            maxClientW = (std::max)(minClientW, work.Width - frameW - margin * 2);
+            maxClientH = (std::max)(minClientH, work.Height - frameH - margin * 2);
+        }
+
+        const double targetArea = static_cast<double>(curClientW) * static_cast<double>(curClientH);
+        double newClientW = std::sqrt(targetArea * aspect);
+        double newClientH = newClientW / aspect;
+
+        if (newClientW > maxClientW)
+        {
+            const double scale = static_cast<double>(maxClientW) / newClientW;
+            newClientW *= scale;
+            newClientH *= scale;
+        }
+        if (newClientH > maxClientH)
+        {
+            const double scale = static_cast<double>(maxClientH) / newClientH;
+            newClientW *= scale;
+            newClientH *= scale;
+        }
+        if (newClientW < minClientW)
+        {
+            const double scale = static_cast<double>(minClientW) / newClientW;
+            newClientW *= scale;
+            newClientH *= scale;
+        }
+        if (newClientH < minClientH)
+        {
+            const double scale = static_cast<double>(minClientH) / newClientH;
+            newClientW *= scale;
+            newClientH *= scale;
+        }
+        if (newClientW > maxClientW) newClientW = maxClientW;
+        if (newClientH > maxClientH) newClientH = maxClientH;
+
+        const int32_t finalClientW = static_cast<int32_t>(std::lround(newClientW));
+        const int32_t finalClientH = static_cast<int32_t>(std::lround(newClientH));
+        m_autoFittedForCurrentMedia = true;
+        m_lastFittedAspect = aspect;
+
+        if (std::abs(finalClientW - curClientW) <= 2 && std::abs(finalClientH - curClientH) <= 2)
+        {
+            return;
+        }
+
+        const int32_t newOuterW = finalClientW + frameW;
+        const int32_t newOuterH = finalClientH + frameH;
+        const int32_t centerX = curPos.X + outerSize.Width / 2;
+        const int32_t centerY = curPos.Y + outerSize.Height / 2;
+        int32_t newX = centerX - newOuterW / 2;
+        int32_t newY = centerY - newOuterH / 2;
+
+        if (hasWork)
+        {
+            const int32_t minX = work.X;
+            const int32_t maxX = (std::max)(work.X, work.X + work.Width - newOuterW);
+            const int32_t minY = work.Y;
+            const int32_t maxY = (std::max)(work.Y, work.Y + work.Height - newOuterH);
+            newX = std::clamp(newX, minX, maxX);
+            newY = std::clamp(newY, minY, maxY);
+        }
+
+        m_appWindow.MoveAndResize({ newX, newY, newOuterW, newOuterH });
+
+        wchar_t msg[160]{};
+        std::swprintf(msg, _countof(msg), L"Auto-fit window to %ux%u (aspect %.3f) -> %dx%d px", videoW, videoH, aspect, finalClientW, finalClientH);
+        ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Info, "MainWindow", msg);
     }
 
     void MainWindow::SaveCurrentSettings()
@@ -1917,6 +2067,10 @@ namespace winrt::MpcWin11::implementation
         m_currentMediaPath = uriOrPath;
         m_lastPositionSeconds = 0.0;
         m_durationSeconds = 0.0;
+        m_videoWidth = 0;
+        m_videoHeight = 0;
+        m_autoFittedForCurrentMedia = false;
+        m_lastFittedAspect = 0.0;
         m_hasPlaybackPosition = false;
         m_autoSaveTick = 0;
 
@@ -3423,6 +3577,10 @@ namespace winrt::MpcWin11::implementation
         m_currentMediaPath.clear();
         m_lastPositionSeconds = 0.0;
         m_durationSeconds = 0.0;
+        m_videoWidth = 0;
+        m_videoHeight = 0;
+        m_autoFittedForCurrentMedia = false;
+        m_lastFittedAspect = 0.0;
         m_hasPlaybackPosition = false;
         if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
