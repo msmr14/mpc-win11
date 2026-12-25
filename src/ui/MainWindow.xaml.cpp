@@ -2690,21 +2690,32 @@ namespace winrt::MpcWin11::implementation
             m_chapters.clear();
         }
 
-        auto populate = [this](MenuFlyoutSubItem const& menu)
+        auto populateItems = [this](winrt::Windows::Foundation::Collections::IVector<MenuFlyoutItemBase> const& target, bool useRadio)
         {
-            menu.Items().Clear();
+            target.Clear();
             if (m_chapters.empty())
             {
                 MenuFlyoutItem emptyItem;
                 emptyItem.Text(hstring{ ::MpcWin11::Core::L10n("mw_no_chapters") });
                 emptyItem.IsEnabled(false);
-                menu.Items().Append(emptyItem);
+                target.Append(emptyItem);
                 return;
             }
             for (auto const& ch : m_chapters)
             {
-                MenuFlyoutItem item;
                 std::wstring label = FormatTime(ch.TimeSeconds, m_durationSeconds >= 3600.0) + L"  " + ch.Title;
+                MenuFlyoutItem item{ nullptr };
+                if (useRadio)
+                {
+                    RadioMenuFlyoutItem radio;
+                    radio.GroupName(L"ChapterQuickJump");
+                    radio.IsChecked(ch.Index == m_lastActiveChapterIdx);
+                    item = radio;
+                }
+                else
+                {
+                    item = MenuFlyoutItem{};
+                }
                 item.Text(hstring{ label });
                 int32_t idx = ch.Index;
                 double timeSec = ch.TimeSeconds;
@@ -2734,11 +2745,12 @@ namespace winrt::MpcWin11::implementation
                         }
                     }
                 });
-                menu.Items().Append(item);
+                target.Append(item);
             }
         };
-        populate(ChaptersSubMenu());
-        populate(DockChaptersSubMenu());
+        populateItems(ChaptersSubMenu().Items(), false);
+        populateItems(DockChaptersSubMenu().Items(), false);
+        populateItems(CurrentChapterMenuFlyout().Items(), true);
         m_lastActiveChapterIdx = -2;
         m_lastHoverChapterIdx = -2;
         RenderChapterMarkers();
@@ -2955,7 +2967,7 @@ namespace winrt::MpcWin11::implementation
             if (m_lastActiveChapterIdx != -1)
             {
                 m_lastActiveChapterIdx = -1;
-                CurrentChapterText().Visibility(Visibility::Collapsed);
+                CurrentChapterButton().Visibility(Visibility::Collapsed);
                 CurrentChapterText().Text(L"");
             }
             return;
@@ -2976,15 +2988,23 @@ namespace winrt::MpcWin11::implementation
         m_lastActiveChapterIdx = activeIdx;
         if (activeIdx < 0)
         {
-            CurrentChapterText().Visibility(Visibility::Collapsed);
+            CurrentChapterButton().Visibility(Visibility::Collapsed);
             CurrentChapterText().Text(L"");
         }
         else
         {
             auto const& active = m_chapters[static_cast<size_t>(activeIdx)].Title;
-            CurrentChapterText().Text(hstring{ L"• " + active });
-            CurrentChapterText().Visibility(Visibility::Visible);
-            ToolTipService::SetToolTip(CurrentChapterText(), box_value(hstring{ active }));
+            CurrentChapterText().Text(hstring{ active });
+            CurrentChapterButton().Visibility(Visibility::Visible);
+            ToolTipService::SetToolTip(CurrentChapterButton(), box_value(hstring{ active }));
+            auto items = CurrentChapterMenuFlyout().Items();
+            for (uint32_t i = 0; i < items.Size(); ++i)
+            {
+                if (auto radio = items.GetAt(i).try_as<RadioMenuFlyoutItem>())
+                {
+                    radio.IsChecked(static_cast<int32_t>(i) == activeIdx);
+                }
+            }
         }
     }
 

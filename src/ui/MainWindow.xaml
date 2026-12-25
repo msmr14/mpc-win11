@@ -512,8 +512,8 @@
                         IsHitTestVisible="False" />
                 </Grid>
 
-                <!-- Inline compact timestamp + fixed-width active chapter (zero seekbar jitter) -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6" Margin="0,0,6,0">
+                <!-- Inline compact timestamp + fixed-width native clickable chapter picker (zero seekbar jitter, zero wasted gap) -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4" Margin="0,0,2,0">
                     <TextBlock
                         x:Name="TimeTextBlock"
                         Text="00:00 / 00:00"
@@ -521,16 +521,43 @@
                         Style="{StaticResource CaptionTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         VerticalAlignment="Center" />
-                    <TextBlock
-                        x:Name="CurrentChapterText"
-                        Text=""
+                    <Button
+                        x:Name="CurrentChapterButton"
                         Visibility="Collapsed"
-                        Width="160"
-                        MaxLines="1"
-                        TextTrimming="CharacterEllipsis"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                        VerticalAlignment="Center" />
+                        Width="168"
+                        Height="36"
+                        Padding="8,0,8,0"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Center"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Chapters">
+                        <Grid HorizontalAlignment="Stretch">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="CurrentChapterText"
+                                Grid.Column="0"
+                                Text=""
+                                MaxLines="1"
+                                TextTrimming="CharacterEllipsis"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                VerticalAlignment="Center" />
+                            <FontIcon
+                                Grid.Column="1"
+                                Glyph="&#xE70D;"
+                                FontSize="10"
+                                Margin="6,1,0,0"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                VerticalAlignment="Center" />
+                        </Grid>
+                        <Button.Flyout>
+                            <MenuFlyout x:Name="CurrentChapterMenuFlyout" Placement="TopEdgeAlignedRight" />
+                        </Button.Flyout>
+                    </Button>
                 </StackPanel>
 
                 <!-- Right: Tracks (Video/Audio/Subs) + Speed + Mute + compact Volume + Playlist + Fullscreen + Overflow Menu -->
