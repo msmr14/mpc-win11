@@ -611,7 +611,7 @@ class LlamaServerSession:
             "--host", "127.0.0.1",
             "--port", str(self.port),
             "-np", "1",
-            "-c", "4096",
+            "-c", "8192",
             "-fa", "on",
             "--jinja",
             "--reasoning", "off",
@@ -1342,26 +1342,245 @@ def translate_segments_live(segments, target_lang: str, ai_dir: Path, model_path
     return translated
 
 
-def _sample_segments_evenly(segments, max_items: int = 80, max_chars: int = 7500):
+def _probe_media_duration(media_path: Path | None) -> float:
+    if not media_path or not media_path.is_file():
+        return 0.0
+    try:
+        out = subprocess.check_output(
+            [
+                "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1", str(media_path),
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=10,
+        ).strip()
+        val = float(out)
+        return val if val > 0 else 0.0
+    except Exception:
+        return 0.0
+
+
+def _extract_best_embedded_subtitles(media_path: Path | None, target_lang: str, work_dir: Path | None):
+    """If the container already ships a full (non-forced) text subtitle track, extract it for typo-free chapter analysis."""
+    if not media_path or not media_path.is_file():
+        return None
+    try:
+        raw = subprocess.check_output(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "s",
+                "-show_entries", "stream=index,codec_name:stream_tags=language,title",
+                "-of", "json", str(media_path),
+            ],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=10,
+        )
+        data = json.loads(raw)
+        streams = data.get("streams", [])
+    except Exception:
+        return None
+
+    lang_aliases = {
+        "ru": {"ru", "rus", "russian"},
+        "en": {"en", "eng", "english"},
+        "uk": {"uk", "ukr", "ukrainian"},
+        "de": {"de", "deu", "ger", "german"},
+        "fr": {"fr", "fra", "fre", "french"},
+        "es": {"es", "spa", "spanish"},
+        "zh": {"zh", "zho", "chi", "chinese"},
+        "ja": {"ja", "jpn", "japanese"},
+    }
+    wanted = lang_aliases.get(target_lang, {target_lang})
+    text_codecs = {"subrip", "ass", "ssa", "webvtt", "mov_text"}
+    best = None
+    best_score = -1
+    for st in streams:
+        codec = str(st.get("codec_name", "")).lower()
+        if codec not in text_codecs:
+            continue
+        tags = st.get("tags", {}) or {}
+        title = str(tags.get("title", "")).lower()
+        lang = str(tags.get("language", "")).lower()
+        if "forced" in title or "sign" in title:
+            continue
+        score = 1
+        if lang in wanted:
+            score = 100
+        elif lang in lang_aliases["en"]:
+            score = 50
+        if "full" in title:
+            score += 5
+        if score > best_score:
+            best_score = score
+            best = st
+    if not best or best_score < 50:
+        return None
+    tmp_srt = (work_dir or media_path.parent) / f"._ch_src_{os.getpid()}.srt"
+    try:
+        subprocess.check_call(
+            ["ffmpeg", "-y", "-v", "error", "-i", str(media_path), "-map", f"0:{best['index']}", str(tmp_srt)],
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+        )
+        segs = parse_srt_file(tmp_srt)
+        # Filter out forum/credit spam single-line promos (< 0.1s or pure URLs)
+        clean = [s for s in segs if s[2].strip() and "http://" not in s[2] and "https://" not in s[2]]
+        if len(clean) >= 25:
+            _write_log("INFO", f"Using embedded text subtitle stream #{best['index']} ({best.get('tags', {}).get('language', '?')}, {len(clean)} lines) for chapter accuracy")
+            return clean
+    except Exception as exc:
+        _write_log("WARN", f"Embedded subtitle extract failed: {exc}")
+    finally:
+        try:
+            tmp_srt.unlink(missing_ok=True)
+        except Exception:
+            pass
+    return None
+
+
+def _detect_black_transitions(media_path: Path | None, duration_sec: float, first_speech: float):
+    """Ultra-fast keyframe-only blackdetect on opening/closing windows (~1.0-1.5s total)."""
+    if not media_path or not media_path.is_file() or duration_sec < 600:
+        return [], []
+    pat = re.compile(r"black_start:([\d.]+)\s+black_end:([\d.]+)\s+black_duration:([\d.]+)")
+
+    def _scan(ss: float, length: float):
+        cmd = ["ffmpeg", "-hide_banner", "-nostats", "-skip_frame", "nokey"]
+        if ss > 0:
+            cmd += ["-ss", f"{ss:.2f}"]
+        cmd += [
+            "-t", f"{length:.2f}", "-i", str(media_path),
+            "-map", "0:v:0", "-an", "-sn",
+            "-vf", "scale=160:-2,blackdetect=d=0.4:pix_th=0.10",
+            "-f", "null", "-",
+        ]
+        try:
+            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=20, errors="replace")
+            hits = []
+            for m in pat.finditer(res.stderr or ""):
+                st = ss + float(m.group(1))
+                en = ss + float(m.group(2))
+                dur = float(m.group(3))
+                hits.append((st, en, dur))
+            return hits
+        except Exception as exc:
+            _write_log("WARN", f"blackdetect scan failed: {exc}")
+            return []
+
+    intro_win = min(240.0, max(150.0, first_speech + 30.0))
+    intro_hits = _scan(0.0, intro_win)
+    outro_start = max(0.0, duration_sec - 300.0)
+    outro_hits = _scan(outro_start, duration_sec - outro_start)
+    return intro_hits, outro_hits
+
+
+def _build_scene_blocks(segments, duration_sec: float = 0.0, intro_end_hint: float = 0.0):
+    """Group dialogue lines into real scene blocks split on silence gaps (zero orphaned mid-sentence timestamps)."""
     if not segments:
         return []
-    sampled = segments
-    if len(segments) > max_items:
-        step = len(segments) / float(max_items)
-        sampled = [segments[int(i * step)] for i in range(max_items)]
-    budget_per_line = max(48, min(140, max_chars // max(1, len(sampled))))
-    lines = []
-    total_chars = 0
-    for st, _, txt in sampled:
-        short = re.sub(r"\s+", " ", txt).strip()
-        if len(short) > budget_per_line:
-            short = short[:budget_per_line].rsplit(" ", 1)[0] + "..."
-        line = f"[{fmt_hms(st)}] {short}"
-        if total_chars + len(line) + 1 > max_chars:
-            break
-        lines.append(line)
-        total_chars += len(line) + 1
-    return lines
+    clean_segs = []
+    for st, en, txt in segments:
+        t = re.sub(r"<[^>]+>", " ", txt)
+        t = re.sub(r"\s+", " ", t).strip()
+        # Strip HTML/forum credit watermarks and title cards often left in fan subs
+        low = t.lower()
+        if ("обсудить серию" in low or "на нашем форуме" in low or "переведено" in low or "озвучено" in low
+                or ("сезон" in low and "серия" in low and len(t) <= 60)):
+            continue
+        if t:
+            clean_segs.append((st, en, t))
+    if not clean_segs:
+        return []
+
+    # 1) Split on real silence gaps (>= 12s for long episodes/movies, >= 6s otherwise)
+    gap_thresh = 12.0 if (duration_sec >= 1200 or len(clean_segs) >= 250) else 6.0
+    blocks = []
+    cur = [clean_segs[0]]
+    cur_gap_before = clean_segs[0][0]
+    for prev, item in zip(clean_segs, clean_segs[1:]):
+        gap = item[0] - prev[1]
+        if gap < 0:
+            gap = item[0] - prev[0]
+        if gap >= gap_thresh:
+            blocks.append({"start": cur[0][0], "end": cur[-1][1], "gap_before": cur_gap_before, "segs": cur})
+            cur = [item]
+            cur_gap_before = gap
+        else:
+            cur.append(item)
+    blocks.append({"start": cur[0][0], "end": cur[-1][1], "gap_before": cur_gap_before, "segs": cur})
+
+    # 2) Recursively split overly long blocks (> 180s) at their largest internal gap >= 4.0s
+    #    so distinct back-to-back TV scenes (e.g. Castle Black -> Winterfell) get their own exact cut!
+    changed = True
+    while changed and len(blocks) < 40:
+        changed = False
+        new_blocks = []
+        for b in blocks:
+            segs = b["segs"]
+            if (b["end"] - b["start"]) > 180.0 and len(segs) >= 12:
+                best_i = -1
+                best_gap = 0.0
+                for i in range(4, len(segs) - 4):
+                    g = segs[i][0] - segs[i - 1][1]
+                    if g > best_gap:
+                        best_gap = g
+                        best_i = i
+                if best_i > 0 and best_gap >= 4.0:
+                    left = segs[:best_i]
+                    right = segs[best_i:]
+                    new_blocks.append({"start": left[0][0], "end": left[-1][1], "gap_before": b["gap_before"], "segs": left})
+                    new_blocks.append({"start": right[0][0], "end": right[-1][1], "gap_before": best_gap, "segs": right})
+                    changed = True
+                    continue
+            new_blocks.append(b)
+        blocks = new_blocks
+
+    # 3) Absorb tiny 1-2 line interjections (< 8s) into the nearest neighbor so we get clean, cohesive scenes
+    merged = []
+    for b in blocks:
+        b_dur = b["end"] - b["start"]
+        if merged and len(b["segs"]) <= 2 and b_dur < 8.0 and (b["start"] - merged[-1]["end"]) < 60.0:
+            merged[-1]["end"] = b["end"]
+            merged[-1]["segs"].extend(b["segs"])
+        else:
+            merged.append(b)
+    blocks = merged
+
+    # Target an ideal chapter count proportional to video length (~1 chapter per 3.5-4 min for long shows, 6-14 total)
+    if duration_sec >= 600:
+        max_blocks = max(10, min(14, int(round(duration_sec / 215.0))))
+    else:
+        max_blocks = 12
+    while len(blocks) > max_blocks:
+        # Merge the two adjacent blocks separated by the smallest silence gap (never losing real long scene cuts!)
+        min_idx = min(range(1, len(blocks)), key=lambda i: blocks[i]["gap_before"])
+        blocks[min_idx - 1]["end"] = blocks[min_idx]["end"]
+        blocks[min_idx - 1]["segs"].extend(blocks[min_idx]["segs"])
+        del blocks[min_idx]
+
+    # Attach readable sequential IDs & compact key text preserving start + middle + end lines
+    result = []
+    per_block_budget = max(180, min(360, 12000 // max(1, len(blocks))))
+    for i, b in enumerate(blocks, start=1):
+        segs = b["segs"]
+        # Pick representative lines: first 4, middle 2, last 2 (deduplicated in order)
+        idxs = list(dict.fromkeys(
+            list(range(min(4, len(segs))))
+            + ([len(segs) // 2, min(len(segs) - 1, len(segs) // 2 + 1)] if len(segs) > 7 else [])
+            + list(range(max(0, len(segs) - 2), len(segs)))
+        ))
+        joined = " | ".join(segs[j][2] for j in idxs)
+        if len(joined) > per_block_budget:
+            joined = joined[:per_block_budget].rsplit(" ", 1)[0] + "..."
+        result.append({
+            "id": f"B{i:02d}",
+            "start": b["start"],
+            "end": b["end"],
+            "text": joined,
+            "silent": False,
+        })
+    return result
 
 
 def _parse_hms_to_sec(h_or_m: str, m_or_s: str, s_opt: str | None) -> int:
@@ -1370,11 +1589,17 @@ def _parse_hms_to_sec(h_or_m: str, m_or_s: str, s_opt: str | None) -> int:
     return int(h_or_m) * 60 + int(m_or_s)
 
 
-def _parse_chapters_and_skips(raw: str, max_video_sec: float = 0.0):
+def _parse_chapters_and_skips(raw: str, max_video_sec: float = 0.0, scene_blocks: list | None = None):
+    block_map = {b["id"].upper(): int(round(b["start"])) for b in (scene_blocks or [])}
+    block_starts = sorted(set(int(round(b["start"])) for b in (scene_blocks or []) if not b.get("silent")))
     chapters = []
     seen_sec = set()
     skips = []
-    ch_pat = re.compile(
+    ch_block_pat = re.compile(
+        r"^\s*(?:CHAPTER\s+|[-*\u2022]\s*)?(B\d{2,3})\s*(?:[-:\|]\s*)?(.+)$",
+        re.IGNORECASE,
+    )
+    ch_time_pat = re.compile(
         r"^\s*(?:CHAPTER\s+|[-*\u2022]\s*|\d+[\.\)]\s*)?\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*(?:[-:\|]\s*)?(.+)$",
         re.IGNORECASE,
     )
@@ -1382,6 +1607,8 @@ def _parse_chapters_and_skips(raw: str, max_video_sec: float = 0.0):
         r"^\s*SKIP\s+(INTRO|SPONSOR|OUTRO|RECAP)\s+\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*[-to]+\s*\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*$",
         re.IGNORECASE,
     )
+    min_spacing = 45 if max_video_sec >= 600 else 20
+
     for line in raw.splitlines():
         s = line.strip()
         if not s:
@@ -1392,22 +1619,45 @@ def _parse_chapters_and_skips(raw: str, max_video_sec: float = 0.0):
             st_sec = _parse_hms_to_sec(sm.group(2), sm.group(3), sm.group(4))
             en_sec = _parse_hms_to_sec(sm.group(5), sm.group(6), sm.group(7))
             dur = en_sec - st_sec
-            if st_sec >= 0 and 8 <= dur <= 600 and (max_video_sec <= 0 or en_sec <= max_video_sec + 5):
+            if st_sec >= 0 and 15 <= dur <= 300 and (max_video_sec <= 0 or en_sec <= max_video_sec + 5):
                 skips.append((st_sec, en_sec, kind))
             continue
         if s.upper().startswith("SKIP "):
             continue
-        m = ch_pat.match(s)
+        bm = ch_block_pat.match(s)
+        if bm and bm.group(1).upper() in block_map:
+            sec = block_map[bm.group(1).upper()]
+            title = bm.group(2).strip(" -|:\t\"'")
+            if title.upper() in {"SAME", "CONTINUE", "CONT", "ПРОДОЛЖЕНИЕ"} or title.startswith("="):
+                continue
+            if title and sec >= 0 and sec not in seen_sec:
+                seen_sec.add(sec)
+                chapters.append((sec, title))
+            continue
+        m = ch_time_pat.match(s)
         if not m:
             continue
         sec = _parse_hms_to_sec(m.group(1), m.group(2), m.group(3))
-        title = m.group(4).strip(" -|:\t")
-        if title and sec >= 0 and sec not in seen_sec and (max_video_sec <= 0 or sec <= max_video_sec + 5):
-            seen_sec.add(sec)
-            chapters.append((sec, title))
+        title = m.group(4).strip(" -|:\t\"'")
+        if title and sec >= 0 and (max_video_sec <= 0 or sec <= max_video_sec + 5):
+            # Snap freeform timestamp to the closest real scene-block start within +-45s
+            if block_starts:
+                nearest = min(block_starts, key=lambda bs: abs(bs - sec))
+                if abs(nearest - sec) <= 45:
+                    sec = nearest
+            if sec not in seen_sec:
+                seen_sec.add(sec)
+                chapters.append((sec, title))
+
     chapters.sort(key=lambda x: x[0])
+    # Enforce minimum spacing so consecutive micro-segments never clutter the seekbar
+    filtered_chapters = []
+    for sec, title in chapters:
+        if filtered_chapters and (sec - filtered_chapters[-1][0]) < min_spacing:
+            continue
+        filtered_chapters.append((sec, title))
+
     skips.sort(key=lambda x: x[0])
-    # Deduplicate overlapping skips of same kind
     merged_skips = []
     for st_sec, en_sec, kind in skips:
         if merged_skips and merged_skips[-1][2] == kind and st_sec <= merged_skips[-1][1] + 5:
@@ -1415,36 +1665,105 @@ def _parse_chapters_and_skips(raw: str, max_video_sec: float = 0.0):
             merged_skips[-1] = (prev_st, max(prev_en, en_sec), kind)
         else:
             merged_skips.append((st_sec, en_sec, kind))
-    return chapters, merged_skips
+    return filtered_chapters, merged_skips
 
 
-def generate_chapters_fast(segments, target_lang: str, ai_dir: Path, model_path: Path, device: str):
+def generate_chapters_fast(segments, target_lang: str, ai_dir: Path, model_path: Path, device: str,
+                           media_path: Path | None = None, cache_dir: Path | None = None):
     lang_name = LANG_NAMES.get(target_lang, target_lang)
-    emit("PROGRESS", f"88|Generating AI chapters & skip markers (Qwen3.5-4B, {'CPU' if device == 'cpu' else 'CUDA+MTP'})...")
-    lines = _sample_segments_evenly(segments, max_items=110, max_chars=9500)
-    sample = "\n".join(lines)
-    max_video_sec = max((en for _, en, _ in segments), default=0.0)
-    _write_log("INFO", f"Chapters+Skips prompt: {len(lines)} lines, {len(sample)} chars (from {len(segments)} total segments)")
+    emit("PROGRESS", f"88|Analyzing scenes & generating chapters (Qwen3.5-4B, {'CPU' if device == 'cpu' else 'CUDA+MTP'})...")
+
+    duration_sec = _probe_media_duration(media_path)
+    embedded = _extract_best_embedded_subtitles(media_path, target_lang, cache_dir)
+    ch_segments = embedded if embedded else segments
+    max_video_sec = max(duration_sec, max((en for _, en, _ in ch_segments), default=0.0))
+
+    first_speech = ch_segments[0][0] if ch_segments else 0.0
+    intro_blacks, outro_blacks = _detect_black_transitions(media_path, max_video_sec, first_speech)
+
+    # Pick exact black-fade intro end (longest black >= 2s between 45s and first_speech+15s)
+    detected_intro_end = 0.0
+    for st, en, dur in intro_blacks:
+        if st >= 45.0 and en <= max(first_speech + 20.0, 210.0) and dur >= 2.0:
+            if en > detected_intro_end:
+                detected_intro_end = st  # stop right when credits fade to black
+
+    # Pick exact black-fade outro start (longest black >= 5s in last 200s)
+    detected_outro_start = 0.0
+    best_outro_dur = 0.0
+    for st, en, dur in outro_blacks:
+        if st >= max_video_sec - 200.0 and st >= ch_segments[-1][1] - 10.0 and dur >= 4.0:
+            if dur > best_outro_dur:
+                best_outro_dur = dur
+                detected_outro_start = st
+
+    scene_blocks = _build_scene_blocks(ch_segments, duration_sec=max_video_sec, intro_end_hint=detected_intro_end)
+    block_lines = [
+        f"[{b['id']} | {fmt_hms(b['start'])}-{fmt_hms(b['end'])}] {b['text']}"
+        for b in scene_blocks
+    ]
+    sample = "\n".join(block_lines)
+
+    hints = []
+    if max_video_sec > 0:
+        hints.append(f"Total video duration: {fmt_hms(max_video_sec)}.")
+    if detected_intro_end >= 45.0:
+        hints.append(f"Visual black fade detected near end of opening sequence at {fmt_hms(detected_intro_end)}.")
+    if detected_outro_start > 0:
+        hints.append(f"Visual black fade into end credits detected at {fmt_hms(detected_outro_start)}.")
+    hints_text = ("\n".join(hints) + "\n") if hints else ""
+
+    _write_log(
+        "INFO",
+        f"Chapters+Skips: {len(scene_blocks)} scene blocks, {len(sample)} chars, dur={fmt_hms(max_video_sec)}, "
+        f"intro_fade={fmt_hms(detected_intro_end)}, outro_fade={fmt_hms(detected_outro_start)}, src={'embedded' if embedded else 'asr'}",
+    )
+
     prompt = (
-        f"Analyze this timestamped video transcript and output TWO things:\n"
-        f"1) 6 to 12 major topic shift chapters covering the entire video from start to finish.\n"
-        f"   Exact format: CHAPTER HH:MM:SS Short Topic Title\n"
-        f"   - Write each title in {lang_name}, 2 to 6 words, summarizing the topic.\n"
-        f"   - DO NOT copy or quote sentences from the transcript.\n"
-        f"2) Any clearly identifiable skippable segments (only when genuinely present, never invent):\n"
-        f"   Exact format: SKIP INTRO HH:MM:SS-HH:MM:SS\n"
-        f"   or: SKIP SPONSOR HH:MM:SS-HH:MM:SS\n"
-        f"   or: SKIP OUTRO HH:MM:SS-HH:MM:SS\n"
-        f"   or: SKIP RECAP HH:MM:SS-HH:MM:SS\n"
-        f"Output ONLY CHAPTER and SKIP lines. No markdown, no numbering, no intro or outro.\n\n{sample}"
+        f"Write ONE concise chapter title for EVERY sequential scene block below ({scene_blocks[0]['id']} to {scene_blocks[-1]['id']}).\n"
+        f"{hints_text}"
+        f"Rules:\n"
+        f"1) Output EXACTLY ONE line per block in order: Bxx Short Title\n"
+        f"2) Write every title in {lang_name}, 2 to 5 words.\n"
+        f"3) Summarize ONLY what is explicitly stated in THAT block's dialogue lines.\n"
+        f"4) NEVER copy placeholder words, and NEVER invent plot events or names not written in that block.\n"
+        f"5) Optionally append SKIP lines ONLY for real intro/outro/recap/sponsor segments:\n"
+        f"   SKIP INTRO HH:MM:SS-HH:MM:SS\n"
+        f"   SKIP OUTRO HH:MM:SS-HH:MM:SS\n"
+        f"   SKIP RECAP HH:MM:SS-HH:MM:SS\n"
+        f"   SKIP SPONSOR HH:MM:SS-HH:MM:SS\n"
+        f"Output ONLY Bxx lines and optional SKIP lines. No markdown, no explanations.\n\n{sample}"
     )
 
     def _run(srv: LlamaServerSession, _backend_key: str):
-        raw, _ = srv.complete(prompt, max_tokens=800, temperature=0.2)
-        _write_log("INFO", f"Raw chapters+skips output ({len(raw)} chars): {raw[:700]}")
-        return _parse_chapters_and_skips(raw, max_video_sec=max_video_sec)
+        raw, _ = srv.complete(prompt, max_tokens=800, temperature=0.0)
+        _write_log("INFO", f"Raw chapters+skips output ({len(raw)} chars): {raw[:1600]}")
+        return _parse_chapters_and_skips(raw, max_video_sec=max_video_sec, scene_blocks=scene_blocks)
 
     chapters, skips = run_llama_with_fallback(ai_dir, device, model_path, _run, use_mtp=True)
+
+    # Guardrail: clamp AI INTRO skip to visual fade end so silent post-intro scenes are never skipped
+    if detected_intro_end >= 45.0:
+        fixed_skips = []
+        has_intro = False
+        for st_s, en_s, kind in skips:
+            if kind == "INTRO":
+                has_intro = True
+                if st_s <= 15 and en_s > detected_intro_end + 15:
+                    fixed_skips.append((0, int(round(detected_intro_end)), "INTRO"))
+                else:
+                    fixed_skips.append((st_s, en_s, kind))
+            else:
+                fixed_skips.append((st_s, en_s, kind))
+        if not has_intro:
+            fixed_skips.insert(0, (0, int(round(detected_intro_end)), "INTRO"))
+        skips = fixed_skips
+
+    if detected_outro_start > 0 and max_video_sec - detected_outro_start >= 25.0:
+        has_outro = any(k == "OUTRO" for _, _, k in skips)
+        if not has_outro:
+            skips.append((int(round(detected_outro_start)), int(round(max_video_sec)), "OUTRO"))
+
     if not chapters:
         emit("WARN", "No chapters could be parsed from Qwen3.5-4B output (see ai_pipeline.log)")
     return chapters, skips
@@ -1615,7 +1934,10 @@ def main():
 
     if args.chapters:
         qwen_model = ensure_gguf(ai_dir, QWEN_URLS, "Qwen3.5-4B Q4_K_M")
-        chapters, skips = generate_chapters_fast(segments, target_lang, ai_dir, qwen_model, args.device)
+        chapters, skips = generate_chapters_fast(
+            segments, target_lang, ai_dir, qwen_model, args.device,
+            media_path=media_path, cache_dir=cache_dir,
+        )
         if chapters:
             ch_path = (
                 media_path.with_name(f"{media_path.stem}.ai.chapters.txt")
