@@ -13,13 +13,13 @@
             <ResourceDictionary>
                 <ResourceDictionary.ThemeDictionaries>
                     <ResourceDictionary x:Key="Default">
-                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#202020" TintOpacity="0.45" TintLuminosityOpacity="0.52" FallbackColor="#242424" Opacity="0.78" />
+                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#202020" TintOpacity="0.60" TintLuminosityOpacity="0.68" FallbackColor="#242424" Opacity="0.90" />
                     </ResourceDictionary>
                     <ResourceDictionary x:Key="Dark">
-                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#202020" TintOpacity="0.45" TintLuminosityOpacity="0.52" FallbackColor="#242424" Opacity="0.78" />
+                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#202020" TintOpacity="0.60" TintLuminosityOpacity="0.68" FallbackColor="#242424" Opacity="0.90" />
                     </ResourceDictionary>
                     <ResourceDictionary x:Key="Light">
-                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#F9F9F9" TintOpacity="0.48" TintLuminosityOpacity="0.60" FallbackColor="#F5F5F5" Opacity="0.80" />
+                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#F9F9F9" TintOpacity="0.62" TintLuminosityOpacity="0.72" FallbackColor="#F5F5F5" Opacity="0.92" />
                     </ResourceDictionary>
                 </ResourceDictionary.ThemeDictionaries>
             </ResourceDictionary>
