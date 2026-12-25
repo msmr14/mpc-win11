@@ -179,9 +179,9 @@ jobs:
             {
               printf '\n---\n'
               printf '### Integrity & Install Notes\n'
-              printf '- **SHA256** (`MpcWin11-%s-win-x64.zip`): `%s`\n' "$TAG" "$SHA"
-              printf '- **Runtime**: Self-contained (Windows App SDK + app-local VC++ 2022 CRT + generic x64 `libmpv-2.dll`).\n'
-              printf '- **Code Signing**: Free code signing requested from [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Until approved, Windows SmartScreen may prompt on first launch; verify the SHA256 above and click **More info -> Run anyway**.\n'
+              printf -- '- **SHA256** (`MpcWin11-%s-win-x64.zip`): `%s`\n' "$TAG" "$SHA"
+              printf -- '- **Runtime**: Self-contained (Windows App SDK + app-local VC++ 2022 CRT + generic x64 `libmpv-2.dll`).\n'
+              printf -- '- **Code Signing**: Free code signing requested from [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Until approved, Windows SmartScreen may prompt on first launch; verify the SHA256 above and click **More info -> Run anyway**.\n'
             } >> "$OUT"
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
