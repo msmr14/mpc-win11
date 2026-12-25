@@ -1364,50 +1364,90 @@ def _sample_segments_evenly(segments, max_items: int = 80, max_chars: int = 7500
     return lines
 
 
-def _parse_chapters_output(raw: str):
+def _parse_hms_to_sec(h_or_m: str, m_or_s: str, s_opt: str | None) -> int:
+    if s_opt is not None:
+        return int(h_or_m) * 3600 + int(m_or_s) * 60 + int(s_opt)
+    return int(h_or_m) * 60 + int(m_or_s)
+
+
+def _parse_chapters_and_skips(raw: str, max_video_sec: float = 0.0):
     chapters = []
     seen_sec = set()
-    pat = re.compile(r"^\s*(?:[-*\u2022]\s*|\d+[\.\)]\s*)?\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*(?:[-:\|]\s*)?(.+)$")
+    skips = []
+    ch_pat = re.compile(
+        r"^\s*(?:CHAPTER\s+|[-*\u2022]\s*|\d+[\.\)]\s*)?\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*(?:[-:\|]\s*)?(.+)$",
+        re.IGNORECASE,
+    )
+    skip_pat = re.compile(
+        r"^\s*SKIP\s+(INTRO|SPONSOR|OUTRO|RECAP)\s+\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*[-to]+\s*\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?\s*$",
+        re.IGNORECASE,
+    )
     for line in raw.splitlines():
-        m = pat.match(line.strip())
+        s = line.strip()
+        if not s:
+            continue
+        sm = skip_pat.match(s)
+        if sm:
+            kind = sm.group(1).upper()
+            st_sec = _parse_hms_to_sec(sm.group(2), sm.group(3), sm.group(4))
+            en_sec = _parse_hms_to_sec(sm.group(5), sm.group(6), sm.group(7))
+            dur = en_sec - st_sec
+            if st_sec >= 0 and 8 <= dur <= 600 and (max_video_sec <= 0 or en_sec <= max_video_sec + 5):
+                skips.append((st_sec, en_sec, kind))
+            continue
+        if s.upper().startswith("SKIP "):
+            continue
+        m = ch_pat.match(s)
         if not m:
             continue
-        if m.group(3) is not None:
-            sec = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
-        else:
-            sec = int(m.group(1)) * 60 + int(m.group(2))
+        sec = _parse_hms_to_sec(m.group(1), m.group(2), m.group(3))
         title = m.group(4).strip(" -|:\t")
-        if title and sec >= 0 and sec not in seen_sec:
+        if title and sec >= 0 and sec not in seen_sec and (max_video_sec <= 0 or sec <= max_video_sec + 5):
             seen_sec.add(sec)
             chapters.append((sec, title))
-    return sorted(chapters, key=lambda x: x[0])
+    chapters.sort(key=lambda x: x[0])
+    skips.sort(key=lambda x: x[0])
+    # Deduplicate overlapping skips of same kind
+    merged_skips = []
+    for st_sec, en_sec, kind in skips:
+        if merged_skips and merged_skips[-1][2] == kind and st_sec <= merged_skips[-1][1] + 5:
+            prev_st, prev_en, _ = merged_skips[-1]
+            merged_skips[-1] = (prev_st, max(prev_en, en_sec), kind)
+        else:
+            merged_skips.append((st_sec, en_sec, kind))
+    return chapters, merged_skips
 
 
 def generate_chapters_fast(segments, target_lang: str, ai_dir: Path, model_path: Path, device: str):
     lang_name = LANG_NAMES.get(target_lang, target_lang)
-    emit("PROGRESS", f"88|Generating AI chapters / timecodes (Qwen3.5-4B, {'CPU' if device == 'cpu' else 'CUDA+MTP'})...")
-    lines = _sample_segments_evenly(segments, max_items=80, max_chars=7500)
+    emit("PROGRESS", f"88|Generating AI chapters & skip markers (Qwen3.5-4B, {'CPU' if device == 'cpu' else 'CUDA+MTP'})...")
+    lines = _sample_segments_evenly(segments, max_items=110, max_chars=9500)
     sample = "\n".join(lines)
-    _write_log("INFO", f"Chapters prompt: {len(lines)} lines, {len(sample)} chars (from {len(segments)} total segments)")
+    max_video_sec = max((en for _, en, _ in segments), default=0.0)
+    _write_log("INFO", f"Chapters+Skips prompt: {len(lines)} lines, {len(sample)} chars (from {len(segments)} total segments)")
     prompt = (
-        f"You create YouTube chapter titles. From this timestamped transcript, identify 6 to 12 major topic shifts "
-        f"covering the entire video from start to finish.\n"
-        f"Rules:\n"
-        f"- Write each title in {lang_name}, 2 to 6 words, summarizing the topic.\n"
-        f"- DO NOT copy or quote sentences from the transcript.\n"
-        f"- Output ONLY lines in format: HH:MM:SS Short Topic Title\n"
-        f"- No markdown, no numbering, no intro or outro.\n\n{sample}"
+        f"Analyze this timestamped video transcript and output TWO things:\n"
+        f"1) 6 to 12 major topic shift chapters covering the entire video from start to finish.\n"
+        f"   Exact format: CHAPTER HH:MM:SS Short Topic Title\n"
+        f"   - Write each title in {lang_name}, 2 to 6 words, summarizing the topic.\n"
+        f"   - DO NOT copy or quote sentences from the transcript.\n"
+        f"2) Any clearly identifiable skippable segments (only when genuinely present, never invent):\n"
+        f"   Exact format: SKIP INTRO HH:MM:SS-HH:MM:SS\n"
+        f"   or: SKIP SPONSOR HH:MM:SS-HH:MM:SS\n"
+        f"   or: SKIP OUTRO HH:MM:SS-HH:MM:SS\n"
+        f"   or: SKIP RECAP HH:MM:SS-HH:MM:SS\n"
+        f"Output ONLY CHAPTER and SKIP lines. No markdown, no numbering, no intro or outro.\n\n{sample}"
     )
 
     def _run(srv: LlamaServerSession, _backend_key: str):
-        raw, _ = srv.complete(prompt, max_tokens=640, temperature=0.2)
-        _write_log("INFO", f"Raw chapters output ({len(raw)} chars): {raw[:500]}")
-        return _parse_chapters_output(raw)
+        raw, _ = srv.complete(prompt, max_tokens=800, temperature=0.2)
+        _write_log("INFO", f"Raw chapters+skips output ({len(raw)} chars): {raw[:700]}")
+        return _parse_chapters_and_skips(raw, max_video_sec=max_video_sec)
 
-    chapters = run_llama_with_fallback(ai_dir, device, model_path, _run, use_mtp=True)
+    chapters, skips = run_llama_with_fallback(ai_dir, device, model_path, _run, use_mtp=True)
     if not chapters:
         emit("WARN", "No chapters could be parsed from Qwen3.5-4B output (see ai_pipeline.log)")
-    return chapters
+    return chapters, skips
 
 
 def detect_text_language(segments) -> str:
@@ -1575,7 +1615,7 @@ def main():
 
     if args.chapters:
         qwen_model = ensure_gguf(ai_dir, QWEN_URLS, "Qwen3.5-4B Q4_K_M")
-        chapters = generate_chapters_fast(segments, target_lang, ai_dir, qwen_model, args.device)
+        chapters, skips = generate_chapters_fast(segments, target_lang, ai_dir, qwen_model, args.device)
         if chapters:
             ch_path = (
                 media_path.with_name(f"{media_path.stem}.ai.chapters.txt")
@@ -1588,6 +1628,18 @@ def main():
             emit("CHAPTERS", str(ch_path))
             for sec, title in chapters:
                 emit("CHAPTER", f"{sec}|{title}")
+        if skips:
+            sk_path = (
+                media_path.with_name(f"{media_path.stem}.ai.skips.txt")
+                if save_beside
+                else (cache_dir / "skips.ai.txt")
+            )
+            sk_tmp = sk_path.with_name(sk_path.name + f".{os.getpid()}.tmp")
+            sk_tmp.write_text("\n".join(f"{st} {en} {kind}" for st, en, kind in skips) + "\n", encoding="utf-8")
+            atomic_replace(sk_tmp, sk_path)
+            emit("SKIPS", str(sk_path))
+            for st, en, kind in skips:
+                emit("SKIP", f"{st}|{en}|{kind}")
 
     emit("PROGRESS", "100|Done")
 

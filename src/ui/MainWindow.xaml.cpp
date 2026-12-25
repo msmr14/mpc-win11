@@ -176,6 +176,7 @@ namespace winrt::MpcWin11::implementation
         TransportDock().Translation(float3{ 0.0f, 0.0f, 24.0f });
         StatsOverlayCard().Translation(float3{ 0.0f, 0.0f, 16.0f });
         SeekHoverCard().Translation(float3{ 0.0f, 0.0f, 16.0f });
+        SkipSegmentButton().Translation(float3{ 0.0f, 0.0f, 20.0f });
         if (auto statusCard = StatusBarGrid().Children().Size() > 0 ? StatusBarGrid().Children().GetAt(0).try_as<UIElement>() : nullptr)
         {
             statusCard.Translation(float3{ 0.0f, 0.0f, 24.0f });
@@ -1653,6 +1654,7 @@ namespace winrt::MpcWin11::implementation
         double bMargin = static_cast<double>(std::clamp(settings.DockBottomMargin, 0, 48));
         TransportDock().Margin(Thickness{ hMargin, 0.0, hMargin, bMargin });
         TransportDock().MaxWidth(settings.DockFullWidth ? std::numeric_limits<double>::infinity() : 1160.0);
+        SkipSegmentButton().Margin(Thickness{ 0.0, 0.0, hMargin, bMargin + 62.0 });
 
         // Apply native ThemeMode (0=System, 1=Dark, 2=Light)
         if (settings.ThemeMode == 1) RootGrid().RequestedTheme(ElementTheme::Dark);
@@ -2082,6 +2084,9 @@ namespace winrt::MpcWin11::implementation
         m_videoHeight = 0;
         m_autoFittedForCurrentMedia = false;
         m_lastFittedAspect = 0.0;
+        m_skipSegments.clear();
+        m_activeSkipIdx = -1;
+        SkipSegmentButton().Visibility(Visibility::Collapsed);
         m_hasPlaybackPosition = false;
         m_autoSaveTick = 0;
 
@@ -2098,6 +2103,9 @@ namespace winrt::MpcWin11::implementation
         std::wstring title = p.has_filename() ? p.filename().wstring() : uriOrPath;
         m_chapters.clear();
         m_externalChapters.clear();
+        m_skipSegments.clear();
+        m_activeSkipIdx = -1;
+        SkipSegmentButton().Visibility(Visibility::Collapsed);
         m_lastSliderMax = 0.0;
         m_lastDisplayedTimeSec = -1;
         m_lastDisplayedDurSec = -1;
@@ -2110,6 +2118,7 @@ namespace winrt::MpcWin11::implementation
         if (uriOrPath.find(L"://") == std::wstring::npos)
         {
             LoadSidecarChapters(uriOrPath);
+            LoadSidecarSkips(uriOrPath);
         }
         UpdateTitleBarText();
         UpdateSmtcMetadata(title);
@@ -2442,6 +2451,7 @@ namespace winrt::MpcWin11::implementation
             RenderChapterMarkers();
         }
         UpdateCurrentChapterLabel(seconds);
+        UpdateSkipButtonForPosition(seconds);
         const uint64_t tbNow = GetTickCount64();
         const int32_t tbPct = duration > 0.0 ? static_cast<int32_t>(std::clamp(seconds / duration, 0.0, 1.0) * 100.0) : -1;
         if (tbPct != m_lastTaskbarPct && (tbNow - m_lastTaskbarTickMs) >= 250)
@@ -2847,6 +2857,140 @@ namespace winrt::MpcWin11::implementation
             CurrentChapterText().Visibility(Visibility::Visible);
             ToolTipService::SetToolTip(CurrentChapterText(), box_value(hstring{ active }));
         }
+    }
+
+    void MainWindow::LoadSidecarSkips(std::wstring const& mediaPath)
+    {
+        std::error_code ec;
+        std::filesystem::path base{ mediaPath };
+        std::filesystem::path found;
+        std::filesystem::path beside = base.parent_path() / (base.stem().wstring() + L".ai.skips.txt");
+        if (std::filesystem::is_regular_file(beside, ec))
+        {
+            found = beside;
+        }
+        else
+        {
+            std::filesystem::path cached = GetAiMediaCacheDirectory(mediaPath) / L"skips.ai.txt";
+            if (std::filesystem::is_regular_file(cached, ec))
+            {
+                found = cached;
+            }
+        }
+        if (found.empty()) return;
+
+        HANDLE h = CreateFileW(found.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return;
+        LARGE_INTEGER sz{};
+        std::string raw;
+        if (GetFileSizeEx(h, &sz) && sz.QuadPart > 0 && sz.QuadPart < 512 * 1024)
+        {
+            raw.resize(static_cast<size_t>(sz.QuadPart));
+            DWORD got = 0;
+            ReadFile(h, raw.data(), static_cast<DWORD>(raw.size()), &got, nullptr);
+            raw.resize(got);
+        }
+        CloseHandle(h);
+        if (raw.empty()) return;
+
+        std::vector<SkipSegment> parsed;
+        size_t pos = 0;
+        while (pos < raw.size())
+        {
+            size_t nl = raw.find('\n', pos);
+            std::string line = (nl == std::string::npos) ? raw.substr(pos) : raw.substr(pos, nl - pos);
+            pos = (nl == std::string::npos) ? raw.size() : nl + 1;
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+            if (line.empty()) continue;
+
+            std::istringstream iss(line);
+            double st = 0.0;
+            double en = 0.0;
+            std::string kindA;
+            if ((iss >> st >> en >> kindA) && std::isfinite(st) && std::isfinite(en) && st >= 0.0 && (en - st) >= 5.0)
+            {
+                std::wstring kindW;
+                for (unsigned char ch : kindA) kindW.push_back(static_cast<wchar_t>(std::toupper(ch)));
+                parsed.push_back(SkipSegment{ st, en, std::move(kindW) });
+            }
+        }
+        if (!parsed.empty())
+        {
+            m_skipSegments = std::move(parsed);
+            m_activeSkipIdx = -1;
+            UpdateSkipButtonForPosition(m_lastPositionSeconds);
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Info, "Skips", L"Auto-loaded " + std::to_wstring(m_skipSegments.size()) + L" skip segments from " + found.filename().wstring());
+        }
+    }
+
+    void MainWindow::UpdateSkipButtonForPosition(double seconds)
+    {
+        if (m_skipSegments.empty() || m_isClosing)
+        {
+            if (m_activeSkipIdx != -1)
+            {
+                m_activeSkipIdx = -1;
+                SkipSegmentButton().Visibility(Visibility::Collapsed);
+            }
+            return;
+        }
+        int32_t foundIdx = -1;
+        for (int32_t i = 0; i < static_cast<int32_t>(m_skipSegments.size()); ++i)
+        {
+            auto const& seg = m_skipSegments[static_cast<size_t>(i)];
+            if (seconds >= seg.StartSeconds && seconds < seg.EndSeconds - 1.5)
+            {
+                foundIdx = i;
+                break;
+            }
+        }
+        if (foundIdx == m_activeSkipIdx)
+        {
+            return;
+        }
+        m_activeSkipIdx = foundIdx;
+        if (foundIdx < 0)
+        {
+            SkipSegmentButton().Visibility(Visibility::Collapsed);
+            return;
+        }
+        auto const& seg = m_skipSegments[static_cast<size_t>(foundIdx)];
+        const char* key = "skip_intro";
+        if (seg.Kind == L"SPONSOR") key = "skip_sponsor";
+        else if (seg.Kind == L"OUTRO") key = "skip_outro";
+        else if (seg.Kind == L"RECAP") key = "skip_recap";
+        SkipSegmentText().Text(hstring{ ::MpcWin11::Core::L10n(key) });
+
+        double dockH = TransportDock().ActualHeight();
+        double dockBottom = TransportDock().Margin().Bottom;
+        double hMargin = TransportDock().Margin().Right;
+        double bottomOffset = (dockH > 10.0 ? dockH : 52.0) + dockBottom + 10.0;
+        SkipSegmentButton().Margin(Thickness{ 0.0, 0.0, hMargin, bottomOffset });
+        SkipSegmentButton().Visibility(Visibility::Visible);
+    }
+
+    void MainWindow::SkipSegment_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (m_activeSkipIdx < 0 || static_cast<size_t>(m_activeSkipIdx) >= m_skipSegments.size())
+        {
+            return;
+        }
+        const double target = m_skipSegments[static_cast<size_t>(m_activeSkipIdx)].EndSeconds;
+        m_activeSkipIdx = -1;
+        SkipSegmentButton().Visibility(Visibility::Collapsed);
+        if (m_useNativeMediaPlayer && m_mediaPlayer)
+        {
+            m_mediaPlayer.PlaybackSession().Position(
+                winrt::Windows::Foundation::TimeSpan{ static_cast<int64_t>(target * 10000000.0) });
+        }
+        else if (m_backend)
+        {
+            m_backend->Seek(target, !m_settingsStore.Data().FastSeekKeyframes);
+            BeginPendingSeek(target);
+        }
+        m_lastPositionSeconds = target;
+        UpdatePositionUi(target, m_durationSeconds);
+        ResetAutoHideTimer();
     }
 
     void MainWindow::SeekBarContainer_SizeChanged(IInspectable const&, SizeChangedEventArgs const&)
@@ -3597,6 +3741,9 @@ namespace winrt::MpcWin11::implementation
         m_videoHeight = 0;
         m_autoFittedForCurrentMedia = false;
         m_lastFittedAspect = 0.0;
+        m_skipSegments.clear();
+        m_activeSkipIdx = -1;
+        SkipSegmentButton().Visibility(Visibility::Collapsed);
         m_hasPlaybackPosition = false;
         if (m_useNativeMediaPlayer && m_mediaPlayer)
         {
@@ -4406,6 +4553,7 @@ namespace winrt::MpcWin11::implementation
             char chunk[8192];
             DWORD bytesRead = 0;
             std::vector<::MpcWin11::Playback::ChapterInfo> aiChapters;
+            std::vector<SkipSegment> aiSkips;
             std::wstring lastSubtitle;
             std::wstring loadedLiveSub;
             std::wstring lastTranscript;
@@ -4501,6 +4649,28 @@ namespace winrt::MpcWin11::implementation
                         }
                     }
                 }
+                else if (line.rfind("SKIP:", 0) == 0)
+                {
+                    auto p1 = line.find('|', 5);
+                    auto p2 = (p1 != std::string::npos) ? line.find('|', p1 + 1) : std::string::npos;
+                    if (p1 != std::string::npos && p2 != std::string::npos)
+                    {
+                        try
+                        {
+                            double st = std::stod(line.substr(5, p1 - 5));
+                            double en = std::stod(line.substr(p1 + 1, p2 - p1 - 1));
+                            std::wstring kind = toWide(line.substr(p2 + 1));
+                            if (std::isfinite(st) && std::isfinite(en) && st >= 0.0 && (en - st) >= 5.0)
+                            {
+                                aiSkips.push_back(SkipSegment{ st, en, std::move(kind) });
+                            }
+                        }
+                        catch (...)
+                        {
+                            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Warn, "AI", L"Malformed SKIP line: " + wline);
+                        }
+                    }
+                }
                 else if (line.rfind("WARN:", 0) == 0)
                 {
                     ++warnCount;
@@ -4548,7 +4718,7 @@ namespace winrt::MpcWin11::implementation
 
             if (dispatcher)
             {
-                dispatcher.TryEnqueue([weak, runGen, expectedMedia, exitCode, lastSubtitle, loadedLiveSub, lastTranscript, lastError, rawTail = std::move(rawTail), warnCount, aiChapters = std::move(aiChapters)]()
+                dispatcher.TryEnqueue([weak, runGen, expectedMedia, exitCode, lastSubtitle, loadedLiveSub, lastTranscript, lastError, rawTail = std::move(rawTail), warnCount, aiChapters = std::move(aiChapters), aiSkips = std::move(aiSkips)]()
                 {
                     auto strong = weak.get();
                     if (!strong || strong->m_aiRunGeneration.load() != runGen) return;
@@ -4566,9 +4736,16 @@ namespace winrt::MpcWin11::implementation
                         {
                             strong->UpdateChaptersUi(aiChapters);
                         }
+                        if (!aiSkips.empty())
+                        {
+                            strong->m_skipSegments = aiSkips;
+                            strong->m_activeSkipIdx = -1;
+                            strong->UpdateSkipButtonForPosition(strong->m_lastPositionSeconds);
+                        }
                         std::wstring doneMsg = lastSubtitle.empty() ? ::MpcWin11::Core::L10n("mw_ai_completed") : (::MpcWin11::Core::L10n("mw_ai_loaded_prefix") + std::filesystem::path(lastSubtitle).filename().wstring());
                         if (!lastTranscript.empty()) doneMsg += ::MpcWin11::Core::L10n("mw_ai_transcript_saved");
                         if (!aiChapters.empty()) doneMsg += L" | " + std::to_wstring(aiChapters.size()) + ::MpcWin11::Core::L10n("mw_ai_chapters_suffix");
+                        if (!aiSkips.empty()) doneMsg += L" | " + std::to_wstring(aiSkips.size()) + L" skips";
                         if (warnCount > 0) doneMsg += L" | " + std::to_wstring(warnCount) + ::MpcWin11::Core::L10n("mw_ai_warn_suffix");
                         strong->ShowInfoBar(warnCount > 0 ? InfoBarSeverity::Warning : InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("ai_done") }, hstring{ doneMsg });
                     }

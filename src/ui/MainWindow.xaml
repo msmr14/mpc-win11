@@ -397,6 +397,26 @@
                 FontWeight="SemiBold" />
         </Border>
 
+        <!-- Layer 1.7: Native WinUI 3 floating Skip Intro / Sponsor / Outro button -->
+        <Button
+            x:Name="SkipSegmentButton"
+            Visibility="Collapsed"
+            VerticalAlignment="Bottom"
+            HorizontalAlignment="Right"
+            Margin="0,0,28,78"
+            Padding="14,8"
+            CornerRadius="{ThemeResource ControlCornerRadius}"
+            Background="{ThemeResource DockAcrylicBrush}"
+            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+            BorderThickness="1"
+            Shadow="{StaticResource FloatingShadow}"
+            Click="SkipSegment_Click">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock x:Name="SkipSegmentText" Text="Skip Intro" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <FontIcon Glyph="&#xE893;" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+        </Button>
+
         <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport island (slightly taller, slightly more translucent) -->
         <Border
             x:Name="TransportDock"

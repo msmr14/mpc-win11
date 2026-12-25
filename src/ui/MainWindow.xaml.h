@@ -78,6 +78,7 @@ namespace winrt::MpcWin11::implementation
         void ToggleDisplayStats_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void ToggleVsr_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void AiPipeline_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
+        void SkipSegment_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
         void About_Click(winrt::Windows::Foundation::IInspectable const& sender, winrt::Microsoft::UI::Xaml::RoutedEventArgs const& e);
 
         // Sliders
@@ -143,6 +144,8 @@ namespace winrt::MpcWin11::implementation
         void LoadSidecarChapters(std::wstring const& mediaPath);
         void RenderChapterMarkers();
         void UpdateCurrentChapterLabel(double seconds);
+        void LoadSidecarSkips(std::wstring const& mediaPath);
+        void UpdateSkipButtonForPosition(double seconds);
         void UpdateAudioDevicesUi(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices);
         static std::wstring FormatTime(double seconds, bool forceHours = false);
         void AttachExternalSubtitleToNativePlayer(std::wstring const& subPath);
@@ -169,6 +172,14 @@ namespace winrt::MpcWin11::implementation
         int32_t m_colorSaturation{ 0 };
         int32_t m_colorGamma{ 0 };
         int32_t m_statsMode{ 0 }; // 0=Off, 1=Full, 2=Compact
+        struct SkipSegment
+        {
+            double StartSeconds = 0.0;
+            double EndSeconds = 0.0;
+            std::wstring Kind;
+        };
+        std::vector<SkipSegment> m_skipSegments;
+        int32_t m_activeSkipIdx{ -1 };
         std::vector<::MpcWin11::Playback::ChapterInfo> m_chapters;
         std::vector<::MpcWin11::Playback::ChapterInfo> m_externalChapters;
         double m_lastMarkerRenderDuration{ 0.0 };
