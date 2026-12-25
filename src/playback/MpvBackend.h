@@ -47,6 +47,7 @@ namespace MpcWin11::Playback
         void SetRate(double rate) override;
 
         void SelectTrack(const std::wstring& kind, int64_t trackId) override;
+        void SelectSecondarySubtitle(int64_t trackId) override;
         void LoadExternalSubtitle(const std::wstring& path) override;
         void ReloadSubtitles(int64_t trackId = -1) override;
         int64_t GetSelectedSubtitleTrackId() const override;
@@ -71,6 +72,8 @@ namespace MpcWin11::Playback
         std::wstring GetDisplayStatsOverlay(bool compact) const override;
         void SetStatsOverlayEnabled(bool enabled, bool compact) override;
         void SetDisplayFps(double fps) override;
+        double GetVideoFps() const override;
+        std::vector<AudioDeviceInfo> GetAudioDevices() const override;
 
         void Shutdown() override;
 
@@ -106,6 +109,10 @@ namespace MpcWin11::Playback
         bool m_trueHdrEnabled = false;
         bool m_hasNvidiaGpu = false;
         bool m_screenshotIncludeSubs = true;
+        bool m_dualSubEnabled = false;
+        bool m_secondarySubManuallyChosen = false;
+        std::wstring m_secondarySubLang = L"eng,en";
+        std::vector<AudioDeviceInfo> m_audioDevices;
         std::wstring m_userHwdec = L"d3d11va";
         std::wstring m_customVideoFilter;
         std::wstring m_videoRenderer = L"gpu-next";

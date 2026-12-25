@@ -147,6 +147,12 @@ namespace winrt::MpcWin11::implementation
         void LoadSidecarSkips(std::wstring const& mediaPath);
         void UpdateSkipButtonForPosition(double seconds);
         void UpdateAudioDevicesUi(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices);
+        void HandleAfterPlaybackAction();
+        bool TryPlayNextFileInFolder();
+        void ApplyFullscreenRefreshRate();
+        void RestoreDisplayRefreshRate();
+        std::wstring BuildScreenshotPath() const;
+        static std::wstring FormatKeyCombo(winrt::Windows::System::VirtualKey key, bool ctrl, bool shift, bool alt);
         static std::wstring FormatTime(double seconds, bool forceHours = false);
         void AttachExternalSubtitleToNativePlayer(std::wstring const& subPath);
         double QueryCurrentDisplayFps();
@@ -217,6 +223,13 @@ namespace winrt::MpcWin11::implementation
         std::wstring m_currentAspectRatio;
         bool m_isPointerOverDock{ false };
         bool m_useNativeMediaPlayer{ true };
+        std::vector<::MpcWin11::Playback::AudioDeviceInfo> m_audioDevices;
+        mutable uint32_t m_screenshotSeq{ 0 };
+        bool m_refreshRateChanged{ false };
+        DEVMODEW m_savedDisplayMode{};
+        std::wstring m_savedDisplayDevice;
+        bool m_hasPreFullscreenRect{ false };
+        winrt::Windows::Graphics::RectInt32 m_preFullscreenRect{};
 
         ::MpcWin11::Config::SettingsStore m_settingsStore;
         ::MpcWin11::Core::PlaylistManager m_playlistManager;

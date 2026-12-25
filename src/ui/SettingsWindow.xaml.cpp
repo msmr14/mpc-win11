@@ -9,7 +9,13 @@
 #include "../core/Logger.h"
 #include "../core/AppVersion.h"
 #include "../core/Updater.h"
+#include "../core/CommandDispatcher.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Input.h>
+#include <winrt/Microsoft.UI.Input.h>
+#include <winrt/Windows.Storage.Pickers.h>
+#include <winrt/Windows.Storage.h>
+#include <ShObjIdl.h>
 #include <ShlObj.h>
 #include <shellapi.h>
 #include <cmath>
@@ -109,6 +115,15 @@ namespace winrt::MpcWin11::implementation
         }
     }
 
+    void SettingsWindow::SetAudioDevices(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices)
+    {
+        m_audioDevices = devices;
+        if (m_activeTag == L"audio")
+        {
+            RenderPage(m_activeTag);
+        }
+    }
+
     void SettingsWindow::SetOwnerWindow(HWND ownerHwnd)
     {
         m_ownerHwnd = ownerHwnd;
@@ -205,15 +220,15 @@ namespace winrt::MpcWin11::implementation
         };
 
         static const SearchEntry kSearchEntries[] = {
-            { L"general",    L"single instance sleep priority minimized always on top history resume window size auto fit panscan open with format smtc taskbar update libmpv одиночный сон приоритет поверх история размер окна автоподгонка форматы обновления", "nav_general" },
+            { L"general",    L"single instance sleep priority minimized always on top history resume window size auto fit panscan open with format association video audio playlist subtitle default apps smtc taskbar update libmpv одиночный сон приоритет поверх история размер окна автоподгонка форматы ассоциации обновления", "nav_general" },
             { L"appearance", L"language theme dark light mica acrylic backdrop seekbar preview remaining hours autohide delay menu bar playlist title bar controls buttons toolbar dock margin язык тема темная светлая акрил мика автоскрытие меню панель заголовок кнопки", "nav_appearance" },
-            { L"playback",   L"autoplay keep open repeat speed step rate fullscreen exit title bar fast seek keyframe screenshot png jpg webp capture автозапуск повтор скорость полный экран перемотка скриншот", "nav_playback" },
-            { L"video",      L"backend mpv renderer gpu-next hardware decode d3d11va deinterlace stretch crop vsr nvidia rtx hdr scaler lanczos spline deband dither tone mapping glsl shader brightness contrast saturation gamma color декодер вср шейдер яркость контраст гамма", "nav_video" },
-            { L"audio",      L"audio language speaker stereo 5.1 7.1 wasapi exclusive volume step max boost delay pitch normalize звук язык каналы громкость задержка нормализация", "nav_audio" },
-            { L"subtitles",  L"subtitle autoload fuzzy exact visible delay search path font size bold border shadow position scale ass override timing субтитры шрифт размер тень обводка задержка позиция", "nav_subtitles" },
+            { L"playback",   L"autoplay keep open after playback next folder close exit sleep shutdown repeat speed step rate fullscreen monitor refresh rate hz exit title bar fast seek keyframe screenshot png jpg webp template capture автозапуск повтор скорость полный экран монитор герцовка перемотка скриншот шаблон", "nav_playback" },
+            { L"video",      L"backend mpv renderer gpu-next hardware decode d3d11va deinterlace stretch crop vsr nvidia rtx hdr passthrough target peak nits scaler lanczos spline deband dither tone mapping glsl shader brightness contrast saturation gamma color декодер вср шейдер яркость контраст гамма хдр нит", "nav_video" },
+            { L"audio",      L"audio device output wasapi language speaker stereo 5.1 7.1 exclusive passthrough bitstream spdif hdmi ac3 eac3 dts truehd volume step max boost delay pitch normalize звук устройство выход каналы проброс громкость задержка нормализация", "nav_audio" },
+            { L"subtitles",  L"subtitle autoload fuzzy exact visible delay search path font size bold border shadow position scale ass override timing color opaque box codepage cp1251 windows-1251 encoding dual secondary субтитры шрифт размер тень обводка задержка позиция цвет подложка кодировка двойные", "nav_subtitles" },
             { L"ai",         L"ai parakeet whisper translate chapters transcript cuda vulkan cpu auto skip intro sponsor outro recap cache folder setup models ии субтитры перевод главы автопропуск заставка реклама концовка повтор", "nav_ai" },
-            { L"input",      L"mouse click double middle wheel ctrl shortcut key keyboard горячие клавиши мышь колесико клик управление", "nav_input" },
-            { L"advanced",   L"sync interpolation icc shader cache demuxer buffer readahead custom filter vf af ipc pipe storage portable logs reset defaults синхронизация интерполяция кеш буфер фильтр логи сброс", "nav_advanced" },
+            { L"input",      L"mouse click double middle x1 x2 back forward wheel ctrl shift shortcut key keyboard remap record горячие клавиши мышь колесико клик переназначение управление", "nav_input" },
+            { L"advanced",   L"sync interpolation icc shader cache demuxer buffer readahead custom filter vf af ipc pipe yt-dlp youtube cookies proxy network storage portable logs export import reset defaults синхронизация интерполяция кеш буфер фильтр прокси логи экспорт импорт сброс", "nav_advanced" },
         };
 
         static std::wstring ToLowerCopy(std::wstring s)
@@ -542,10 +557,23 @@ namespace winrt::MpcWin11::implementation
             auto gWin = AddGroup(L10n("grp_win_integration"));
             AddToggle(gWin, L10n("set_enable_smtc"), L10n("set_enable_smtc_desc"), m_working.EnableSmtc);
             AddToggle(gWin, L10n("set_taskbar_progress"), L10n("set_taskbar_progress_desc"), m_working.EnableTaskbarProgress);
-            AddActionRow(gWin,
+
+            auto gAssoc = AddGroup(L10n("grp_file_assoc"));
+            AddToggle(gAssoc, L10n("set_assoc_video"), L10n("set_assoc_video_desc"), m_working.AssocVideo);
+            AddToggle(gAssoc, L10n("set_assoc_audio"), L10n("set_assoc_audio_desc"), m_working.AssocAudio);
+            AddToggle(gAssoc, L10n("set_assoc_playlists"), L10n("set_assoc_playlists_desc"), m_working.AssocPlaylists);
+            AddToggle(gAssoc, L10n("set_assoc_subtitles"), L10n("set_assoc_subtitles_desc"), m_working.AssocSubtitles);
+            AddActionRow(gAssoc,
                 L10n("set_register_openwith_title"),
                 L10n("set_register_openwith_desc"),
                 L10n("set_register_openwith_btn"), true, [this]() { RegisterOpenWithAction(); });
+            AddActionRow(gAssoc,
+                L10n("set_default_apps_title"),
+                L10n("set_default_apps_desc"),
+                L10n("set_default_apps_btn"), false, []()
+                {
+                    ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
+                });
 
             auto gUpd = AddGroup(L10n("grp_updates"));
             AddToggle(gUpd, L10n("set_upd_auto_check"), L10n("set_upd_auto_check_desc"), m_working.AutoCheckUpdates);
@@ -631,6 +659,8 @@ namespace winrt::MpcWin11::implementation
             auto g1 = AddGroup(L10n("grp_playback_repeat"));
             AddToggle(g1, L10n("set_autoplay"), L10n("set_autoplay_desc"), m_working.AutoPlayOnOpen);
             AddToggle(g1, L10n("set_keep_open_end"), L10n("set_keep_open_end_desc"), m_working.KeepOpenAtEnd);
+            AddComboIndex(g1, L10n("set_after_playback"), L10n("set_after_playback_desc"), m_working.AfterPlaybackAction,
+                { L10n("set_opt_after_none"), L10n("set_opt_after_next_folder"), L10n("set_opt_after_close"), L10n("set_opt_after_exit"), L10n("set_opt_after_sleep"), L10n("set_opt_after_shutdown") });
             AddComboIndex(g1, L10n("set_repeat_mode"), L10n("set_repeat_mode_desc"), m_working.RepeatModeIndex,
                 { L10n("set_opt_off"), L10n("set_opt_repeat_one"), L10n("set_opt_repeat_all") });
             AddDoubleBox(g1, L10n("set_default_speed"), L10n("set_default_speed_desc"), m_working.DefaultPlaybackRate, 0.25, 4.0, 0.25);
@@ -640,6 +670,50 @@ namespace winrt::MpcWin11::implementation
             AddToggle(gFs, L10n("set_launch_fullscreen"), L10n("set_launch_fullscreen_desc"), m_working.LaunchInFullscreen);
             AddToggle(gFs, L10n("set_exit_fs_end"), L10n("set_exit_fs_end_desc"), m_working.ExitFullscreenAtEnd);
             AddToggle(gFs, L10n("set_hide_title_fullscreen"), L10n("set_hide_title_fullscreen_desc"), m_working.HideTitleBarInFullscreen);
+            AddToggle(gFs, L10n("set_fs_match_hz"), L10n("set_fs_match_hz_desc"), m_working.MatchRefreshRateInFullscreen);
+            {
+                struct MonCtx { std::vector<std::wstring> Labels; };
+                MonCtx monCtx;
+                EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR hMon, HDC, LPRECT, LPARAM lp) -> BOOL {
+                    auto* c = reinterpret_cast<MonCtx*>(lp);
+                    MONITORINFOEXW mi{};
+                    mi.cbSize = sizeof(mi);
+                    if (GetMonitorInfoW(hMon, &mi))
+                    {
+                        DEVMODEW dm{};
+                        dm.dmSize = sizeof(dm);
+                        std::wstring label = L"#" + std::to_wstring(c->Labels.size() + 1);
+                        if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm))
+                        {
+                            label += L" (" + std::to_wstring(dm.dmPelsWidth) + L"x" + std::to_wstring(dm.dmPelsHeight) + L" @ " + std::to_wstring(dm.dmDisplayFrequency) + L"Hz)";
+                        }
+                        if (mi.dwFlags & MONITORINFOF_PRIMARY) label += L" *";
+                        c->Labels.push_back(std::move(label));
+                    }
+                    return TRUE;
+                }, reinterpret_cast<LPARAM>(&monCtx));
+                ComboBox cbMon;
+                cbMon.Width(220);
+                cbMon.VerticalAlignment(VerticalAlignment::Center);
+                auto addMonItem = [&](std::wstring const& text, int32_t idx) {
+                    ComboBoxItem it;
+                    it.Content(box_value(hstring{ text }));
+                    it.Tag(box_value(idx));
+                    cbMon.Items().Append(it);
+                };
+                addMonItem(L10n("set_opt_monitor_current"), -1);
+                for (size_t i = 0; i < monCtx.Labels.size(); ++i) addMonItem(monCtx.Labels[i], static_cast<int32_t>(i));
+                int32_t selIdx = (m_working.FullscreenMonitorIndex >= 0 && m_working.FullscreenMonitorIndex < static_cast<int32_t>(monCtx.Labels.size()))
+                    ? m_working.FullscreenMonitorIndex + 1 : 0;
+                cbMon.SelectedIndex(selIdx);
+                int32_t* ptrMon = &m_working.FullscreenMonitorIndex;
+                cbMon.SelectionChanged([ptrMon](IInspectable const& s, SelectionChangedEventArgs const&) {
+                    if (auto it = s.as<ComboBox>().SelectedItem().try_as<ComboBoxItem>()) {
+                        if (auto v = it.Tag().try_as<int32_t>()) *ptrMon = *v;
+                    }
+                });
+                gFs.Children().Append(MakeSettingRow(L10n("set_fs_monitor"), L10n("set_fs_monitor_desc"), cbMon));
+            }
 
             auto gSeek = AddGroup(L10n("grp_seek"));
             AddToggle(gSeek, L10n("set_fast_seek"), L10n("set_fast_seek_desc"), m_working.FastSeekKeyframes);
@@ -652,6 +726,7 @@ namespace winrt::MpcWin11::implementation
                 { { L10n("set_opt_png"), L"png" }, { L"JPEG", L"jpg" }, { L"WebP", L"webp" } });
             AddIntBox(gCap, L10n("set_screenshot_quality"), L10n("set_screenshot_quality_desc"), m_working.ScreenshotQuality, 1, 100, 5);
             AddToggle(gCap, L10n("set_screenshot_subs"), L10n("set_screenshot_subs_desc"), m_working.ScreenshotIncludeSubs);
+            AddTextBox(gCap, L10n("set_screenshot_template"), L10n("set_screenshot_template_desc"), m_working.ScreenshotTemplate, L"MPC-HC_%Y%m%d_%H%M%S");
             AddTextBox(gCap, L10n("set_screenshot_dir"), L10n("set_screenshot_dir_desc"), m_working.ScreenshotDirectory, L10n("set_placeholder_pictures"));
         }
         else if (tag == L"video")
@@ -682,6 +757,8 @@ namespace winrt::MpcWin11::implementation
                 { { L10n("set_opt_auto"), L"auto" }, { L10n("set_opt_8bit"), L"8" }, { L10n("set_opt_10bit"), L"10" }, { L10n("set_opt_disabled"), L"no" } });
             AddComboValue(g3, L10n("set_tone_mapping"), L10n("set_tone_mapping_desc"), m_working.ToneMapping,
                 { { L10n("set_opt_auto"), L"auto" }, { L"BT.2446a", L"bt.2446a" }, { L"Spline", L"spline" }, { L"Reinhard", L"reinhard" }, { L"Hable", L"hable" } });
+            AddToggle(g3, L10n("set_hdr_passthrough"), L10n("set_hdr_passthrough_desc"), m_working.HdrPassthrough);
+            AddIntBox(g3, L10n("set_target_peak"), L10n("set_target_peak_desc"), m_working.TargetPeakNits, 0, 2000, 50);
 
             auto gSh = AddGroup(L10n("grp_shaders"));
             AddToggle(gSh, L10n("set_enable_glsl"), L10n("set_enable_glsl_desc"), m_working.EnableGlslShaders);
@@ -704,6 +781,19 @@ namespace winrt::MpcWin11::implementation
         else if (tag == L"audio")
         {
             auto g = AddGroup(L10n("grp_audio_switcher"));
+            {
+                std::vector<std::pair<std::wstring, std::wstring>> devOpts;
+                devOpts.emplace_back(L10n("set_opt_audio_default"), L"");
+                bool foundCur = m_working.AudioOutputDevice.empty();
+                for (auto const& d : m_audioDevices)
+                {
+                    if (d.Name == L"auto") continue;
+                    devOpts.emplace_back(d.Description.empty() ? d.Name : d.Description, d.Name);
+                    if (d.Name == m_working.AudioOutputDevice) foundCur = true;
+                }
+                if (!foundCur) devOpts.emplace_back(m_working.AudioOutputDevice, m_working.AudioOutputDevice);
+                AddComboValue(g, L10n("set_audio_device"), L10n("set_audio_device_desc"), m_working.AudioOutputDevice, devOpts);
+            }
             AddTextBox(g, L10n("set_pref_audio_lang"), L10n("set_pref_lang_desc"), m_working.PreferredAudioLang, L"rus,ru,eng,en");
             AddComboValue(g, L10n("set_speaker_layout"), L10n("set_speaker_layout_desc"), m_working.AudioChannels,
                 { { L10n("set_opt_auto_safe"), L"auto-safe" }, { L10n("set_opt_stereo"), L"stereo" }, { L10n("set_opt_surround51"), L"5.1" }, { L10n("set_opt_surround71"), L"7.1" } });
@@ -713,6 +803,13 @@ namespace winrt::MpcWin11::implementation
             AddIntBox(g, L10n("set_volume_step"), L10n("set_volume_step_desc"), m_working.VolumeStep, 1, 25, 1);
             AddIntBox(g, L10n("set_max_volume"), L10n("set_max_volume_desc"), m_working.MaxVolumePercent, 100, 200, 10);
             AddIntBox(g, L10n("set_audio_delay"), L10n("set_audio_delay_desc"), m_working.AudioDelayMs, -60000, 60000, 50);
+
+            auto gPt = AddGroup(L10n("grp_audio_passthrough"), false);
+            AddToggle(gPt, L10n("set_pt_ac3"), L10n("set_pt_desc"), m_working.AudioPassthroughAc3);
+            AddToggle(gPt, L10n("set_pt_eac3"), L10n("set_pt_desc"), m_working.AudioPassthroughEac3);
+            AddToggle(gPt, L10n("set_pt_dts"), L10n("set_pt_desc"), m_working.AudioPassthroughDts);
+            AddToggle(gPt, L10n("set_pt_dtshd"), L10n("set_pt_desc"), m_working.AudioPassthroughDtsHd);
+            AddToggle(gPt, L10n("set_pt_truehd"), L10n("set_pt_desc"), m_working.AudioPassthroughTrueHd);
         }
         else if (tag == L"subtitles")
         {
@@ -724,11 +821,41 @@ namespace winrt::MpcWin11::implementation
             AddTextBox(g, L10n("set_pref_sub_lang"), L10n("set_pref_lang_desc"), m_working.PreferredSubLang, L"rus,ru,eng,en");
             AddIntBox(g, L10n("set_subtitle_delay"), L10n("set_subtitle_delay_desc"), m_working.SubtitleDelayMs, -60000, 60000, 100);
             AddTextBox(g, L10n("set_sub_search_paths"), L10n("set_sub_search_paths_desc"), m_working.SubSearchPaths, L".;subtitles;subs");
+            AddComboValue(g, L10n("set_sub_codepage"), L10n("set_sub_codepage_desc"), m_working.SubCodepage,
+                {
+                    { L10n("set_opt_auto"), L"auto" },
+                    { L"UTF-8", L"utf-8" },
+                    { L"Windows-1251 (Cyrillic)", L"cp1251" },
+                    { L"Windows-1252 (Western)", L"cp1252" },
+                    { L"Windows-1250 (Central EU)", L"cp1250" },
+                    { L"Windows-1254 (Turkish)", L"cp1254" },
+                    { L"Shift-JIS (Japanese)", L"shift_jis" },
+                    { L"GBK (Chinese)", L"gbk" },
+                    { L"EUC-KR (Korean)", L"euc-kr" }
+                });
+            AddToggle(g, L10n("set_dual_subs"), L10n("set_dual_subs_desc"), m_working.DualSubtitlesEnabled);
+            AddTextBox(g, L10n("set_secondary_sub_lang"), L10n("set_secondary_sub_lang_desc"), m_working.SecondarySubLang, L"eng,en");
             AddToggle(g, L10n("set_sub_fix_timing"), L10n("set_sub_fix_timing_desc"), m_working.SubFixTiming);
 
             auto gStyle = AddGroup(L10n("grp_sub_typography"));
             AddTextBox(gStyle, L10n("set_sub_font_family"), L10n("set_sub_font_family_desc"), m_working.SubFontFamily, L"Segoe UI");
             AddIntBox(gStyle, L10n("set_sub_font_size"), L10n("set_sub_font_size_desc"), m_working.SubFontSize, 16, 120, 2);
+            AddComboValue(gStyle, L10n("set_sub_color"), L10n("set_sub_color_desc"), m_working.SubColor,
+                {
+                    { L10n("set_opt_color_white"), L"#FFFFFFFF" },
+                    { L10n("set_opt_color_yellow"), L"#FFFFE066" },
+                    { L10n("set_opt_color_amber"), L"#FFFFB347" },
+                    { L10n("set_opt_color_cyan"), L"#FF80E5FF" },
+                    { L10n("set_opt_color_green"), L"#FF90EE90" }
+                });
+            AddToggle(gStyle, L10n("set_sub_opaque_box"), L10n("set_sub_opaque_box_desc"), m_working.SubOpaqueBox);
+            AddComboValue(gStyle, L10n("set_sub_back_color"), L10n("set_sub_back_color_desc"), m_working.SubBackColor,
+                {
+                    { L10n("set_opt_bg_semi_black"), L"#80000000" },
+                    { L10n("set_opt_bg_solid_black"), L"#FF000000" },
+                    { L10n("set_opt_bg_dark_gray"), L"#BF202020" },
+                    { L10n("set_opt_bg_light_veil"), L"#40000000" }
+                });
             AddToggle(gStyle, L10n("set_sub_bold"), L10n("set_sub_bold_desc"), m_working.SubBold);
             AddIntBox(gStyle, L10n("set_sub_border"), L10n("set_sub_border_desc"), m_working.SubBorderSize, 0, 10, 1);
             AddIntBox(gStyle, L10n("set_sub_shadow"), L10n("set_sub_shadow_desc"), m_working.SubShadowOffset, 0, 10, 1);
@@ -804,15 +931,32 @@ namespace winrt::MpcWin11::implementation
                 { L10n("set_opt_volume"), L10n("set_opt_seek"), L10n("set_opt_video_zoom") });
             AddComboIndex(gMouse, L10n("set_ctrl_wheel"), L10n("set_ctrl_wheel_desc"), m_working.CtrlWheelAction,
                 { L10n("set_opt_volume"), L10n("set_opt_seek"), L10n("set_opt_playback_speed") });
+            AddComboIndex(gMouse, L10n("set_shift_wheel"), L10n("set_shift_wheel_desc"), m_working.ShiftWheelAction,
+                { L10n("set_opt_volume"), L10n("set_opt_seek"), L10n("set_opt_playback_speed"), L10n("set_opt_video_zoom") });
+            AddComboIndex(gMouse, L10n("set_mouse_x1"), L10n("set_mouse_x1_desc"), m_working.MouseX1Action,
+                { L10n("set_opt_none"), L10n("set_opt_seek_back"), L10n("set_opt_prev_file"), L10n("set_opt_speed_down"), L10n("mute"), L10n("set_opt_playpause") });
+            AddComboIndex(gMouse, L10n("set_mouse_x2"), L10n("set_mouse_x2_desc"), m_working.MouseX2Action,
+                { L10n("set_opt_none"), L10n("set_opt_seek_fwd"), L10n("set_opt_next_file"), L10n("set_opt_speed_up"), L10n("fullscreen"), L10n("set_opt_playpause") });
 
             auto gKeys = AddGroup(L10n("grp_keys"));
-            TextBlock keys;
-            keys.FontFamily(Media::FontFamily(L"Cascadia Mono, Consolas"));
-            keys.FontSize(12);
-            keys.IsTextSelectionEnabled(true);
-            keys.TextWrapping(TextWrapping::Wrap);
-            keys.Text(hstring{ L10n("set_keys_text") });
-            gKeys.Children().Append(keys);
+            AddActionRow(gKeys, L10n("set_hk_reset_title"), L10n("set_hk_reset_desc"), L10n("set_hk_reset_btn"), false, [this]()
+            {
+                m_working.HotkeyOverrides.clear();
+                RenderPage(m_activeTag);
+            });
+            ::MpcWin11::Core::CommandDispatcher disp;
+            disp.ApplyOverrides(m_working.HotkeyOverrides);
+            for (auto const& b : disp.GetBindings())
+            {
+                uint32_t cid = static_cast<uint32_t>(b.Id);
+                std::wstring title = b.Description;
+                std::wstring curKey = b.Hotkey.empty() ? L10n("set_hk_none") : b.Hotkey;
+                std::wstring rawKey = b.Hotkey;
+                AddActionRow(gKeys, title, curKey, L10n("set_hk_record_btn"), false, [this, cid, title, rawKey]()
+                {
+                    OpenHotkeyRecordDialog(cid, title, rawKey);
+                });
+            }
         }
         else if (tag == L"advanced")
         {
@@ -831,9 +975,41 @@ namespace winrt::MpcWin11::implementation
             AddTextBox(gExt, L10n("set_custom_vf"), L10n("set_custom_vf_desc"), m_working.CustomVideoFilter, L10n("set_placeholder_vf"));
             AddTextBox(gExt, L10n("set_custom_af"), L10n("set_custom_af_desc"), m_working.CustomAudioFilter, L10n("set_placeholder_af"));
 
-            auto gIpc = AddGroup(L10n("grp_ipc"));
+            auto gIpc = AddGroup(L10n("grp_ipc"), false);
             AddToggle(gIpc, L10n("set_enable_ipc"), L10n("set_enable_ipc_desc"), m_working.EnableIpcServer);
             AddTextBox(gIpc, L10n("set_ipc_pipe_path"), L10n("set_ipc_pipe_path_desc"), m_working.IpcPipeName, L"\\\\.\\pipe\\mpc-win11-mpv");
+
+            auto gNet = AddGroup(L10n("grp_network_ytdlp"));
+            AddToggle(gNet, L10n("set_ytdlp_enable"), L10n("set_ytdlp_enable_desc"), m_working.EnableYtDlp);
+            {
+                std::wstring curH = std::to_wstring(m_working.YtDlpMaxHeight);
+                ComboBox cbH;
+                cbH.Width(210);
+                cbH.VerticalAlignment(VerticalAlignment::Center);
+                static const std::pair<const wchar_t*, int32_t> kHeights[] = {
+                    { L"", 0 }, { L"2160p (4K)", 2160 }, { L"1440p", 1440 }, { L"1080p", 1080 }, { L"720p", 720 }, { L"480p", 480 }
+                };
+                int32_t sel = 3;
+                for (size_t i = 0; i < std::size(kHeights); ++i)
+                {
+                    ComboBoxItem it;
+                    it.Content(box_value(hstring{ kHeights[i].second == 0 ? L10n("set_opt_best_quality") : std::wstring(kHeights[i].first) }));
+                    it.Tag(box_value(kHeights[i].second));
+                    cbH.Items().Append(it);
+                    if (kHeights[i].second == m_working.YtDlpMaxHeight) sel = static_cast<int32_t>(i);
+                }
+                cbH.SelectedIndex(sel);
+                int32_t* pH = &m_working.YtDlpMaxHeight;
+                cbH.SelectionChanged([pH](IInspectable const& s, SelectionChangedEventArgs const&) {
+                    if (auto it = s.as<ComboBox>().SelectedItem().try_as<ComboBoxItem>()) {
+                        if (auto v = it.Tag().try_as<int32_t>()) *pH = *v;
+                    }
+                });
+                gNet.Children().Append(MakeSettingRow(L10n("set_ytdlp_max_height"), L10n("set_ytdlp_max_height_desc"), cbH));
+            }
+            AddComboValue(gNet, L10n("set_ytdlp_cookies"), L10n("set_ytdlp_cookies_desc"), m_working.YtDlpCookiesBrowser,
+                { { L10n("set_opt_none"), L"" }, { L"Chrome", L"chrome" }, { L"Edge", L"edge" }, { L"Firefox", L"firefox" }, { L"Brave", L"brave" } });
+            AddTextBox(gNet, L10n("set_ytdlp_proxy"), L10n("set_ytdlp_proxy_desc"), m_working.YtDlpProxy, L"http://127.0.0.1:7890");
 
             auto gStore = AddGroup(L10n("grp_storage"));
             TextBlock mode;
@@ -869,6 +1045,14 @@ namespace winrt::MpcWin11::implementation
             });
 
             auto gReset = AddGroup(L10n("grp_settings_mgmt"));
+            AddActionRow(gReset, L10n("set_export_title"), L10n("set_export_desc"), L10n("set_export_btn"), false, [this]()
+            {
+                ExportSettingsAction();
+            });
+            AddActionRow(gReset, L10n("set_import_title"), L10n("set_import_desc"), L10n("set_import_btn"), false, [this]()
+            {
+                ImportSettingsAction();
+            });
             AddActionRow(gReset, L10n("set_reset_title"), L10n("set_reset_desc"), L10n("set_reset_btn"), false, [this]()
             {
                 m_working = ::MpcWin11::Config::AppSettings{};
@@ -912,21 +1096,284 @@ namespace winrt::MpcWin11::implementation
         ok = ok && writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe\\DefaultIcon", nullptr, icon);
         ok = ok && writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe\\shell\\open\\command", nullptr, cmd);
 
-        static constexpr const wchar_t* kExts[] = {
-            L".mp4", L".m4v", L".mov", L".mkv", L".avi", L".wmv", L".webm", L".flv", L".ts", L".m2ts",
+        static constexpr const wchar_t* kVideoExts[] = {
+            L".mp4", L".m4v", L".mov", L".mkv", L".avi", L".wmv", L".webm", L".flv", L".ts", L".m2ts"
+        };
+        static constexpr const wchar_t* kAudioExts[] = {
             L".mp3", L".flac", L".wav", L".aac", L".m4a", L".ogg", L".opus", L".wma"
         };
-        for (const wchar_t* ext : kExts)
-        {
-            ok = writeStr(std::wstring(L"Software\\Classes\\") + ext + L"\\OpenWithProgids", L"MpcWin11.Media", L"") && ok;
-            ok = writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe\\SupportedTypes", ext, L"") && ok;
-        }
+        static constexpr const wchar_t* kPlaylistExts[] = {
+            L".m3u", L".m3u8", L".pls", L".mpcpl"
+        };
+        static constexpr const wchar_t* kSubExts[] = {
+            L".srt", L".ass", L".ssa", L".vtt", L".sub"
+        };
+        auto applyGroup = [&](const wchar_t* const* exts, size_t count, bool enable) {
+            for (size_t i = 0; i < count; ++i)
+            {
+                std::wstring openWithKey = std::wstring(L"Software\\Classes\\") + exts[i] + L"\\OpenWithProgids";
+                if (enable)
+                {
+                    ok = writeStr(openWithKey, L"MpcWin11.Media", L"") && ok;
+                    ok = writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe\\SupportedTypes", exts[i], L"") && ok;
+                }
+                else
+                {
+                    HKEY hk = nullptr;
+                    if (RegOpenKeyExW(HKEY_CURRENT_USER, openWithKey.c_str(), 0, KEY_SET_VALUE, &hk) == ERROR_SUCCESS)
+                    {
+                        RegDeleteValueW(hk, L"MpcWin11.Media");
+                        RegCloseKey(hk);
+                    }
+                    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Classes\\Applications\\MpcWin11.exe\\SupportedTypes", 0, KEY_SET_VALUE, &hk) == ERROR_SUCCESS)
+                    {
+                        RegDeleteValueW(hk, exts[i]);
+                        RegCloseKey(hk);
+                    }
+                }
+            }
+        };
+        applyGroup(kVideoExts, std::size(kVideoExts), m_working.AssocVideo);
+        applyGroup(kAudioExts, std::size(kAudioExts), m_working.AssocAudio);
+        applyGroup(kPlaylistExts, std::size(kPlaylistExts), m_working.AssocPlaylists);
+        applyGroup(kSubExts, std::size(kSubExts), m_working.AssocSubtitles);
 
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         ShowSettingsStatus(
             ok ? InfoBarSeverity::Success : InfoBarSeverity::Error,
             hstring{ ::MpcWin11::Core::L10n(ok ? "set_status_reg_ok_title" : "set_status_reg_incomplete_title") },
             ok ? hstring{ ::MpcWin11::Core::L10n("set_status_reg_ok_msg_prefix") + exe } : hstring{ ::MpcWin11::Core::L10n("set_status_reg_fail_msg") });
+    }
+
+    static std::wstring FormatCapturedKeyCombo(winrt::Windows::System::VirtualKey key, bool ctrl, bool shift, bool alt)
+    {
+        using winrt::Windows::System::VirtualKey;
+        if (key == VirtualKey::Control || key == VirtualKey::Shift || key == VirtualKey::Menu ||
+            key == VirtualKey::LeftControl || key == VirtualKey::RightControl ||
+            key == VirtualKey::LeftShift || key == VirtualKey::RightShift ||
+            key == VirtualKey::LeftMenu || key == VirtualKey::RightMenu ||
+            key == VirtualKey::Escape)
+        {
+            return {};
+        }
+        std::wstring name;
+        int vk = static_cast<int>(key);
+        if (vk >= 'A' && vk <= 'Z') name.push_back(static_cast<wchar_t>(vk));
+        else if (vk >= '0' && vk <= '9') name.push_back(static_cast<wchar_t>(vk));
+        else if (vk >= VK_F1 && vk <= VK_F12) name = L"F" + std::to_wstring(vk - VK_F1 + 1);
+        else if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) name = L"NumPad" + std::to_wstring(vk - VK_NUMPAD0);
+        else
+        {
+            switch (key)
+            {
+            case VirtualKey::Space: name = L"Space"; break;
+            case VirtualKey::Enter: name = L"Enter"; break;
+            case VirtualKey::Back: name = L"Back"; break;
+            case VirtualKey::Left: name = L"Left"; break;
+            case VirtualKey::Right: name = L"Right"; break;
+            case VirtualKey::Up: name = L"Up"; break;
+            case VirtualKey::Down: name = L"Down"; break;
+            case VirtualKey::PageUp: name = L"PageUp"; break;
+            case VirtualKey::PageDown: name = L"PageDown"; break;
+            case VirtualKey::Home: name = L"Home"; break;
+            case VirtualKey::End: name = L"End"; break;
+            case VirtualKey::Add: name = L"Num+"; break;
+            case VirtualKey::Subtract: name = L"Num-"; break;
+            default:
+                if (vk == VK_OEM_4) name = L"[";
+                else if (vk == VK_OEM_6) name = L"]";
+                else if (vk == VK_OEM_5) name = L"\\";
+                else if (vk == VK_OEM_PLUS) name = L"=";
+                else if (vk == VK_OEM_MINUS) name = L"-";
+                break;
+            }
+        }
+        if (name.empty()) return {};
+        std::wstring out;
+        if (ctrl) out += L"Ctrl+";
+        if (shift) out += L"Shift+";
+        if (alt) out += L"Alt+";
+        out += name;
+        return out;
+    }
+
+    static std::wstring UpsertHotkeyOverride(std::wstring const& serialized, uint32_t commandId, std::wstring const& newKey)
+    {
+        std::vector<std::pair<uint32_t, std::wstring>> items;
+        size_t pos = 0;
+        while (pos < serialized.size())
+        {
+            size_t semi = serialized.find(L';', pos);
+            std::wstring part = (semi == std::wstring::npos) ? serialized.substr(pos) : serialized.substr(pos, semi - pos);
+            size_t eq = part.find(L'=');
+            if (eq != std::wstring::npos && eq > 0)
+            {
+                try
+                {
+                    uint32_t id = static_cast<uint32_t>(std::stoul(part.substr(0, eq)));
+                    if (id != commandId) items.emplace_back(id, part.substr(eq + 1));
+                }
+                catch (...) {}
+            }
+            if (semi == std::wstring::npos) break;
+            pos = semi + 1;
+        }
+        items.emplace_back(commandId, newKey);
+        std::wstring out;
+        for (size_t i = 0; i < items.size(); ++i)
+        {
+            if (i > 0) out.push_back(L';');
+            out += std::to_wstring(items[i].first) + L"=" + items[i].second;
+        }
+        return out;
+    }
+
+    void SettingsWindow::OpenHotkeyRecordDialog(uint32_t commandId, std::wstring const& title, std::wstring const& currentKey)
+    {
+        using ::MpcWin11::Core::L10n;
+        auto captured = std::make_shared<std::wstring>(currentKey);
+
+        StackPanel panel;
+        panel.Spacing(10);
+        TextBlock hint;
+        hint.Text(hstring{ L10n("set_hk_dialog_hint") });
+        hint.TextWrapping(TextWrapping::Wrap);
+        panel.Children().Append(hint);
+
+        TextBox preview;
+        preview.IsReadOnly(true);
+        preview.Text(hstring{ currentKey.empty() ? L10n("set_hk_none") : currentKey });
+        preview.FontFamily(Media::FontFamily(L"Cascadia Mono, Consolas"));
+        preview.FontSize(16);
+        preview.HorizontalContentAlignment(HorizontalAlignment::Center);
+        panel.Children().Append(preview);
+
+        ContentDialog dlg;
+        dlg.XamlRoot(SettingsRootGrid().XamlRoot());
+        dlg.Title(box_value(hstring{ title + L" - " + L10n("set_hk_dialog_title") }));
+        dlg.Content(panel);
+        dlg.PrimaryButtonText(hstring{ L10n("set_hk_dialog_save") });
+        dlg.SecondaryButtonText(hstring{ L10n("set_hk_dialog_clear") });
+        dlg.CloseButtonText(hstring{ L10n("cancel") });
+        dlg.DefaultButton(ContentDialogButton::Primary);
+
+        preview.PreviewKeyDown([captured, preview](IInspectable const&, winrt::Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& e)
+        {
+            using winrt::Windows::System::VirtualKey;
+            const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+            const bool shift = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+            const bool alt = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Menu) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+            std::wstring combo = FormatCapturedKeyCombo(e.Key(), ctrl, shift, alt);
+            if (!combo.empty())
+            {
+                *captured = combo;
+                preview.Text(hstring{ combo });
+                e.Handled(true);
+            }
+        });
+
+        auto weak = get_weak();
+        auto dispatcher = DispatcherQueue();
+        auto op = dlg.ShowAsync();
+        op.Completed([weak, dispatcher, commandId, captured](auto const& asyncOp, auto const&)
+        {
+            auto res = asyncOp.GetResults();
+            if (!dispatcher) return;
+            dispatcher.TryEnqueue([weak, commandId, captured, res]()
+            {
+                auto strong = weak.get();
+                if (!strong) return;
+                if (res == ContentDialogResult::Primary)
+                {
+                    strong->m_working.HotkeyOverrides = UpsertHotkeyOverride(strong->m_working.HotkeyOverrides, commandId, *captured);
+                    strong->RenderPage(strong->m_activeTag);
+                }
+                else if (res == ContentDialogResult::Secondary)
+                {
+                    strong->m_working.HotkeyOverrides = UpsertHotkeyOverride(strong->m_working.HotkeyOverrides, commandId, L"");
+                    strong->RenderPage(strong->m_activeTag);
+                }
+            });
+        });
+    }
+
+    void SettingsWindow::ExportSettingsAction()
+    {
+        if (!m_hwnd) return;
+        Windows::Storage::Pickers::FileSavePicker picker;
+        if (auto init = picker.try_as<::IInitializeWithWindow>())
+        {
+            init->Initialize(m_hwnd);
+        }
+        picker.SuggestedStartLocation(Windows::Storage::Pickers::PickerLocationId::DocumentsLibrary);
+        picker.SuggestedFileName(L"mpc-win11-settings");
+        picker.FileTypeChoices().Insert(L"JSON", single_threaded_vector<hstring>({ L".json" }));
+
+        auto weak = get_weak();
+        auto dispatcher = DispatcherQueue();
+        auto op = picker.PickSaveFileAsync();
+        op.Completed([weak, dispatcher](auto const& asyncOp, auto const&)
+        {
+            auto file = asyncOp.GetResults();
+            if (!file || !dispatcher) return;
+            std::wstring path{ file.Path().c_str() };
+            dispatcher.TryEnqueue([weak, path]()
+            {
+                auto strong = weak.get();
+                if (!strong) return;
+                bool ok = ::MpcWin11::Config::SettingsStore::SaveToFile(path, strong->m_working);
+                strong->ShowSettingsStatus(
+                    ok ? InfoBarSeverity::Success : InfoBarSeverity::Error,
+                    hstring{ ::MpcWin11::Core::L10n(ok ? "set_status_exported_title" : "set_status_io_fail_title") },
+                    hstring{ ok ? path : ::MpcWin11::Core::L10n("set_status_io_fail_msg") });
+            });
+        });
+    }
+
+    void SettingsWindow::ImportSettingsAction()
+    {
+        if (!m_hwnd) return;
+        Windows::Storage::Pickers::FileOpenPicker picker;
+        if (auto init = picker.try_as<::IInitializeWithWindow>())
+        {
+            init->Initialize(m_hwnd);
+        }
+        picker.SuggestedStartLocation(Windows::Storage::Pickers::PickerLocationId::DocumentsLibrary);
+        picker.FileTypeFilter().Append(L".json");
+
+        auto weak = get_weak();
+        auto dispatcher = DispatcherQueue();
+        auto op = picker.PickSingleFileAsync();
+        op.Completed([weak, dispatcher](auto const& asyncOp, auto const&)
+        {
+            auto file = asyncOp.GetResults();
+            if (!file || !dispatcher) return;
+            std::wstring path{ file.Path().c_str() };
+            dispatcher.TryEnqueue([weak, path]()
+            {
+                auto strong = weak.get();
+                if (!strong) return;
+                ::MpcWin11::Config::AppSettings imported = strong->m_working;
+                bool ok = ::MpcWin11::Config::SettingsStore::LoadFromFile(path, imported);
+                if (ok)
+                {
+                    strong->m_working = imported;
+                    strong->ApplyThemeToWindow(strong->m_working.ThemeMode);
+                    ::MpcWin11::Core::Localization::SetLanguage(strong->m_working.UiLanguage);
+                    strong->ApplyLocalizationToChrome();
+                    strong->RenderPage(strong->m_activeTag);
+                    strong->ShowSettingsStatus(InfoBarSeverity::Success,
+                        hstring{ ::MpcWin11::Core::L10n("set_status_imported_title") },
+                        hstring{ ::MpcWin11::Core::L10n("set_status_imported_msg") });
+                }
+                else
+                {
+                    strong->ShowSettingsStatus(InfoBarSeverity::Error,
+                        hstring{ ::MpcWin11::Core::L10n("set_status_io_fail_title") },
+                        hstring{ ::MpcWin11::Core::L10n("set_status_io_fail_msg") });
+                }
+            });
+        });
     }
 
     bool SettingsWindow::CommitWorkingCopy(bool rerenderPage)

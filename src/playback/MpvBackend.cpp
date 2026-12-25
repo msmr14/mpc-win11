@@ -240,6 +240,16 @@ namespace MpcWin11::Playback
         setBool("deband", s.EnableDeband);
         setStr("dither-depth", s.DitherDepth);
         setStr("tone-mapping", s.ToneMapping);
+        setBool("target-colorspace-hint", s.HdrPassthrough);
+        if (s.TargetPeakNits > 0)
+        {
+            std::string peak = std::to_string(std::clamp(s.TargetPeakNits, 100, 2000));
+            mpv_set_property_string(m_mpv, "target-peak", peak.c_str());
+        }
+        else
+        {
+            mpv_set_property_string(m_mpv, "target-peak", "auto");
+        }
         setStr("deinterlace", s.DeinterlaceMode);
 
         // Shaders
@@ -280,10 +290,32 @@ namespace MpcWin11::Playback
         mpv_set_property_string(m_mpv, "demuxer-max-bytes", cacheBytes.c_str());
         setDbl("demuxer-readahead-secs", static_cast<double>(std::clamp(s.ReadAheadSeconds, 1, 600)));
 
-        // Audio Switcher
+        // Audio Switcher & Bitstream Passthrough
+        if (!s.AudioOutputDevice.empty())
+        {
+            setStr("audio-device", s.AudioOutputDevice);
+        }
+        else
+        {
+            mpv_set_property_string(m_mpv, "audio-device", "auto");
+        }
         setBool("audio-exclusive", s.AudioExclusive);
         setBool("audio-pitch-correction", s.AudioPitchCorrection);
         setStr("audio-channels", s.AudioChannels);
+        {
+            std::string spdif;
+            auto appendCodec = [&](bool on, const char* name) {
+                if (!on) return;
+                if (!spdif.empty()) spdif += ",";
+                spdif += name;
+            };
+            appendCodec(s.AudioPassthroughAc3, "ac3");
+            appendCodec(s.AudioPassthroughEac3, "eac3");
+            appendCodec(s.AudioPassthroughDts, "dts");
+            appendCodec(s.AudioPassthroughDtsHd, "dts-hd");
+            appendCodec(s.AudioPassthroughTrueHd, "truehd");
+            mpv_set_property_string(m_mpv, "audio-spdif", spdif.c_str());
+        }
         setDbl("volume-max", static_cast<double>(std::clamp(s.MaxVolumePercent, 100, 200)));
         SetAudioDelayMs(s.AudioDelayMs);
 
@@ -312,6 +344,31 @@ namespace MpcWin11::Playback
         setBool("sub-scale-by-window", s.SubScaleByWindow);
         setDbl("sub-scale", std::clamp(s.SubScaleFactor, 0.25, 3.0));
         setBool("sub-fix-timing", s.SubFixTiming);
+        if (!s.SubColor.empty()) setStr("sub-color", s.SubColor);
+        if (!s.SubBackColor.empty()) setStr("sub-back-color", s.SubBackColor);
+        mpv_set_property_string(m_mpv, "sub-border-style", s.SubOpaqueBox ? "opaque-box" : "outline-and-shadow");
+        if (!s.SubCodepage.empty()) setStr("sub-codepage", s.SubCodepage);
+        setBool("secondary-sub-visibility", s.DualSubtitlesEnabled);
+        {
+            bool prevDual = false;
+            std::wstring prevLang;
+            {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                prevDual = m_dualSubEnabled;
+                prevLang = m_secondarySubLang;
+                m_dualSubEnabled = s.DualSubtitlesEnabled;
+                m_secondarySubLang = s.SecondarySubLang;
+                if (prevLang != s.SecondarySubLang) m_secondarySubManuallyChosen = false;
+            }
+            if (s.DualSubtitlesEnabled && (!prevDual || prevLang != s.SecondarySubLang))
+            {
+                EmitTrackList();
+            }
+            else if (!s.DualSubtitlesEnabled && prevDual)
+            {
+                mpv_set_property_string(m_mpv, "secondary-sid", "no");
+            }
+        }
 
         // Color / Misc
         SetVideoColor(s.ColorBrightness, s.ColorContrast, s.ColorSaturation, s.ColorGamma);
@@ -343,6 +400,47 @@ namespace MpcWin11::Playback
         else
         {
             mpv_set_property_string(m_mpv, "input-ipc-server", "");
+        }
+
+        // Network / yt-dlp (opt-in, strictly validated)
+        setBool("ytdl", s.EnableYtDlp);
+        if (s.EnableYtDlp)
+        {
+            int h = s.YtDlpMaxHeight;
+            if (h == 480 || h == 720 || h == 1080 || h == 1440 || h == 2160)
+            {
+                std::string fmt = "bestvideo[height<=" + std::to_string(h) + "]+bestaudio/best[height<=" + std::to_string(h) + "]/best";
+                mpv_set_property_string(m_mpv, "ytdl-format", fmt.c_str());
+            }
+            else
+            {
+                mpv_set_property_string(m_mpv, "ytdl-format", "bestvideo+bestaudio/best");
+            }
+            std::string rawOpts;
+            if (s.YtDlpCookiesBrowser == L"chrome" || s.YtDlpCookiesBrowser == L"edge" ||
+                s.YtDlpCookiesBrowser == L"firefox" || s.YtDlpCookiesBrowser == L"brave")
+            {
+                rawOpts = "cookies-from-browser=" + WideToUtf8(s.YtDlpCookiesBrowser);
+            }
+            if (!s.YtDlpProxy.empty())
+            {
+                std::string proxy = WideToUtf8(s.YtDlpProxy);
+                const bool validScheme =
+                    proxy.rfind("http://", 0) == 0 ||
+                    proxy.rfind("https://", 0) == 0 ||
+                    proxy.rfind("socks5://", 0) == 0;
+                const bool safeChars = (proxy.find_first_of("\"'`,;\r\n\t ") == std::string::npos);
+                if (validScheme && safeChars)
+                {
+                    if (!rawOpts.empty()) rawOpts += ",";
+                    rawOpts += "proxy=" + proxy;
+                }
+            }
+            mpv_set_property_string(m_mpv, "ytdl-raw-options", rawOpts.c_str());
+        }
+        else
+        {
+            mpv_set_property_string(m_mpv, "ytdl-raw-options", "");
         }
 
         // VSR + True HDR + Scale mode + Screenshot subs + Custom VF (non-duplicating, injection-safe)
@@ -893,6 +991,57 @@ namespace MpcWin11::Playback
         {
             cb.OnTracksChanged(tracks);
         }
+
+        // Auto-select preferred secondary subtitle track when Dual Subtitles is enabled
+        bool dualOn = false;
+        bool manualSec = false;
+        std::wstring secLangs;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            dualOn = m_dualSubEnabled;
+            manualSec = m_secondarySubManuallyChosen;
+            secLangs = m_secondarySubLang;
+        }
+        if (dualOn && !manualSec)
+        {
+            int64_t pickedId = -1;
+            int64_t fallbackId = -1;
+            size_t pos = 0;
+            std::vector<std::wstring> prefs;
+            while (pos < secLangs.size())
+            {
+                size_t comma = secLangs.find(L',', pos);
+                std::wstring tok = (comma == std::wstring::npos) ? secLangs.substr(pos) : secLangs.substr(pos, comma - pos);
+                while (!tok.empty() && (tok.front() == L' ' || tok.front() == L'\t')) tok.erase(tok.begin());
+                while (!tok.empty() && (tok.back() == L' ' || tok.back() == L'\t')) tok.pop_back();
+                for (auto& ch : tok) ch = static_cast<wchar_t>(towlower(ch));
+                if (!tok.empty()) prefs.push_back(std::move(tok));
+                if (comma == std::wstring::npos) break;
+                pos = comma + 1;
+            }
+            for (auto const& t : tracks)
+            {
+                if (t.Kind != L"sub" || t.IsSelected) continue;
+                if (fallbackId < 0) fallbackId = t.Id;
+                std::wstring lang = t.Language;
+                for (auto& ch : lang) ch = static_cast<wchar_t>(towlower(ch));
+                for (auto const& p : prefs)
+                {
+                    if (!lang.empty() && (lang == p || lang.find(p) == 0))
+                    {
+                        pickedId = t.Id;
+                        break;
+                    }
+                }
+                if (pickedId >= 0) break;
+            }
+            int64_t finalId = (pickedId >= 0) ? pickedId : fallbackId;
+            if (finalId > 0)
+            {
+                mpv_set_property_async(m_mpv, 0, "secondary-sid", MPV_FORMAT_INT64, &finalId);
+                mpv_set_property_string(m_mpv, "secondary-sub-visibility", "yes");
+            }
+        }
     }
 
     void MpvBackend::EmitChapterList()
@@ -985,6 +1134,7 @@ namespace MpcWin11::Playback
         PlaybackCallbacks cb;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
+            m_audioDevices = devices;
             cb = m_callbacks;
         }
         if (cb.OnAudioDevicesChanged)
@@ -1025,6 +1175,10 @@ namespace MpcWin11::Playback
 
     void MpvBackend::Open(const std::wstring& uriOrPath, bool autoPlay)
     {
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_secondarySubManuallyChosen = false;
+        }
 #ifdef MPC_HAS_LIBMPV
         if (!m_mpv)
         {
@@ -1183,6 +1337,53 @@ namespace MpcWin11::Playback
         (void)kind;
         (void)trackId;
 #endif
+    }
+
+    void MpvBackend::SelectSecondarySubtitle(int64_t trackId)
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_secondarySubManuallyChosen = true;
+        }
+        if (trackId <= 0)
+        {
+            mpv_set_property_string(m_mpv, "secondary-sid", "no");
+            mpv_set_property_string(m_mpv, "secondary-sub-visibility", "no");
+        }
+        else
+        {
+            int64_t id = trackId;
+            mpv_set_property_async(m_mpv, 0, "secondary-sid", MPV_FORMAT_INT64, &id);
+            mpv_set_property_string(m_mpv, "secondary-sub-visibility", "yes");
+        }
+#else
+        (void)trackId;
+#endif
+    }
+
+    double MpvBackend::GetVideoFps() const
+    {
+#ifdef MPC_HAS_LIBMPV
+        if (!m_mpv) return 0.0;
+        double fps = 0.0;
+        if (mpv_get_property(m_mpv, "container-fps", MPV_FORMAT_DOUBLE, &fps) >= 0 && std::isfinite(fps) && fps > 1.0)
+        {
+            return fps;
+        }
+        if (mpv_get_property(m_mpv, "estimated-vf-fps", MPV_FORMAT_DOUBLE, &fps) >= 0 && std::isfinite(fps) && fps > 1.0)
+        {
+            return fps;
+        }
+#endif
+        return 0.0;
+    }
+
+    std::vector<AudioDeviceInfo> MpvBackend::GetAudioDevices() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_audioDevices;
     }
 
     bool MpvBackend::TakeScreenshot(const std::wstring& path)

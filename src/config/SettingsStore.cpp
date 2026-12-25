@@ -200,7 +200,12 @@ namespace MpcWin11::Config
 
     bool SettingsStore::Load()
     {
-        std::ifstream file(m_settingsPath, std::ios::binary);
+        return LoadFromFile(m_settingsPath, m_settings);
+    }
+
+    bool SettingsStore::LoadFromFile(const std::wstring& path, AppSettings& outSettings)
+    {
+        std::ifstream file(path, std::ios::binary);
         if (!file.is_open())
         {
             return false;
@@ -214,12 +219,13 @@ namespace MpcWin11::Config
         winrt::Windows::Data::Json::JsonObject root{ nullptr };
         if (!winrt::Windows::Data::Json::JsonObject::TryParse(wideJson, root) || !root)
         {
-            // Preserve corrupted file as .bak without overwriting a prior good backup
-            std::wstring bakPath = m_settingsPath + L".bak";
-            CopyFileW(m_settingsPath.c_str(), bakPath.c_str(), TRUE);
-            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "SettingsStore", L"Failed to parse settings.json; backed up to .bak");
+            std::wstring bakPath = path + L".bak";
+            CopyFileW(path.c_str(), bakPath.c_str(), TRUE);
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "SettingsStore", L"Failed to parse settings JSON; backed up to .bak");
             return false;
         }
+
+        AppSettings& s = outSettings;
 
         auto getBool = [&](const char* key, bool& target) {
             winrt::hstring wk{ Utf8ToWide(key) };
@@ -274,167 +280,197 @@ namespace MpcWin11::Config
             }
         };
 
-        getInt("schemaVersion", m_settings.SchemaVersion);
+        getInt("schemaVersion", s.SchemaVersion);
 
         // 1. Player -> General
-        getBool("singleInstance", m_settings.SingleInstance);
-        getBool("rememberPosition", m_settings.RememberPosition);
-        getBool("rememberWindowSize", m_settings.RememberWindowSize);
-        getBool("autoFitWindowToVideo", m_settings.AutoFitWindowToVideo);
-        getBool("rememberPanScanZoom", m_settings.RememberPanScanZoom);
-        getBool("preventDisplaySleep", m_settings.PreventDisplaySleep);
-        getBool("highProcessPriority", m_settings.HighProcessPriority);
-        getBool("pauseWhenMinimized", m_settings.PauseWhenMinimized);
-        getBool("alwaysOnTop", m_settings.AlwaysOnTop);
-        getInt("titleBarDisplayMode", m_settings.TitleBarDisplayMode);
-        getBool("keepOpenAtEnd", m_settings.KeepOpenAtEnd);
+        getBool("singleInstance", s.SingleInstance);
+        getBool("rememberPosition", s.RememberPosition);
+        getBool("rememberWindowSize", s.RememberWindowSize);
+        getBool("autoFitWindowToVideo", s.AutoFitWindowToVideo);
+        getBool("rememberPanScanZoom", s.RememberPanScanZoom);
+        getBool("preventDisplaySleep", s.PreventDisplaySleep);
+        getBool("highProcessPriority", s.HighProcessPriority);
+        getBool("pauseWhenMinimized", s.PauseWhenMinimized);
+        getBool("alwaysOnTop", s.AlwaysOnTop);
+        getInt("titleBarDisplayMode", s.TitleBarDisplayMode);
+        getBool("keepOpenAtEnd", s.KeepOpenAtEnd);
+        getBool("assocVideo", s.AssocVideo);
+        getBool("assocAudio", s.AssocAudio);
+        getBool("assocPlaylists", s.AssocPlaylists);
+        getBool("assocSubtitles", s.AssocSubtitles);
 
         // 2. Toolbar & Layout
-        getBool("showControls", m_settings.ShowControls);
-        getBool("showSeekBar", m_settings.ShowSeekBar);
-        getBool("showTracksButton", m_settings.ShowTracksButton);
-        getBool("showSpeedButton", m_settings.ShowSpeedButton);
-        getBool("showVolumeSlider", m_settings.ShowVolumeSlider);
-        getBool("showPlaylistButton", m_settings.ShowPlaylistButton);
-        getBool("showFullscreenButton", m_settings.ShowFullscreenButton);
-        getBool("dockFullWidth", m_settings.DockFullWidth);
-        getInt("dockHorizontalMargin", m_settings.DockHorizontalMargin);
-        getInt("dockBottomMargin", m_settings.DockBottomMargin);
+        getBool("showControls", s.ShowControls);
+        getBool("showSeekBar", s.ShowSeekBar);
+        getBool("showTracksButton", s.ShowTracksButton);
+        getBool("showSpeedButton", s.ShowSpeedButton);
+        getBool("showVolumeSlider", s.ShowVolumeSlider);
+        getBool("showPlaylistButton", s.ShowPlaylistButton);
+        getBool("showFullscreenButton", s.ShowFullscreenButton);
+        getBool("dockFullWidth", s.DockFullWidth);
+        getInt("dockHorizontalMargin", s.DockHorizontalMargin);
+        getInt("dockBottomMargin", s.DockBottomMargin);
 
         // 3. UI
-        getString("uiLanguage", m_settings.UiLanguage);
-        getInt("themeMode", m_settings.ThemeMode);
-        getInt("backdropMode", m_settings.BackdropMode);
-        getBool("showLegacyMenuBar", m_settings.ShowLegacyMenuBar);
-        getBool("showPlaylistPanel", m_settings.ShowPlaylistPanel);
-        getBool("autoHideControls", m_settings.AutoHideControls);
-        getInt("autoHideDelaySeconds", m_settings.AutoHideDelaySeconds);
-        getBool("showSeekHoverPreview", m_settings.ShowSeekHoverPreview);
-        getBool("timeShowRemaining", m_settings.TimeShowRemaining);
-        getBool("timeAlwaysShowHours", m_settings.TimeAlwaysShowHours);
-        getBool("enableSmtc", m_settings.EnableSmtc);
-        getBool("enableTaskbarProgress", m_settings.EnableTaskbarProgress);
-        getInt("windowWidth", m_settings.WindowWidth);
-        getInt("windowHeight", m_settings.WindowHeight);
+        getString("uiLanguage", s.UiLanguage);
+        getInt("themeMode", s.ThemeMode);
+        getInt("backdropMode", s.BackdropMode);
+        getBool("showLegacyMenuBar", s.ShowLegacyMenuBar);
+        getBool("showPlaylistPanel", s.ShowPlaylistPanel);
+        getBool("autoHideControls", s.AutoHideControls);
+        getInt("autoHideDelaySeconds", s.AutoHideDelaySeconds);
+        getBool("showSeekHoverPreview", s.ShowSeekHoverPreview);
+        getBool("timeShowRemaining", s.TimeShowRemaining);
+        getBool("timeAlwaysShowHours", s.TimeAlwaysShowHours);
+        getBool("enableSmtc", s.EnableSmtc);
+        getBool("enableTaskbarProgress", s.EnableTaskbarProgress);
+        getInt("windowWidth", s.WindowWidth);
+        getInt("windowHeight", s.WindowHeight);
 
-        // 4. Mouse
-        getBool("singleClickPlayPause", m_settings.SingleClickPlayPause);
-        getBool("doubleClickFullscreen", m_settings.DoubleClickFullscreen);
-        getInt("middleClickAction", m_settings.MiddleClickAction);
-        getInt("wheelAction", m_settings.WheelAction);
-        getInt("ctrlWheelAction", m_settings.CtrlWheelAction);
-        getInt("volumeStep", m_settings.VolumeStep);
+        // 4. Mouse & Hotkeys
+        getBool("singleClickPlayPause", s.SingleClickPlayPause);
+        getBool("doubleClickFullscreen", s.DoubleClickFullscreen);
+        getInt("middleClickAction", s.MiddleClickAction);
+        getInt("mouseX1Action", s.MouseX1Action);
+        getInt("mouseX2Action", s.MouseX2Action);
+        getInt("wheelAction", s.WheelAction);
+        getInt("ctrlWheelAction", s.CtrlWheelAction);
+        getInt("shiftWheelAction", s.ShiftWheelAction);
+        getInt("volumeStep", s.VolumeStep);
+        getString("hotkeyOverrides", s.HotkeyOverrides);
 
         // 5. Web / IPC
-        getBool("enableIpcServer", m_settings.EnableIpcServer);
-        getString("ipcPipeName", m_settings.IpcPipeName);
+        getBool("enableIpcServer", s.EnableIpcServer);
+        getString("ipcPipeName", s.IpcPipeName);
 
         // 6. Playback -> General
-        getBool("autoPlayOnOpen", m_settings.AutoPlayOnOpen);
-        getDouble("defaultVolume", m_settings.DefaultVolume);
-        getBool("muted", m_settings.Muted);
-        getInt("repeatModeIndex", m_settings.RepeatModeIndex);
-        getBool("fastSeekKeyframes", m_settings.FastSeekKeyframes);
-        getInt("seekStepSmallSeconds", m_settings.SeekStepSmallSeconds);
-        getInt("seekStepSeconds", m_settings.SeekStepSeconds);
-        getInt("seekStepLargeSeconds", m_settings.SeekStepLargeSeconds);
-        getDouble("defaultPlaybackRate", m_settings.DefaultPlaybackRate);
-        getDouble("speedStep", m_settings.SpeedStep);
-        getString("preferredAudioLang", m_settings.PreferredAudioLang);
-        getString("preferredSubLang", m_settings.PreferredSubLang);
+        getBool("autoPlayOnOpen", s.AutoPlayOnOpen);
+        getInt("afterPlaybackAction", s.AfterPlaybackAction);
+        getDouble("defaultVolume", s.DefaultVolume);
+        getBool("muted", s.Muted);
+        getInt("repeatModeIndex", s.RepeatModeIndex);
+        getBool("fastSeekKeyframes", s.FastSeekKeyframes);
+        getInt("seekStepSmallSeconds", s.SeekStepSmallSeconds);
+        getInt("seekStepSeconds", s.SeekStepSeconds);
+        getInt("seekStepLargeSeconds", s.SeekStepLargeSeconds);
+        getDouble("defaultPlaybackRate", s.DefaultPlaybackRate);
+        getDouble("speedStep", s.SpeedStep);
+        getString("preferredAudioLang", s.PreferredAudioLang);
+        getString("preferredSubLang", s.PreferredSubLang);
 
         // 8. Output & Shaders
-        getString("preferredBackend", m_settings.PreferredBackend);
-        getString("videoRenderer", m_settings.VideoRenderer);
-        getString("hardwareDecoding", m_settings.HardwareDecoding);
-        getBool("enableNvidiaVsr", m_settings.EnableNvidiaVsr);
-        getInt("nvidiaVsrScaleMode", m_settings.NvidiaVsrScaleMode);
-        getBool("enableNvidiaTrueHdr", m_settings.EnableNvidiaTrueHdr);
-        getInt("stretchMode", m_settings.StretchMode);
-        getString("videoScaler", m_settings.VideoScaler);
-        getBool("enableDeband", m_settings.EnableDeband);
-        getString("ditherDepth", m_settings.DitherDepth);
-        getString("toneMapping", m_settings.ToneMapping);
-        getBool("enableGlslShaders", m_settings.EnableGlslShaders);
-        getString("activeShaderPreset", m_settings.ActiveShaderPreset);
+        getString("preferredBackend", s.PreferredBackend);
+        getString("videoRenderer", s.VideoRenderer);
+        getString("hardwareDecoding", s.HardwareDecoding);
+        getBool("enableNvidiaVsr", s.EnableNvidiaVsr);
+        getInt("nvidiaVsrScaleMode", s.NvidiaVsrScaleMode);
+        getBool("enableNvidiaTrueHdr", s.EnableNvidiaTrueHdr);
+        getInt("stretchMode", s.StretchMode);
+        getString("videoScaler", s.VideoScaler);
+        getBool("enableDeband", s.EnableDeband);
+        getString("ditherDepth", s.DitherDepth);
+        getString("toneMapping", s.ToneMapping);
+        getBool("hdrPassthrough", s.HdrPassthrough);
+        getInt("targetPeakNits", s.TargetPeakNits);
+        getBool("enableGlslShaders", s.EnableGlslShaders);
+        getString("activeShaderPreset", s.ActiveShaderPreset);
 
         // 9. Fullscreen
-        getBool("launchInFullscreen", m_settings.LaunchInFullscreen);
-        getBool("exitFullscreenAtEnd", m_settings.ExitFullscreenAtEnd);
-        getBool("hideTitleBarInFullscreen", m_settings.HideTitleBarInFullscreen);
+        getBool("launchInFullscreen", s.LaunchInFullscreen);
+        getBool("exitFullscreenAtEnd", s.ExitFullscreenAtEnd);
+        getBool("hideTitleBarInFullscreen", s.HideTitleBarInFullscreen);
+        getInt("fullscreenMonitorIndex", s.FullscreenMonitorIndex);
+        getBool("matchRefreshRateInFullscreen", s.MatchRefreshRateInFullscreen);
 
         // 10. Capture
-        getString("screenshotFormat", m_settings.ScreenshotFormat);
-        getInt("screenshotQuality", m_settings.ScreenshotQuality);
-        getBool("screenshotIncludeSubs", m_settings.ScreenshotIncludeSubs);
-        getString("screenshotDirectory", m_settings.ScreenshotDirectory);
+        getString("screenshotFormat", s.ScreenshotFormat);
+        getInt("screenshotQuality", s.ScreenshotQuality);
+        getBool("screenshotIncludeSubs", s.ScreenshotIncludeSubs);
+        getString("screenshotDirectory", s.ScreenshotDirectory);
+        getString("screenshotTemplate", s.ScreenshotTemplate);
 
         // 11. Internal Filters & Audio Switcher
-        getString("deinterlaceMode", m_settings.DeinterlaceMode);
-        getInt("demuxerCacheMb", m_settings.DemuxerCacheMb);
-        getInt("readAheadSeconds", m_settings.ReadAheadSeconds);
-        getBool("audioExclusive", m_settings.AudioExclusive);
-        getBool("audioPitchCorrection", m_settings.AudioPitchCorrection);
-        getBool("audioNormalize", m_settings.AudioNormalize);
-        getString("audioChannels", m_settings.AudioChannels);
-        getInt("audioDelayMs", m_settings.AudioDelayMs);
-        getInt("maxVolumePercent", m_settings.MaxVolumePercent);
+        getString("deinterlaceMode", s.DeinterlaceMode);
+        getInt("demuxerCacheMb", s.DemuxerCacheMb);
+        getInt("readAheadSeconds", s.ReadAheadSeconds);
+        getString("audioOutputDevice", s.AudioOutputDevice);
+        getBool("audioExclusive", s.AudioExclusive);
+        getBool("audioPitchCorrection", s.AudioPitchCorrection);
+        getBool("audioNormalize", s.AudioNormalize);
+        getString("audioChannels", s.AudioChannels);
+        getBool("audioPassthroughAc3", s.AudioPassthroughAc3);
+        getBool("audioPassthroughEac3", s.AudioPassthroughEac3);
+        getBool("audioPassthroughDts", s.AudioPassthroughDts);
+        getBool("audioPassthroughDtsHd", s.AudioPassthroughDtsHd);
+        getBool("audioPassthroughTrueHd", s.AudioPassthroughTrueHd);
+        getInt("audioDelayMs", s.AudioDelayMs);
+        getInt("maxVolumePercent", s.MaxVolumePercent);
 
         // 12. External Filters
-        getString("customVideoFilter", m_settings.CustomVideoFilter);
-        getString("customAudioFilter", m_settings.CustomAudioFilter);
+        getString("customVideoFilter", s.CustomVideoFilter);
+        getString("customAudioFilter", s.CustomAudioFilter);
 
         // 13. Subtitles
-        getBool("autoLoadSubtitles", m_settings.AutoLoadSubtitles);
-        getString("subAutoMode", m_settings.SubAutoMode);
-        getBool("subVisibleByDefault", m_settings.SubVisibleByDefault);
-        getInt("subtitleDelayMs", m_settings.SubtitleDelayMs);
-        getString("subSearchPaths", m_settings.SubSearchPaths);
-        getString("subFontFamily", m_settings.SubFontFamily);
-        getInt("subFontSize", m_settings.SubFontSize);
-        getBool("subBold", m_settings.SubBold);
-        getInt("subBorderSize", m_settings.SubBorderSize);
-        getInt("subShadowOffset", m_settings.SubShadowOffset);
-        getInt("subVerticalPos", m_settings.SubVerticalPos);
-        getString("subAssOverride", m_settings.SubAssOverride);
-        getBool("subScaleByWindow", m_settings.SubScaleByWindow);
-        getDouble("subScaleFactor", m_settings.SubScaleFactor);
-        getBool("subFixTiming", m_settings.SubFixTiming);
-        getString("aiTargetLanguage", m_settings.AiTargetLanguage);
-        getString("aiComputeDevice", m_settings.AiComputeDevice);
-        getBool("aiAutoGenerateOnOpen", m_settings.AiAutoGenerateOnOpen);
-        getBool("aiTranslateSubtitles", m_settings.AiTranslateSubtitles);
-        getBool("aiGenerateChapters", m_settings.AiGenerateChapters);
-        getBool("aiAutoSkipIntro", m_settings.AiAutoSkipIntro);
-        getBool("aiAutoSkipSponsor", m_settings.AiAutoSkipSponsor);
-        getBool("aiAutoSkipOutro", m_settings.AiAutoSkipOutro);
-        getBool("aiAutoSkipRecap", m_settings.AiAutoSkipRecap);
-        getBool("aiExportTranscript", m_settings.AiExportTranscript);
-        getBool("aiSaveFilesBesideMedia", m_settings.AiSaveFilesBesideMedia);
-        getString("aiTranscriptDirectory", m_settings.AiTranscriptDirectory);
-        getBool("autoCheckUpdates", m_settings.AutoCheckUpdates);
-        getBool("autoUpdateLibMpv", m_settings.AutoUpdateLibMpv);
-        getString("lastUpdateCheckDate", m_settings.LastUpdateCheckDate);
-        getString("installedLibMpvTag", m_settings.InstalledLibMpvTag);
-        getString("trackedMpcHcTag", m_settings.TrackedMpcHcTag);
+        getBool("autoLoadSubtitles", s.AutoLoadSubtitles);
+        getString("subAutoMode", s.SubAutoMode);
+        getBool("subVisibleByDefault", s.SubVisibleByDefault);
+        getInt("subtitleDelayMs", s.SubtitleDelayMs);
+        getString("subSearchPaths", s.SubSearchPaths);
+        getString("subFontFamily", s.SubFontFamily);
+        getInt("subFontSize", s.SubFontSize);
+        getBool("subBold", s.SubBold);
+        getInt("subBorderSize", s.SubBorderSize);
+        getInt("subShadowOffset", s.SubShadowOffset);
+        getInt("subVerticalPos", s.SubVerticalPos);
+        getString("subAssOverride", s.SubAssOverride);
+        getBool("subScaleByWindow", s.SubScaleByWindow);
+        getDouble("subScaleFactor", s.SubScaleFactor);
+        getBool("subFixTiming", s.SubFixTiming);
+        getString("subColor", s.SubColor);
+        getString("subBackColor", s.SubBackColor);
+        getBool("subOpaqueBox", s.SubOpaqueBox);
+        getString("subCodepage", s.SubCodepage);
+        getBool("dualSubtitlesEnabled", s.DualSubtitlesEnabled);
+        getString("secondarySubLang", s.SecondarySubLang);
+        getString("aiTargetLanguage", s.AiTargetLanguage);
+        getString("aiComputeDevice", s.AiComputeDevice);
+        getBool("aiAutoGenerateOnOpen", s.AiAutoGenerateOnOpen);
+        getBool("aiTranslateSubtitles", s.AiTranslateSubtitles);
+        getBool("aiGenerateChapters", s.AiGenerateChapters);
+        getBool("aiAutoSkipIntro", s.AiAutoSkipIntro);
+        getBool("aiAutoSkipSponsor", s.AiAutoSkipSponsor);
+        getBool("aiAutoSkipOutro", s.AiAutoSkipOutro);
+        getBool("aiAutoSkipRecap", s.AiAutoSkipRecap);
+        getBool("aiExportTranscript", s.AiExportTranscript);
+        getBool("aiSaveFilesBesideMedia", s.AiSaveFilesBesideMedia);
+        getString("aiTranscriptDirectory", s.AiTranscriptDirectory);
+        getBool("autoCheckUpdates", s.AutoCheckUpdates);
+        getBool("autoUpdateLibMpv", s.AutoUpdateLibMpv);
+        getString("lastUpdateCheckDate", s.LastUpdateCheckDate);
+        getString("installedLibMpvTag", s.InstalledLibMpvTag);
+        getString("trackedMpcHcTag", s.TrackedMpcHcTag);
 
         // 14. Misc (Color)
-        getInt("colorBrightness", m_settings.ColorBrightness);
-        getInt("colorContrast", m_settings.ColorContrast);
-        getInt("colorSaturation", m_settings.ColorSaturation);
-        getInt("colorGamma", m_settings.ColorGamma);
+        getInt("colorBrightness", s.ColorBrightness);
+        getInt("colorContrast", s.ColorContrast);
+        getInt("colorSaturation", s.ColorSaturation);
+        getInt("colorGamma", s.ColorGamma);
 
-        // 15. Advanced
-        getString("videoSyncMode", m_settings.VideoSyncMode);
-        getBool("enableInterpolation", m_settings.EnableInterpolation);
-        getBool("iccProfileAuto", m_settings.IccProfileAuto);
-        getBool("gpuShaderCache", m_settings.GpuShaderCache);
+        // 15. Advanced & Network
+        getString("videoSyncMode", s.VideoSyncMode);
+        getBool("enableInterpolation", s.EnableInterpolation);
+        getBool("iccProfileAuto", s.IccProfileAuto);
+        getBool("gpuShaderCache", s.GpuShaderCache);
+        getBool("enableYtDlp", s.EnableYtDlp);
+        getInt("ytDlpMaxHeight", s.YtDlpMaxHeight);
+        getString("ytDlpCookiesBrowser", s.YtDlpCookiesBrowser);
+        getString("ytDlpProxy", s.YtDlpProxy);
 
-        getDouble("lastVideoZoom", m_settings.LastVideoZoom);
-        getInt("lastVideoRotate", m_settings.LastVideoRotate);
-        getString("lastAspectRatio", m_settings.LastAspectRatio);
+        getDouble("lastVideoZoom", s.LastVideoZoom);
+        getInt("lastVideoRotate", s.LastVideoRotate);
+        getString("lastAspectRatio", s.LastAspectRatio);
 
-        getString("lastOpenDirectory", m_settings.LastOpenDirectory);
+        getString("lastOpenDirectory", s.LastOpenDirectory);
 
         return true;
     }
@@ -445,7 +481,11 @@ namespace MpcWin11::Config
         {
             CreateDirectoryW(m_dataDir.c_str(), nullptr);
         }
+        return SaveToFile(m_settingsPath, m_settings);
+    }
 
+    bool SettingsStore::SaveToFile(const std::wstring& path, const AppSettings& s)
+    {
         std::ostringstream out;
         out.imbue(std::locale::classic());
         auto wb = [&](const char* k, bool v) { out << "  \"" << k << "\": " << (v ? "true" : "false") << ",\n"; };
@@ -456,155 +496,185 @@ namespace MpcWin11::Config
         };
 
         out << "{\n";
-        wi("schemaVersion", m_settings.SchemaVersion);
-        wb("singleInstance", m_settings.SingleInstance);
-        wb("rememberPosition", m_settings.RememberPosition);
-        wb("rememberWindowSize", m_settings.RememberWindowSize);
-        wb("autoFitWindowToVideo", m_settings.AutoFitWindowToVideo);
-        wb("rememberPanScanZoom", m_settings.RememberPanScanZoom);
-        wb("preventDisplaySleep", m_settings.PreventDisplaySleep);
-        wb("highProcessPriority", m_settings.HighProcessPriority);
-        wb("pauseWhenMinimized", m_settings.PauseWhenMinimized);
-        wb("alwaysOnTop", m_settings.AlwaysOnTop);
-        wi("titleBarDisplayMode", m_settings.TitleBarDisplayMode);
-        wb("keepOpenAtEnd", m_settings.KeepOpenAtEnd);
+        wi("schemaVersion", s.SchemaVersion);
+        wb("singleInstance", s.SingleInstance);
+        wb("rememberPosition", s.RememberPosition);
+        wb("rememberWindowSize", s.RememberWindowSize);
+        wb("autoFitWindowToVideo", s.AutoFitWindowToVideo);
+        wb("rememberPanScanZoom", s.RememberPanScanZoom);
+        wb("preventDisplaySleep", s.PreventDisplaySleep);
+        wb("highProcessPriority", s.HighProcessPriority);
+        wb("pauseWhenMinimized", s.PauseWhenMinimized);
+        wb("alwaysOnTop", s.AlwaysOnTop);
+        wi("titleBarDisplayMode", s.TitleBarDisplayMode);
+        wb("keepOpenAtEnd", s.KeepOpenAtEnd);
+        wb("assocVideo", s.AssocVideo);
+        wb("assocAudio", s.AssocAudio);
+        wb("assocPlaylists", s.AssocPlaylists);
+        wb("assocSubtitles", s.AssocSubtitles);
 
-        wb("showControls", m_settings.ShowControls);
-        wb("showSeekBar", m_settings.ShowSeekBar);
-        wb("showTracksButton", m_settings.ShowTracksButton);
-        wb("showSpeedButton", m_settings.ShowSpeedButton);
-        wb("showVolumeSlider", m_settings.ShowVolumeSlider);
-        wb("showPlaylistButton", m_settings.ShowPlaylistButton);
-        wb("showFullscreenButton", m_settings.ShowFullscreenButton);
-        wb("dockFullWidth", m_settings.DockFullWidth);
-        wi("dockHorizontalMargin", m_settings.DockHorizontalMargin);
-        wi("dockBottomMargin", m_settings.DockBottomMargin);
+        wb("showControls", s.ShowControls);
+        wb("showSeekBar", s.ShowSeekBar);
+        wb("showTracksButton", s.ShowTracksButton);
+        wb("showSpeedButton", s.ShowSpeedButton);
+        wb("showVolumeSlider", s.ShowVolumeSlider);
+        wb("showPlaylistButton", s.ShowPlaylistButton);
+        wb("showFullscreenButton", s.ShowFullscreenButton);
+        wb("dockFullWidth", s.DockFullWidth);
+        wi("dockHorizontalMargin", s.DockHorizontalMargin);
+        wi("dockBottomMargin", s.DockBottomMargin);
 
-        ws("uiLanguage", m_settings.UiLanguage);
-        wi("themeMode", m_settings.ThemeMode);
-        wi("backdropMode", m_settings.BackdropMode);
-        wb("showLegacyMenuBar", m_settings.ShowLegacyMenuBar);
-        wb("showPlaylistPanel", m_settings.ShowPlaylistPanel);
-        wb("autoHideControls", m_settings.AutoHideControls);
-        wi("autoHideDelaySeconds", m_settings.AutoHideDelaySeconds);
-        wb("showSeekHoverPreview", m_settings.ShowSeekHoverPreview);
-        wb("timeShowRemaining", m_settings.TimeShowRemaining);
-        wb("timeAlwaysShowHours", m_settings.TimeAlwaysShowHours);
-        wb("enableSmtc", m_settings.EnableSmtc);
-        wb("enableTaskbarProgress", m_settings.EnableTaskbarProgress);
-        wi("windowWidth", m_settings.WindowWidth);
-        wi("windowHeight", m_settings.WindowHeight);
+        ws("uiLanguage", s.UiLanguage);
+        wi("themeMode", s.ThemeMode);
+        wi("backdropMode", s.BackdropMode);
+        wb("showLegacyMenuBar", s.ShowLegacyMenuBar);
+        wb("showPlaylistPanel", s.ShowPlaylistPanel);
+        wb("autoHideControls", s.AutoHideControls);
+        wi("autoHideDelaySeconds", s.AutoHideDelaySeconds);
+        wb("showSeekHoverPreview", s.ShowSeekHoverPreview);
+        wb("timeShowRemaining", s.TimeShowRemaining);
+        wb("timeAlwaysShowHours", s.TimeAlwaysShowHours);
+        wb("enableSmtc", s.EnableSmtc);
+        wb("enableTaskbarProgress", s.EnableTaskbarProgress);
+        wi("windowWidth", s.WindowWidth);
+        wi("windowHeight", s.WindowHeight);
 
-        wb("singleClickPlayPause", m_settings.SingleClickPlayPause);
-        wb("doubleClickFullscreen", m_settings.DoubleClickFullscreen);
-        wi("middleClickAction", m_settings.MiddleClickAction);
-        wi("wheelAction", m_settings.WheelAction);
-        wi("ctrlWheelAction", m_settings.CtrlWheelAction);
-        wi("volumeStep", m_settings.VolumeStep);
+        wb("singleClickPlayPause", s.SingleClickPlayPause);
+        wb("doubleClickFullscreen", s.DoubleClickFullscreen);
+        wi("middleClickAction", s.MiddleClickAction);
+        wi("mouseX1Action", s.MouseX1Action);
+        wi("mouseX2Action", s.MouseX2Action);
+        wi("wheelAction", s.WheelAction);
+        wi("ctrlWheelAction", s.CtrlWheelAction);
+        wi("shiftWheelAction", s.ShiftWheelAction);
+        wi("volumeStep", s.VolumeStep);
+        ws("hotkeyOverrides", s.HotkeyOverrides);
 
-        wb("enableIpcServer", m_settings.EnableIpcServer);
-        ws("ipcPipeName", m_settings.IpcPipeName);
+        wb("enableIpcServer", s.EnableIpcServer);
+        ws("ipcPipeName", s.IpcPipeName);
 
-        wb("autoPlayOnOpen", m_settings.AutoPlayOnOpen);
-        wd("defaultVolume", m_settings.DefaultVolume);
-        wb("muted", m_settings.Muted);
-        wi("repeatModeIndex", m_settings.RepeatModeIndex);
-        wb("fastSeekKeyframes", m_settings.FastSeekKeyframes);
-        wi("seekStepSmallSeconds", m_settings.SeekStepSmallSeconds);
-        wi("seekStepSeconds", m_settings.SeekStepSeconds);
-        wi("seekStepLargeSeconds", m_settings.SeekStepLargeSeconds);
-        wd("defaultPlaybackRate", m_settings.DefaultPlaybackRate);
-        wd("speedStep", m_settings.SpeedStep);
-        ws("preferredAudioLang", m_settings.PreferredAudioLang);
-        ws("preferredSubLang", m_settings.PreferredSubLang);
+        wb("autoPlayOnOpen", s.AutoPlayOnOpen);
+        wi("afterPlaybackAction", s.AfterPlaybackAction);
+        wd("defaultVolume", s.DefaultVolume);
+        wb("muted", s.Muted);
+        wi("repeatModeIndex", s.RepeatModeIndex);
+        wb("fastSeekKeyframes", s.FastSeekKeyframes);
+        wi("seekStepSmallSeconds", s.SeekStepSmallSeconds);
+        wi("seekStepSeconds", s.SeekStepSeconds);
+        wi("seekStepLargeSeconds", s.SeekStepLargeSeconds);
+        wd("defaultPlaybackRate", s.DefaultPlaybackRate);
+        wd("speedStep", s.SpeedStep);
+        ws("preferredAudioLang", s.PreferredAudioLang);
+        ws("preferredSubLang", s.PreferredSubLang);
 
-        ws("preferredBackend", m_settings.PreferredBackend);
-        ws("videoRenderer", m_settings.VideoRenderer);
-        ws("hardwareDecoding", m_settings.HardwareDecoding);
-        wb("enableNvidiaVsr", m_settings.EnableNvidiaVsr);
-        wi("nvidiaVsrScaleMode", m_settings.NvidiaVsrScaleMode);
-        wb("enableNvidiaTrueHdr", m_settings.EnableNvidiaTrueHdr);
-        wi("stretchMode", m_settings.StretchMode);
-        ws("videoScaler", m_settings.VideoScaler);
-        wb("enableDeband", m_settings.EnableDeband);
-        ws("ditherDepth", m_settings.DitherDepth);
-        ws("toneMapping", m_settings.ToneMapping);
-        wb("enableGlslShaders", m_settings.EnableGlslShaders);
-        ws("activeShaderPreset", m_settings.ActiveShaderPreset);
+        ws("preferredBackend", s.PreferredBackend);
+        ws("videoRenderer", s.VideoRenderer);
+        ws("hardwareDecoding", s.HardwareDecoding);
+        wb("enableNvidiaVsr", s.EnableNvidiaVsr);
+        wi("nvidiaVsrScaleMode", s.NvidiaVsrScaleMode);
+        wb("enableNvidiaTrueHdr", s.EnableNvidiaTrueHdr);
+        wi("stretchMode", s.StretchMode);
+        ws("videoScaler", s.VideoScaler);
+        wb("enableDeband", s.EnableDeband);
+        ws("ditherDepth", s.DitherDepth);
+        ws("toneMapping", s.ToneMapping);
+        wb("hdrPassthrough", s.HdrPassthrough);
+        wi("targetPeakNits", s.TargetPeakNits);
+        wb("enableGlslShaders", s.EnableGlslShaders);
+        ws("activeShaderPreset", s.ActiveShaderPreset);
 
-        wb("launchInFullscreen", m_settings.LaunchInFullscreen);
-        wb("exitFullscreenAtEnd", m_settings.ExitFullscreenAtEnd);
-        wb("hideTitleBarInFullscreen", m_settings.HideTitleBarInFullscreen);
+        wb("launchInFullscreen", s.LaunchInFullscreen);
+        wb("exitFullscreenAtEnd", s.ExitFullscreenAtEnd);
+        wb("hideTitleBarInFullscreen", s.HideTitleBarInFullscreen);
+        wi("fullscreenMonitorIndex", s.FullscreenMonitorIndex);
+        wb("matchRefreshRateInFullscreen", s.MatchRefreshRateInFullscreen);
 
-        ws("screenshotFormat", m_settings.ScreenshotFormat);
-        wi("screenshotQuality", m_settings.ScreenshotQuality);
-        wb("screenshotIncludeSubs", m_settings.ScreenshotIncludeSubs);
-        ws("screenshotDirectory", m_settings.ScreenshotDirectory);
+        ws("screenshotFormat", s.ScreenshotFormat);
+        wi("screenshotQuality", s.ScreenshotQuality);
+        wb("screenshotIncludeSubs", s.ScreenshotIncludeSubs);
+        ws("screenshotDirectory", s.ScreenshotDirectory);
+        ws("screenshotTemplate", s.ScreenshotTemplate);
 
-        ws("deinterlaceMode", m_settings.DeinterlaceMode);
-        wi("demuxerCacheMb", m_settings.DemuxerCacheMb);
-        wi("readAheadSeconds", m_settings.ReadAheadSeconds);
-        wb("audioExclusive", m_settings.AudioExclusive);
-        wb("audioPitchCorrection", m_settings.AudioPitchCorrection);
-        wb("audioNormalize", m_settings.AudioNormalize);
-        ws("audioChannels", m_settings.AudioChannels);
-        wi("audioDelayMs", m_settings.AudioDelayMs);
-        wi("maxVolumePercent", m_settings.MaxVolumePercent);
+        ws("deinterlaceMode", s.DeinterlaceMode);
+        wi("demuxerCacheMb", s.DemuxerCacheMb);
+        wi("readAheadSeconds", s.ReadAheadSeconds);
+        ws("audioOutputDevice", s.AudioOutputDevice);
+        wb("audioExclusive", s.AudioExclusive);
+        wb("audioPitchCorrection", s.AudioPitchCorrection);
+        wb("audioNormalize", s.AudioNormalize);
+        ws("audioChannels", s.AudioChannels);
+        wb("audioPassthroughAc3", s.AudioPassthroughAc3);
+        wb("audioPassthroughEac3", s.AudioPassthroughEac3);
+        wb("audioPassthroughDts", s.AudioPassthroughDts);
+        wb("audioPassthroughDtsHd", s.AudioPassthroughDtsHd);
+        wb("audioPassthroughTrueHd", s.AudioPassthroughTrueHd);
+        wi("audioDelayMs", s.AudioDelayMs);
+        wi("maxVolumePercent", s.MaxVolumePercent);
 
-        ws("customVideoFilter", m_settings.CustomVideoFilter);
-        ws("customAudioFilter", m_settings.CustomAudioFilter);
+        ws("customVideoFilter", s.CustomVideoFilter);
+        ws("customAudioFilter", s.CustomAudioFilter);
 
-        wb("autoLoadSubtitles", m_settings.AutoLoadSubtitles);
-        ws("subAutoMode", m_settings.SubAutoMode);
-        wb("subVisibleByDefault", m_settings.SubVisibleByDefault);
-        wi("subtitleDelayMs", m_settings.SubtitleDelayMs);
-        ws("subSearchPaths", m_settings.SubSearchPaths);
-        ws("subFontFamily", m_settings.SubFontFamily);
-        wi("subFontSize", m_settings.SubFontSize);
-        wb("subBold", m_settings.SubBold);
-        wi("subBorderSize", m_settings.SubBorderSize);
-        wi("subShadowOffset", m_settings.SubShadowOffset);
-        wi("subVerticalPos", m_settings.SubVerticalPos);
-        ws("subAssOverride", m_settings.SubAssOverride);
-        wb("subScaleByWindow", m_settings.SubScaleByWindow);
-        wd("subScaleFactor", m_settings.SubScaleFactor);
-        wb("subFixTiming", m_settings.SubFixTiming);
-        ws("aiTargetLanguage", m_settings.AiTargetLanguage);
-        ws("aiComputeDevice", m_settings.AiComputeDevice);
-        wb("aiAutoGenerateOnOpen", m_settings.AiAutoGenerateOnOpen);
-        wb("aiTranslateSubtitles", m_settings.AiTranslateSubtitles);
-        wb("aiGenerateChapters", m_settings.AiGenerateChapters);
-        wb("aiAutoSkipIntro", m_settings.AiAutoSkipIntro);
-        wb("aiAutoSkipSponsor", m_settings.AiAutoSkipSponsor);
-        wb("aiAutoSkipOutro", m_settings.AiAutoSkipOutro);
-        wb("aiAutoSkipRecap", m_settings.AiAutoSkipRecap);
-        wb("aiExportTranscript", m_settings.AiExportTranscript);
-        wb("aiSaveFilesBesideMedia", m_settings.AiSaveFilesBesideMedia);
-        ws("aiTranscriptDirectory", m_settings.AiTranscriptDirectory);
-        wb("autoCheckUpdates", m_settings.AutoCheckUpdates);
-        wb("autoUpdateLibMpv", m_settings.AutoUpdateLibMpv);
-        ws("lastUpdateCheckDate", m_settings.LastUpdateCheckDate);
-        ws("installedLibMpvTag", m_settings.InstalledLibMpvTag);
-        ws("trackedMpcHcTag", m_settings.TrackedMpcHcTag);
+        wb("autoLoadSubtitles", s.AutoLoadSubtitles);
+        ws("subAutoMode", s.SubAutoMode);
+        wb("subVisibleByDefault", s.SubVisibleByDefault);
+        wi("subtitleDelayMs", s.SubtitleDelayMs);
+        ws("subSearchPaths", s.SubSearchPaths);
+        ws("subFontFamily", s.SubFontFamily);
+        wi("subFontSize", s.SubFontSize);
+        wb("subBold", s.SubBold);
+        wi("subBorderSize", s.SubBorderSize);
+        wi("subShadowOffset", s.SubShadowOffset);
+        wi("subVerticalPos", s.SubVerticalPos);
+        ws("subAssOverride", s.SubAssOverride);
+        wb("subScaleByWindow", s.SubScaleByWindow);
+        wd("subScaleFactor", s.SubScaleFactor);
+        wb("subFixTiming", s.SubFixTiming);
+        ws("subColor", s.SubColor);
+        ws("subBackColor", s.SubBackColor);
+        wb("subOpaqueBox", s.SubOpaqueBox);
+        ws("subCodepage", s.SubCodepage);
+        wb("dualSubtitlesEnabled", s.DualSubtitlesEnabled);
+        ws("secondarySubLang", s.SecondarySubLang);
+        ws("aiTargetLanguage", s.AiTargetLanguage);
+        ws("aiComputeDevice", s.AiComputeDevice);
+        wb("aiAutoGenerateOnOpen", s.AiAutoGenerateOnOpen);
+        wb("aiTranslateSubtitles", s.AiTranslateSubtitles);
+        wb("aiGenerateChapters", s.AiGenerateChapters);
+        wb("aiAutoSkipIntro", s.AiAutoSkipIntro);
+        wb("aiAutoSkipSponsor", s.AiAutoSkipSponsor);
+        wb("aiAutoSkipOutro", s.AiAutoSkipOutro);
+        wb("aiAutoSkipRecap", s.AiAutoSkipRecap);
+        wb("aiExportTranscript", s.AiExportTranscript);
+        wb("aiSaveFilesBesideMedia", s.AiSaveFilesBesideMedia);
+        ws("aiTranscriptDirectory", s.AiTranscriptDirectory);
+        wb("autoCheckUpdates", s.AutoCheckUpdates);
+        wb("autoUpdateLibMpv", s.AutoUpdateLibMpv);
+        ws("lastUpdateCheckDate", s.LastUpdateCheckDate);
+        ws("installedLibMpvTag", s.InstalledLibMpvTag);
+        ws("trackedMpcHcTag", s.TrackedMpcHcTag);
 
-        wi("colorBrightness", m_settings.ColorBrightness);
-        wi("colorContrast", m_settings.ColorContrast);
-        wi("colorSaturation", m_settings.ColorSaturation);
-        wi("colorGamma", m_settings.ColorGamma);
+        wi("colorBrightness", s.ColorBrightness);
+        wi("colorContrast", s.ColorContrast);
+        wi("colorSaturation", s.ColorSaturation);
+        wi("colorGamma", s.ColorGamma);
 
-        ws("videoSyncMode", m_settings.VideoSyncMode);
-        wb("enableInterpolation", m_settings.EnableInterpolation);
-        wb("iccProfileAuto", m_settings.IccProfileAuto);
-        wb("gpuShaderCache", m_settings.GpuShaderCache);
+        ws("videoSyncMode", s.VideoSyncMode);
+        wb("enableInterpolation", s.EnableInterpolation);
+        wb("iccProfileAuto", s.IccProfileAuto);
+        wb("gpuShaderCache", s.GpuShaderCache);
+        wb("enableYtDlp", s.EnableYtDlp);
+        wi("ytDlpMaxHeight", s.YtDlpMaxHeight);
+        ws("ytDlpCookiesBrowser", s.YtDlpCookiesBrowser);
+        ws("ytDlpProxy", s.YtDlpProxy);
 
-        wd("lastVideoZoom", m_settings.LastVideoZoom);
-        wi("lastVideoRotate", m_settings.LastVideoRotate);
-        ws("lastAspectRatio", m_settings.LastAspectRatio);
+        wd("lastVideoZoom", s.LastVideoZoom);
+        wi("lastVideoRotate", s.LastVideoRotate);
+        ws("lastAspectRatio", s.LastAspectRatio);
 
-        ws("lastOpenDirectory", m_settings.LastOpenDirectory, true);
+        ws("lastOpenDirectory", s.LastOpenDirectory, true);
         out << "}\n";
 
-        return AtomicWriteUtf8File(m_settingsPath, out.str());
+        return AtomicWriteUtf8File(path, out.str());
     }
 
     bool SettingsStore::LoadPositions()

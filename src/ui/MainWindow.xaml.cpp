@@ -17,12 +17,15 @@
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <ShlObj.h>
 #include <dxgi1_2.h>
+#include <powrprof.h>
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <thread>
+#pragma comment(lib, "powrprof.lib")
 
 using namespace winrt;
 using namespace Microsoft::UI;
@@ -486,40 +489,127 @@ namespace winrt::MpcWin11::implementation
         using ::MpcWin11::Core::CommandId;
 
         m_commandDispatcher.RegisterHandler(CommandId::OpenFile, [this]() { OpenFile_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::OpenFolder, [this]() { OpenFolder_Click(nullptr, nullptr); });
         m_commandDispatcher.RegisterHandler(CommandId::OpenUrl, [this]() { OpenUrl_Click(nullptr, nullptr); });
         m_commandDispatcher.RegisterHandler(CommandId::SaveImage, [this]() { SaveImage_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::GoToTime, [this]() { GoToTime_Click(nullptr, nullptr); });
         m_commandDispatcher.RegisterHandler(CommandId::ShowMediaInfo, [this]() { MediaInfo_Click(nullptr, nullptr); });
         m_commandDispatcher.RegisterHandler(CommandId::OpenOptions, [this]() { OpenSettings_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::AiPipeline, [this]() { AiPipeline_Click(nullptr, nullptr); });
         m_commandDispatcher.RegisterHandler(CommandId::ExitApp, [this]() { Exit_Click(nullptr, nullptr); });
 
-        m_commandDispatcher.RegisterHandler(CommandId::PlayPause, [this]() { PlayPause_Click(nullptr, nullptr); });
-        m_commandDispatcher.RegisterHandler(CommandId::Play, [this]()
-        {
-            if (m_backend) { m_backend->Play(); }
-        });
-        m_commandDispatcher.RegisterHandler(CommandId::Pause, [this]()
-        {
-            if (m_backend) { m_backend->Pause(); }
-        });
+        m_commandDispatcher.RegisterHandler(CommandId::PlayPause, [this]() { PlayPause_Click(nullptr, nullptr); ResetAutoHideTimer(); });
+        m_commandDispatcher.RegisterHandler(CommandId::Play, [this]() { if (m_backend) m_backend->Play(); });
+        m_commandDispatcher.RegisterHandler(CommandId::Pause, [this]() { if (m_backend) m_backend->Pause(); });
         m_commandDispatcher.RegisterHandler(CommandId::Stop, [this]() { Stop_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::PrevFile, [this]() { Previous_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::NextFile, [this]() { Next_Click(nullptr, nullptr); });
         m_commandDispatcher.RegisterHandler(CommandId::FrameStepForward, [this]() { StepForward_Click(nullptr, nullptr); });
         m_commandDispatcher.RegisterHandler(CommandId::FrameStepBackward, [this]() { StepBackward_Click(nullptr, nullptr); });
-        m_commandDispatcher.RegisterHandler(CommandId::ToggleMute, [this]() { Mute_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::JumpForwardSmall, [this]() {
+            double s = m_settingsStore.Data().SeekStepSmallSeconds > 0 ? m_settingsStore.Data().SeekStepSmallSeconds : 1;
+            SeekByDelta(s);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::JumpBackwardSmall, [this]() {
+            double s = m_settingsStore.Data().SeekStepSmallSeconds > 0 ? m_settingsStore.Data().SeekStepSmallSeconds : 1;
+            SeekByDelta(-s);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::JumpForwardMedium, [this]() {
+            double s = m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5;
+            SeekByDelta(s);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::JumpBackwardMedium, [this]() {
+            double s = m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5;
+            SeekByDelta(-s);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::JumpForwardKeyframe, [this]() {
+            double s = m_settingsStore.Data().SeekStepLargeSeconds > 0 ? m_settingsStore.Data().SeekStepLargeSeconds : 30;
+            SeekByDelta(s);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::JumpBackwardKeyframe, [this]() {
+            double s = m_settingsStore.Data().SeekStepLargeSeconds > 0 ? m_settingsStore.Data().SeekStepLargeSeconds : 30;
+            SeekByDelta(-s);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::IncreaseRate, [this]() {
+            double st = (m_settingsStore.Data().SpeedStep >= 0.05 && m_settingsStore.Data().SpeedStep <= 1.0) ? m_settingsStore.Data().SpeedStep : 0.25;
+            SetPlaybackRate(m_playbackRate + st);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::DecreaseRate, [this]() {
+            double st = (m_settingsStore.Data().SpeedStep >= 0.05 && m_settingsStore.Data().SpeedStep <= 1.0) ? m_settingsStore.Data().SpeedStep : 0.25;
+            SetPlaybackRate(m_playbackRate - st);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::ResetRate, [this]() { SetPlaybackRate(1.0); });
+        m_commandDispatcher.RegisterHandler(CommandId::AbRepeatMarkA, [this]() { AbLoopSetA_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::AbRepeatMarkB, [this]() { AbLoopSetB_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::AbRepeatClear, [this]() { AbLoopClear_Click(nullptr, nullptr); });
+
+        m_commandDispatcher.RegisterHandler(CommandId::VolumeUp, [this]() {
+            AdjustVolume(m_settingsStore.Data().VolumeStep > 0 ? m_settingsStore.Data().VolumeStep : 5);
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::VolumeDown, [this]() {
+            AdjustVolume(-(m_settingsStore.Data().VolumeStep > 0 ? m_settingsStore.Data().VolumeStep : 5));
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleMute, [this]() { Mute_Click(nullptr, nullptr); ResetAutoHideTimer(); });
+        m_commandDispatcher.RegisterHandler(CommandId::CycleAudio, [this]() { if (m_backend) m_backend->CycleTrack(L"audio"); });
+        m_commandDispatcher.RegisterHandler(CommandId::AudioDelayMinus, [this]() {
+            m_settingsStore.Data().AudioDelayMs -= 50;
+            if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
+            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("mw_audio_delay") }, hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + ::MpcWin11::Core::L10n("mw_ms_suffix") });
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::AudioDelayPlus, [this]() {
+            m_settingsStore.Data().AudioDelayMs += 50;
+            if (m_backend) m_backend->SetAudioDelayMs(m_settingsStore.Data().AudioDelayMs);
+            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("mw_audio_delay") }, hstring{ std::to_wstring(m_settingsStore.Data().AudioDelayMs) + ::MpcWin11::Core::L10n("mw_ms_suffix") });
+        });
+
         m_commandDispatcher.RegisterHandler(CommandId::LoadSubtitle, [this]() { LoadSubtitle_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::CycleSub, [this]() { if (m_backend) m_backend->CycleTrack(L"sub"); });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleSubVisibility, [this]() { if (m_backend) m_backend->ToggleSubtitlesVisibility(); });
+        m_commandDispatcher.RegisterHandler(CommandId::SubtitleDelayMinus, [this]() {
+            m_settingsStore.Data().SubtitleDelayMs -= 100;
+            if (m_backend) m_backend->SetSubtitleDelayMs(m_settingsStore.Data().SubtitleDelayMs);
+            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("mw_subtitle_delay") }, hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + ::MpcWin11::Core::L10n("mw_ms_suffix") });
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::SubtitleDelayPlus, [this]() {
+            m_settingsStore.Data().SubtitleDelayMs += 100;
+            if (m_backend) m_backend->SetSubtitleDelayMs(m_settingsStore.Data().SubtitleDelayMs);
+            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("mw_subtitle_delay") }, hstring{ std::to_wstring(m_settingsStore.Data().SubtitleDelayMs) + ::MpcWin11::Core::L10n("mw_ms_suffix") });
+        });
 
         m_commandDispatcher.RegisterHandler(CommandId::ToggleFullscreen, [this]() { ToggleFullscreen_Click(nullptr, nullptr); });
-        m_commandDispatcher.RegisterHandler(CommandId::ToggleAlwaysOnTop, [this]()
-        {
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleStats, [this]() { ToggleDisplayStats_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleVsr, [this]() { ToggleVsr_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ZoomIn, [this]() { ZoomIn_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ZoomOut, [this]() { ZoomOut_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ZoomReset, [this]() { ZoomReset_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::RotateCw, [this]() {
+            m_videoRotate = (m_videoRotate + 90) % 360;
+            if (m_backend) m_backend->SetVideoRotate(m_videoRotate);
+            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("mw_rotate") }, hstring{ std::to_wstring(m_videoRotate) + ::MpcWin11::Core::L10n("mw_deg_suffix") });
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::ResetTransforms, [this]() {
+            m_videoZoom = 0.0;
+            m_videoRotate = 0;
+            SetPlaybackRate(1.0);
+            if (m_backend)
+            {
+                m_backend->SetVideoZoom(0.0);
+                m_backend->SetVideoRotate(0);
+                m_backend->SetAspectRatio(L"");
+                m_backend->ClearAbLoop();
+            }
+            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("mw_status_reset_title") }, hstring{ ::MpcWin11::Core::L10n("mw_status_reset_msg") });
+        });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleAlwaysOnTop, [this]() {
             ToggleOnTopItem().IsChecked(!ToggleOnTopItem().IsChecked());
             ToggleOnTop_Click(nullptr, nullptr);
         });
-        m_commandDispatcher.RegisterHandler(CommandId::ToggleSeekBar, [this]()
-        {
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleMenuBar, [this]() { ToggleMenuBar_Click(nullptr, nullptr); });
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleSeekBar, [this]() {
             ToggleSeekBarItem().IsChecked(!ToggleSeekBarItem().IsChecked());
             ToggleSeekBar_Click(nullptr, nullptr);
         });
-        m_commandDispatcher.RegisterHandler(CommandId::ToggleControls, [this]()
-        {
+        m_commandDispatcher.RegisterHandler(CommandId::ToggleControls, [this]() {
             ToggleControlsItem().IsChecked(!ToggleControlsItem().IsChecked());
             ToggleControls_Click(nullptr, nullptr);
         });
@@ -679,11 +769,7 @@ namespace winrt::MpcWin11::implementation
                     }
                     else
                     {
-                        if (strong->m_isFullscreen && strong->m_settingsStore.Data().ExitFullscreenAtEnd)
-                        {
-                            strong->ToggleFullscreen_Click(nullptr, nullptr);
-                        }
-                        strong->UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+                        strong->HandleAfterPlaybackAction();
                     }
                 });
             }
@@ -885,11 +971,7 @@ namespace winrt::MpcWin11::implementation
                     }
                     else
                     {
-                        if (strong->m_isFullscreen && strong->m_settingsStore.Data().ExitFullscreenAtEnd)
-                        {
-                            strong->ToggleFullscreen_Click(nullptr, nullptr);
-                        }
-                        strong->UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+                        strong->HandleAfterPlaybackAction();
                     }
                 });
             }
@@ -1616,6 +1698,9 @@ namespace winrt::MpcWin11::implementation
         ::MpcWin11::Core::Localization::SetLanguage(settings.UiLanguage);
         ApplyLocalization();
 
+        // Apply hotkey overrides from settings
+        m_commandDispatcher.ApplyOverrides(settings.HotkeyOverrides);
+
         // Process priority
         SetPriorityClass(GetCurrentProcess(), settings.HighProcessPriority ? ABOVE_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
 
@@ -1920,7 +2005,8 @@ namespace winrt::MpcWin11::implementation
     void MainWindow::OnWindowClosed(IInspectable const&, WindowEventArgs const&)
     {
         m_isClosing = true;
-        // Always release display/system sleep inhibition and restore cursor on exit
+        // Always restore display refresh rate, sleep inhibition, and cursor on exit
+        RestoreDisplayRefreshRate();
         SetThreadExecutionState(ES_CONTINUOUS);
         SetCursorHidden(false);
         if (m_positionTimer)
@@ -2523,6 +2609,47 @@ namespace winrt::MpcWin11::implementation
                 menu.Items().Append(offItem);
             }
 
+            if (targetKind == L"sub" && count > 1)
+            {
+                menu.Items().Append(MenuFlyoutSeparator{});
+                MenuFlyoutSubItem secSub;
+                secSub.Text(hstring{ ::MpcWin11::Core::L10n("mw_secondary_sub") });
+                auto weak = get_weak();
+                for (auto const& track : tracks)
+                {
+                    if (track.Kind != L"sub") continue;
+                    RadioMenuFlyoutItem sItem;
+                    std::wstring label = L"#" + std::to_wstring(track.Id);
+                    if (!track.Title.empty()) label += L" " + track.Title;
+                    if (!track.Language.empty()) label += L" [" + track.Language + L"]";
+                    sItem.Text(hstring{ label });
+                    sItem.GroupName(hstring{ groupName + L"_Sec" });
+                    int64_t sid = track.Id;
+                    sItem.Click([weak, sid](IInspectable const&, RoutedEventArgs const&)
+                    {
+                        if (auto strong = weak.get())
+                        {
+                            strong->m_settingsStore.Data().DualSubtitlesEnabled = true;
+                            if (strong->m_backend) strong->m_backend->SelectSecondarySubtitle(sid);
+                        }
+                    });
+                    secSub.Items().Append(sItem);
+                }
+                RadioMenuFlyoutItem secOff;
+                secOff.Text(hstring{ ::MpcWin11::Core::L10n("set_opt_off") });
+                secOff.GroupName(hstring{ groupName + L"_Sec" });
+                secOff.Click([weak](IInspectable const&, RoutedEventArgs const&)
+                {
+                    if (auto strong = weak.get())
+                    {
+                        strong->m_settingsStore.Data().DualSubtitlesEnabled = false;
+                        if (strong->m_backend) strong->m_backend->SelectSecondarySubtitle(0);
+                    }
+                });
+                secSub.Items().Append(secOff);
+                menu.Items().Append(secSub);
+            }
+
             if (count == 0)
             {
                 MenuFlyoutItem emptyItem;
@@ -3033,6 +3160,7 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::UpdateAudioDevicesUi(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices)
     {
+        m_audioDevices = devices;
         auto menu = DockAudioDeviceSubMenu();
         menu.Items().Clear();
         if (devices.empty())
@@ -3055,6 +3183,8 @@ namespace winrt::MpcWin11::implementation
             {
                 if (auto strong = weak.get())
                 {
+                    strong->m_settingsStore.Data().AudioOutputDevice = devName;
+                    strong->m_settingsStore.Save();
                     if (strong->m_backend) strong->m_backend->SelectAudioDevice(devName);
                 }
             });
@@ -3243,6 +3373,15 @@ namespace winrt::MpcWin11::implementation
         const double seekStepSmall = static_cast<double>(m_settingsStore.Data().SeekStepSmallSeconds > 0 ? m_settingsStore.Data().SeekStepSmallSeconds : 1);
         const double seekStepLarge = static_cast<double>(m_settingsStore.Data().SeekStepLargeSeconds > 0 ? m_settingsStore.Data().SeekStepLargeSeconds : 30);
         const double speedStep = (m_settingsStore.Data().SpeedStep >= 0.05 && m_settingsStore.Data().SpeedStep <= 1.0) ? m_settingsStore.Data().SpeedStep : 0.25;
+
+        // Live CommandDispatcher routing (honors user HotkeyOverrides from Settings -> Input)
+        std::wstring combo = FormatKeyCombo(e.Key(), ctrl, shift, alt);
+        if (!combo.empty() && m_commandDispatcher.ExecuteByHotkey(combo))
+        {
+            e.Handled(true);
+            return;
+        }
+
         switch (e.Key())
         {
         case VirtualKey::Space:
@@ -3575,6 +3714,34 @@ namespace winrt::MpcWin11::implementation
             default: break;
             }
         }
+        else if (props.IsXButton1Pressed())
+        {
+            const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
+            const double speedStep = (m_settingsStore.Data().SpeedStep >= 0.05) ? m_settingsStore.Data().SpeedStep : 0.25;
+            switch (m_settingsStore.Data().MouseX1Action)
+            {
+            case 1: SeekByDelta(-seekStep); e.Handled(true); break;
+            case 2: Previous_Click(nullptr, nullptr); e.Handled(true); break;
+            case 3: SetPlaybackRate(m_playbackRate - speedStep); e.Handled(true); break;
+            case 4: Mute_Click(nullptr, nullptr); e.Handled(true); break;
+            case 5: PlayPause_Click(nullptr, nullptr); e.Handled(true); break;
+            default: break;
+            }
+        }
+        else if (props.IsXButton2Pressed())
+        {
+            const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
+            const double speedStep = (m_settingsStore.Data().SpeedStep >= 0.05) ? m_settingsStore.Data().SpeedStep : 0.25;
+            switch (m_settingsStore.Data().MouseX2Action)
+            {
+            case 1: SeekByDelta(seekStep); e.Handled(true); break;
+            case 2: Next_Click(nullptr, nullptr); e.Handled(true); break;
+            case 3: SetPlaybackRate(m_playbackRate + speedStep); e.Handled(true); break;
+            case 4: ToggleFullscreen_Click(nullptr, nullptr); e.Handled(true); break;
+            case 5: PlayPause_Click(nullptr, nullptr); e.Handled(true); break;
+            default: break;
+            }
+        }
     }
 
     void MainWindow::VideoViewportGrid_PointerWheelChanged(IInspectable const&, PointerRoutedEventArgs const& e)
@@ -3585,18 +3752,30 @@ namespace winrt::MpcWin11::implementation
 
         using winrt::Windows::System::VirtualKey;
         const bool ctrl = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Control) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
-        const int32_t action = ctrl ? m_settingsStore.Data().CtrlWheelAction : m_settingsStore.Data().WheelAction;
+        const bool shift = (winrt::Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(VirtualKey::Shift) & winrt::Windows::UI::Core::CoreVirtualKeyStates::Down) == winrt::Windows::UI::Core::CoreVirtualKeyStates::Down;
+        int32_t action = m_settingsStore.Data().WheelAction;
+        bool allowSpeed = false;
+        if (shift)
+        {
+            action = m_settingsStore.Data().ShiftWheelAction;
+            allowSpeed = true;
+        }
+        else if (ctrl)
+        {
+            action = m_settingsStore.Data().CtrlWheelAction;
+            allowSpeed = true;
+        }
         if (action == 1)
         {
             const double seekStep = static_cast<double>(m_settingsStore.Data().SeekStepSeconds > 0 ? m_settingsStore.Data().SeekStepSeconds : 5);
             SeekByDelta(delta > 0 ? seekStep : -seekStep);
         }
-        else if (action == 2 && ctrl)
+        else if ((action == 2 && allowSpeed) || (action == 2 && shift))
         {
             const double speedStep = (m_settingsStore.Data().SpeedStep >= 0.05) ? m_settingsStore.Data().SpeedStep : 0.25;
             SetPlaybackRate(m_playbackRate + (delta > 0 ? speedStep : -speedStep));
         }
-        else if (action == 2 && !ctrl)
+        else if (action == 3 || (action == 2 && !allowSpeed))
         {
             if (delta > 0) ZoomIn_Click(nullptr, nullptr);
             else ZoomOut_Click(nullptr, nullptr);
@@ -3793,13 +3972,8 @@ namespace winrt::MpcWin11::implementation
         UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
     }
 
-    void MainWindow::SaveImage_Click(IInspectable const&, RoutedEventArgs const&)
+    std::wstring MainWindow::BuildScreenshotPath() const
     {
-        if (m_useNativeMediaPlayer || !m_backend)
-        {
-            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("mw_snapshot") }, hstring{ ::MpcWin11::Core::L10n("mw_snapshot_msg") });
-            return;
-        }
         std::wstring outDir = m_settingsStore.Data().ScreenshotDirectory;
         if (outDir.empty())
         {
@@ -3815,12 +3989,67 @@ namespace winrt::MpcWin11::implementation
             }
         }
         std::wstring ext = m_settingsStore.Data().ScreenshotFormat.empty() ? L"png" : m_settingsStore.Data().ScreenshotFormat;
+        std::wstring tpl = m_settingsStore.Data().ScreenshotTemplate.empty() ? L"MPC-HC_%Y%m%d_%H%M%S" : m_settingsStore.Data().ScreenshotTemplate;
+
         SYSTEMTIME st{};
         GetLocalTime(&st);
-        wchar_t fname[96] = {};
-        swprintf_s(fname, L"\\MPC-HC_%04u%02u%02u_%02u%02u%02u.%ls",
-            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, ext.c_str());
-        std::wstring fullPath = outDir + fname;
+        std::wstring baseName = L"media";
+        if (!m_currentMediaPath.empty() && m_currentMediaPath.find(L"://") == std::wstring::npos)
+        {
+            baseName = std::filesystem::path(m_currentMediaPath).stem().wstring();
+            if (baseName.empty()) baseName = L"media";
+        }
+        int totalSec = static_cast<int>(std::max(0.0, m_lastPositionSeconds));
+        wchar_t posBuf[32] = {};
+        swprintf_s(posBuf, L"%02d-%02d-%02d", totalSec / 3600, (totalSec % 3600) / 60, totalSec % 60);
+        wchar_t seqBuf[16] = {};
+        swprintf_s(seqBuf, L"%03u", ++m_screenshotSeq);
+        auto fmt2 = [](WORD v) { wchar_t b[8] = {}; swprintf_s(b, L"%02u", v); return std::wstring(b); };
+        auto fmt4 = [](WORD v) { wchar_t b[12] = {}; swprintf_s(b, L"%04u", v); return std::wstring(b); };
+
+        std::wstring rendered;
+        for (size_t i = 0; i < tpl.size(); ++i)
+        {
+            if (tpl[i] == L'%' && i + 1 < tpl.size())
+            {
+                wchar_t tok = tpl[++i];
+                switch (tok)
+                {
+                case L'F': rendered += baseName; break;
+                case L'Y': rendered += fmt4(st.wYear); break;
+                case L'm': rendered += fmt2(st.wMonth); break;
+                case L'd': rendered += fmt2(st.wDay); break;
+                case L'H': rendered += fmt2(st.wHour); break;
+                case L'M': rendered += fmt2(st.wMinute); break;
+                case L'S': rendered += fmt2(st.wSecond); break;
+                case L'P': rendered += posBuf; break;
+                case L'n': rendered += seqBuf; break;
+                case L'%': rendered.push_back(L'%'); break;
+                default: rendered.push_back(L'%'); rendered.push_back(tok); break;
+                }
+            }
+            else
+            {
+                rendered.push_back(tpl[i]);
+            }
+        }
+        for (wchar_t& ch : rendered)
+        {
+            if (ch == L'<' || ch == L'>' || ch == L':' || ch == L'"' || ch == L'/' || ch == L'\\' || ch == L'|' || ch == L'?' || ch == L'*')
+                ch = L'_';
+        }
+        if (rendered.empty()) rendered = L"MPC-HC_screenshot";
+        return outDir + L"\\" + rendered + L"." + ext;
+    }
+
+    void MainWindow::SaveImage_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (m_useNativeMediaPlayer || !m_backend)
+        {
+            ShowInfoBar(InfoBarSeverity::Informational, hstring{ ::MpcWin11::Core::L10n("mw_snapshot") }, hstring{ ::MpcWin11::Core::L10n("mw_snapshot_msg") });
+            return;
+        }
+        std::wstring fullPath = BuildScreenshotPath();
         if (m_backend->TakeScreenshot(fullPath))
         {
             ShowInfoBar(InfoBarSeverity::Success, hstring{ ::MpcWin11::Core::L10n("mw_screenshot_saved") }, hstring{ fullPath });
@@ -5070,12 +5299,258 @@ namespace winrt::MpcWin11::implementation
         m_settingsStore.Data().ShowPlaylistPanel = open;
     }
 
+    std::wstring MainWindow::FormatKeyCombo(winrt::Windows::System::VirtualKey key, bool ctrl, bool shift, bool alt)
+    {
+        using winrt::Windows::System::VirtualKey;
+        if (key == VirtualKey::Control || key == VirtualKey::Shift || key == VirtualKey::Menu ||
+            key == VirtualKey::LeftControl || key == VirtualKey::RightControl ||
+            key == VirtualKey::LeftShift || key == VirtualKey::RightShift ||
+            key == VirtualKey::LeftMenu || key == VirtualKey::RightMenu)
+        {
+            return {};
+        }
+        std::wstring name;
+        int vk = static_cast<int>(key);
+        if (vk >= 'A' && vk <= 'Z') name.push_back(static_cast<wchar_t>(vk));
+        else if (vk >= '0' && vk <= '9') name.push_back(static_cast<wchar_t>(vk));
+        else if (vk >= VK_F1 && vk <= VK_F12) name = L"F" + std::to_wstring(vk - VK_F1 + 1);
+        else if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) name = L"NumPad" + std::to_wstring(vk - VK_NUMPAD0);
+        else
+        {
+            switch (key)
+            {
+            case VirtualKey::Space: name = L"Space"; break;
+            case VirtualKey::Enter: name = L"Enter"; break;
+            case VirtualKey::Back: name = L"Back"; break;
+            case VirtualKey::Left: name = L"Left"; break;
+            case VirtualKey::Right: name = L"Right"; break;
+            case VirtualKey::Up: name = L"Up"; break;
+            case VirtualKey::Down: name = L"Down"; break;
+            case VirtualKey::PageUp: name = L"PageUp"; break;
+            case VirtualKey::PageDown: name = L"PageDown"; break;
+            case VirtualKey::Home: name = L"Home"; break;
+            case VirtualKey::End: name = L"End"; break;
+            case VirtualKey::Add: name = L"Num+"; break;
+            case VirtualKey::Subtract: name = L"Num-"; break;
+            default:
+                if (vk == VK_OEM_4) name = L"[";
+                else if (vk == VK_OEM_6) name = L"]";
+                else if (vk == VK_OEM_5) name = L"\\";
+                else if (vk == VK_OEM_PLUS) name = L"=";
+                else if (vk == VK_OEM_MINUS) name = L"-";
+                break;
+            }
+        }
+        if (name.empty()) return {};
+        std::wstring out;
+        if (ctrl) out += L"Ctrl+";
+        if (shift) out += L"Shift+";
+        if (alt) out += L"Alt+";
+        out += name;
+        return out;
+    }
+
+    bool MainWindow::TryPlayNextFileInFolder()
+    {
+        if (m_currentMediaPath.empty() || m_currentMediaPath.find(L"://") != std::wstring::npos) return false;
+        std::filesystem::path cur(m_currentMediaPath);
+        std::error_code ec;
+        auto dir = cur.parent_path();
+        if (dir.empty() || !std::filesystem::exists(dir, ec)) return false;
+
+        static const std::wstring kMediaExts[] = {
+            L".mp4", L".mkv", L".avi", L".mov", L".wmv", L".webm", L".m4v", L".flv", L".ts", L".m2ts",
+            L".mp3", L".flac", L".wav", L".aac", L".m4a", L".ogg", L".opus", L".wma"
+        };
+        std::vector<std::filesystem::path> files;
+        for (auto const& entry : std::filesystem::directory_iterator(dir, ec))
+        {
+            if (ec || !entry.is_regular_file(ec)) continue;
+            std::wstring ext = entry.path().extension().wstring();
+            for (auto& ch : ext) ch = static_cast<wchar_t>(towlower(ch));
+            for (auto const& okExt : kMediaExts)
+            {
+                if (ext == okExt) { files.push_back(entry.path()); break; }
+            }
+        }
+        if (files.size() < 2) return false;
+        std::sort(files.begin(), files.end(), [](auto const& a, auto const& b) {
+            return _wcsicmp(a.filename().c_str(), b.filename().c_str()) < 0;
+        });
+        std::wstring curName = cur.filename().wstring();
+        for (size_t i = 0; i + 1 < files.size(); ++i)
+        {
+            if (_wcsicmp(files[i].filename().c_str(), curName.c_str()) == 0)
+            {
+                OpenMediaUri(files[i + 1].wstring(), true);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void MainWindow::HandleAfterPlaybackAction()
+    {
+        int32_t action = m_settingsStore.Data().AfterPlaybackAction;
+        if (action == 1 && TryPlayNextFileInFolder())
+        {
+            return;
+        }
+        if (m_isFullscreen && m_settingsStore.Data().ExitFullscreenAtEnd)
+        {
+            ToggleFullscreen_Click(nullptr, nullptr);
+        }
+        if (action == 2)
+        {
+            Stop_Click(nullptr, nullptr);
+            m_currentMediaPath.clear();
+            m_durationSeconds = 0.0;
+            m_lastPositionSeconds = 0.0;
+            AppTitleBar().Subtitle(L"");
+            UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Idle);
+        }
+        else if (action == 3)
+        {
+            Close();
+        }
+        else if (action == 4)
+        {
+            UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+            SetSuspendState(FALSE, FALSE, FALSE);
+        }
+        else if (action == 5)
+        {
+            UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+            HANDLE token = nullptr;
+            if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
+            {
+                TOKEN_PRIVILEGES tp{};
+                LookupPrivilegeValueW(nullptr, SE_SHUTDOWN_NAME, &tp.Privileges[0].Luid);
+                tp.PrivilegeCount = 1;
+                tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+                AdjustTokenPrivileges(token, FALSE, &tp, 0, nullptr, nullptr);
+                CloseHandle(token);
+            }
+            InitiateSystemShutdownExW(nullptr, const_cast<LPWSTR>(L"MPC-HC Win11 after playback"), 30, FALSE, FALSE, SHTDN_REASON_MAJOR_APPLICATION);
+            ShowInfoBar(InfoBarSeverity::Warning, hstring{ ::MpcWin11::Core::L10n("mw_shutdown_title") }, hstring{ ::MpcWin11::Core::L10n("mw_shutdown_msg") });
+        }
+        else
+        {
+            UpdatePlaybackStateUi(::MpcWin11::Playback::PlaybackState::Stopped);
+        }
+    }
+
+    namespace
+    {
+        struct MonitorEnumCtx { std::vector<MONITORINFOEXW> List; };
+        static BOOL CALLBACK CollectMonitorProc(HMONITOR hMon, HDC, LPRECT, LPARAM lp)
+        {
+            auto* ctx = reinterpret_cast<MonitorEnumCtx*>(lp);
+            MONITORINFOEXW mi{};
+            mi.cbSize = sizeof(mi);
+            if (GetMonitorInfoW(hMon, &mi)) ctx->List.push_back(mi);
+            return TRUE;
+        }
+    }
+
+    void MainWindow::ApplyFullscreenRefreshRate()
+    {
+        if (!m_settingsStore.Data().MatchRefreshRateInFullscreen || !m_backend || !m_subclassedHwnd) return;
+        double videoFps = m_backend->GetVideoFps();
+        if (videoFps < 15.0 || videoFps > 240.0) return;
+
+        HMONITOR hMon = MonitorFromWindow(m_subclassedHwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFOEXW mi{};
+        mi.cbSize = sizeof(mi);
+        if (!GetMonitorInfoW(hMon, &mi)) return;
+
+        DEVMODEW cur{};
+        cur.dmSize = sizeof(cur);
+        if (!EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &cur)) return;
+
+        int bestHz = 0;
+        double bestErr = 999.0;
+        DEVMODEW bestMode{};
+        for (DWORD i = 0; ; ++i)
+        {
+            DEVMODEW dm{};
+            dm.dmSize = sizeof(dm);
+            if (!EnumDisplaySettingsW(mi.szDevice, i, &dm)) break;
+            if (dm.dmPelsWidth != cur.dmPelsWidth || dm.dmPelsHeight != cur.dmPelsHeight || dm.dmBitsPerPel != cur.dmBitsPerPel)
+                continue;
+            int hz = static_cast<int>(dm.dmDisplayFrequency);
+            if (hz < 23 || hz > 360) continue;
+            for (int mult = 1; mult <= 4; ++mult)
+            {
+                double target = videoFps * mult;
+                double err = std::abs(hz - target);
+                if (err < 0.6 && (err < bestErr || (std::abs(err - bestErr) < 0.05 && hz < bestHz)))
+                {
+                    bestErr = err;
+                    bestHz = hz;
+                    bestMode = dm;
+                }
+            }
+        }
+        if (bestHz > 0 && bestHz != static_cast<int>(cur.dmDisplayFrequency))
+        {
+            if (!m_refreshRateChanged)
+            {
+                m_savedDisplayMode = cur;
+                m_savedDisplayDevice = mi.szDevice;
+            }
+            if (ChangeDisplaySettingsExW(mi.szDevice, &bestMode, nullptr, CDS_FULLSCREEN, nullptr) == DISP_CHANGE_SUCCESSFUL)
+            {
+                m_refreshRateChanged = true;
+                ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Info, "Display", L"Switched refresh rate to " + std::to_wstring(bestHz) + L" Hz for " + std::to_wstring(videoFps) + L" fps");
+            }
+        }
+    }
+
+    void MainWindow::RestoreDisplayRefreshRate()
+    {
+        if (!m_refreshRateChanged || m_savedDisplayDevice.empty()) return;
+        ChangeDisplaySettingsExW(m_savedDisplayDevice.c_str(), &m_savedDisplayMode, nullptr, 0, nullptr);
+        m_refreshRateChanged = false;
+        m_savedDisplayDevice.clear();
+    }
+
     void MainWindow::ToggleFullscreen_Click(IInspectable const&, RoutedEventArgs const&)
     {
         m_isFullscreen = !m_isFullscreen;
         if (m_appWindow)
         {
-            m_appWindow.SetPresenter(m_isFullscreen ? AppWindowPresenterKind::FullScreen : AppWindowPresenterKind::Overlapped);
+            if (m_isFullscreen)
+            {
+                auto pos = m_appWindow.Position();
+                auto sz = m_appWindow.Size();
+                m_preFullscreenRect = { pos.X, pos.Y, sz.Width, sz.Height };
+                m_hasPreFullscreenRect = true;
+
+                int32_t targetIdx = m_settingsStore.Data().FullscreenMonitorIndex;
+                if (targetIdx >= 0)
+                {
+                    MonitorEnumCtx ctx;
+                    EnumDisplayMonitors(nullptr, nullptr, CollectMonitorProc, reinterpret_cast<LPARAM>(&ctx));
+                    if (targetIdx < static_cast<int32_t>(ctx.List.size()))
+                    {
+                        auto const& r = ctx.List[targetIdx].rcMonitor;
+                        m_appWindow.MoveAndResize({ r.left, r.top, r.right - r.left, r.bottom - r.top });
+                    }
+                }
+                m_appWindow.SetPresenter(AppWindowPresenterKind::FullScreen);
+                ApplyFullscreenRefreshRate();
+            }
+            else
+            {
+                RestoreDisplayRefreshRate();
+                m_appWindow.SetPresenter(AppWindowPresenterKind::Overlapped);
+                if (m_hasPreFullscreenRect)
+                {
+                    m_appWindow.MoveAndResize(m_preFullscreenRect);
+                    m_hasPreFullscreenRect = false;
+                }
+            }
         }
         if (!m_isFullscreen)
         {
@@ -5106,6 +5581,7 @@ namespace winrt::MpcWin11::implementation
         {
             auto settingsImpl = make_self<SettingsWindow>();
             settingsImpl->SetOwnerWindow(m_subclassedHwnd);
+            settingsImpl->SetAudioDevices(m_audioDevices.empty() && m_backend ? m_backend->GetAudioDevices() : m_audioDevices);
             m_settingsAppliedThisSession = false;
             auto weak = get_weak();
             settingsImpl->SetOnSettingsApplied([weak]()

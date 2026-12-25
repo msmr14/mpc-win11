@@ -81,6 +81,7 @@ namespace MpcWin11::Playback
         virtual void SetRate(double rate) = 0;
 
         virtual void SelectTrack(const std::wstring& kind, int64_t trackId) = 0;
+        virtual void SelectSecondarySubtitle(int64_t trackId) { (void)trackId; }
         virtual void LoadExternalSubtitle(const std::wstring& path) = 0;
         virtual void ReloadSubtitles(int64_t trackId = -1) { (void)trackId; }
         virtual int64_t GetSelectedSubtitleTrackId() const { return -1; }
@@ -105,6 +106,8 @@ namespace MpcWin11::Playback
         virtual std::wstring GetDisplayStatsOverlay(bool compact) const { (void)compact; return {}; }
         virtual void SetStatsOverlayEnabled(bool enabled, bool compact) { (void)enabled; (void)compact; }
         virtual void SetDisplayFps(double fps) { (void)fps; }
+        virtual double GetVideoFps() const { return 0.0; }
+        virtual std::vector<AudioDeviceInfo> GetAudioDevices() const { return {}; }
 
         virtual void Shutdown() = 0;
     };

@@ -28,42 +28,58 @@ namespace MpcWin11::Core
     {
         m_bindings = {
             { CommandId::OpenFile, L"Ctrl+O", L"Open File" },
-            { CommandId::QuickOpenFile, L"Ctrl+Q", L"Quick Open File" },
-            { CommandId::OpenUrl, L"Ctrl+U", L"Open URL" },
-            { CommandId::ReopenFile, L"Ctrl+E", L"Reopen File" },
-            { CommandId::SaveImage, L"Alt+I", L"Save Image" },
+            { CommandId::OpenFolder, L"Ctrl+Shift+O", L"Open Folder" },
+            { CommandId::OpenUrl, L"Ctrl+Q", L"Open URL" },
+            { CommandId::SaveImage, L"Alt+I", L"Save Screenshot" },
+            { CommandId::GoToTime, L"Ctrl+G", L"Go to Time" },
             { CommandId::ShowMediaInfo, L"Shift+F10", L"MediaInfo" },
             { CommandId::OpenOptions, L"O", L"Options" },
-            { CommandId::ExitApp, L"Alt+X", L"Exit" },
+            { CommandId::AiPipeline, L"Ctrl+Shift+S", L"AI Subtitles & Chapters" },
 
             { CommandId::PlayPause, L"Space", L"Play / Pause" },
+            { CommandId::Stop, L"Ctrl+S", L"Stop" },
+            { CommandId::PrevFile, L"PageUp", L"Previous File" },
+            { CommandId::NextFile, L"PageDown", L"Next File" },
             { CommandId::FrameStepForward, L"Ctrl+Right", L"Frame Step Forward" },
             { CommandId::FrameStepBackward, L"Ctrl+Left", L"Frame Step Backward" },
+            { CommandId::JumpForwardSmall, L"Shift+Right", L"Jump Forward (Small)" },
+            { CommandId::JumpBackwardSmall, L"Shift+Left", L"Jump Backward (Small)" },
             { CommandId::JumpForwardMedium, L"Right", L"Jump Forward (Medium)" },
             { CommandId::JumpBackwardMedium, L"Left", L"Jump Backward (Medium)" },
-            { CommandId::JumpForwardKeyframe, L"Shift+Right", L"Jump Forward (Keyframe)" },
-            { CommandId::JumpBackwardKeyframe, L"Shift+Left", L"Jump Backward (Keyframe)" },
-            { CommandId::IncreaseRate, L"Ctrl+Up", L"Increase Playback Rate" },
-            { CommandId::DecreaseRate, L"Ctrl+Down", L"Decrease Playback Rate" },
-            { CommandId::ResetRate, L"Ctrl+R", L"Reset Playback Rate" },
-            { CommandId::AbRepeatMarkA, L"[", L"A-B Repeat Start" },
-            { CommandId::AbRepeatMarkB, L"]", L"A-B Repeat End" },
+            { CommandId::JumpForwardKeyframe, L"Ctrl+Shift+Right", L"Jump Forward (Large)" },
+            { CommandId::JumpBackwardKeyframe, L"Ctrl+Shift+Left", L"Jump Backward (Large)" },
+            { CommandId::IncreaseRate, L"Ctrl+Up", L"Increase Speed" },
+            { CommandId::DecreaseRate, L"Ctrl+Down", L"Decrease Speed" },
+            { CommandId::ResetRate, L"Back", L"Reset Speed (1x)" },
+            { CommandId::AbRepeatMarkA, L"[", L"A-B Loop Start" },
+            { CommandId::AbRepeatMarkB, L"]", L"A-B Loop End" },
+            { CommandId::AbRepeatClear, L"\\", L"A-B Loop Clear" },
 
             { CommandId::VolumeUp, L"Up", L"Volume Up" },
             { CommandId::VolumeDown, L"Down", L"Volume Down" },
-            { CommandId::ToggleMute, L"Ctrl+M", L"Mute" },
+            { CommandId::ToggleMute, L"M", L"Mute" },
+            { CommandId::CycleAudio, L"A", L"Cycle Audio Track" },
+            { CommandId::AudioDelayMinus, L"-", L"Audio Delay -" },
+            { CommandId::AudioDelayPlus, L"=", L"Audio Delay +" },
 
             { CommandId::LoadSubtitle, L"Ctrl+L", L"Load Subtitle" },
+            { CommandId::CycleSub, L"S", L"Cycle Subtitle Track" },
+            { CommandId::ToggleSubVisibility, L"W", L"Toggle Subtitles" },
             { CommandId::SubtitleDelayMinus, L"F1", L"Subtitle Delay -" },
             { CommandId::SubtitleDelayPlus, L"F2", L"Subtitle Delay +" },
 
-            { CommandId::ToggleFullscreen, L"Alt+Enter", L"Toggle Fullscreen" },
-            { CommandId::MinimalView, L"1", L"Minimal View" },
-            { CommandId::NormalView, L"3", L"Normal View (100%)" },
+            { CommandId::ToggleFullscreen, L"F", L"Toggle Fullscreen" },
+            { CommandId::ToggleStats, L"Ctrl+J", L"Display Stats" },
+            { CommandId::ToggleVsr, L"V", L"Toggle RTX VSR" },
+            { CommandId::ZoomIn, L"NumPad9", L"Zoom In" },
+            { CommandId::ZoomOut, L"NumPad1", L"Zoom Out" },
+            { CommandId::ZoomReset, L"NumPad5", L"Zoom Reset" },
+            { CommandId::RotateCw, L"Alt+R", L"Rotate 90 deg" },
+            { CommandId::ResetTransforms, L"Ctrl+R", L"Reset Video & Loop" },
             { CommandId::ToggleAlwaysOnTop, L"Ctrl+A", L"Always on Top" },
+            { CommandId::ToggleMenuBar, L"Ctrl+0", L"Toggle Menu Bar" },
             { CommandId::ToggleSeekBar, L"Ctrl+1", L"Toggle Seek Bar" },
             { CommandId::ToggleControls, L"Ctrl+2", L"Toggle Controls" },
-            { CommandId::ToggleInfoPanel, L"Ctrl+3", L"Toggle Info Panel" },
             { CommandId::TogglePlaylist, L"Ctrl+7", L"Toggle Playlist" }
         };
 
@@ -121,6 +137,36 @@ namespace MpcWin11::Core
                 break;
             }
         }
+    }
+
+    void CommandDispatcher::ApplyOverrides(const std::wstring& serialized)
+    {
+        LoadDefaultBindings();
+        if (serialized.empty()) return;
+        size_t pos = 0;
+        while (pos < serialized.size())
+        {
+            size_t semi = serialized.find(L';', pos);
+            std::wstring part = (semi == std::wstring::npos) ? serialized.substr(pos) : serialized.substr(pos, semi - pos);
+            size_t eq = part.find(L'=');
+            if (eq != std::wstring::npos && eq > 0)
+            {
+                try
+                {
+                    uint32_t rawId = static_cast<uint32_t>(std::stoul(part.substr(0, eq)));
+                    std::wstring hk = part.substr(eq + 1);
+                    SetHotkeyOverride(static_cast<CommandId>(rawId), hk);
+                }
+                catch (...) {}
+            }
+            if (semi == std::wstring::npos) break;
+            pos = semi + 1;
+        }
+    }
+
+    void CommandDispatcher::ResetBindings()
+    {
+        LoadDefaultBindings();
     }
 
     std::wstring CommandDispatcher::GetHotkey(CommandId id) const

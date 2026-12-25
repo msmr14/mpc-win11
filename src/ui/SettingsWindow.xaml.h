@@ -2,6 +2,7 @@
 
 #include "SettingsWindow.g.h"
 #include "../config/SettingsStore.h"
+#include "../playback/IPlaybackBackend.h"
 #include <functional>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@ namespace winrt::MpcWin11::implementation
         SettingsWindow();
         void SetOnSettingsApplied(std::function<void()> callback) { m_onApplied = std::move(callback); }
         void SetOwnerWindow(HWND ownerHwnd);
+        void SetAudioDevices(std::vector<::MpcWin11::Playback::AudioDeviceInfo> const& devices);
         void CloseWithoutAnimation();
 
         void SettingsNavView_SelectionChanged(
@@ -41,6 +43,9 @@ namespace winrt::MpcWin11::implementation
         void ApplyThemeToWindow(int32_t themeMode);
         void ShowSettingsStatus(winrt::Microsoft::UI::Xaml::Controls::InfoBarSeverity severity, winrt::hstring const& title, winrt::hstring const& message);
         void RegisterOpenWithAction();
+        void ExportSettingsAction();
+        void ImportSettingsAction();
+        void OpenHotkeyRecordDialog(uint32_t commandId, std::wstring const& title, std::wstring const& currentKey);
         void PrepareWindowEntrance();
         void PlayWindowEntranceAnimation();
         void PlayWindowExitAnimation(std::function<void()> onDone);
@@ -59,6 +64,7 @@ namespace winrt::MpcWin11::implementation
 
         ::MpcWin11::Config::SettingsStore m_settingsStore;
         ::MpcWin11::Config::AppSettings m_working{};
+        std::vector<::MpcWin11::Playback::AudioDeviceInfo> m_audioDevices;
         std::wstring m_activeTag{ L"general" };
         std::function<void()> m_onApplied;
         bool m_cancelled{ false };

@@ -22,6 +22,10 @@ namespace MpcWin11::Config
         bool AlwaysOnTop = false;
         int32_t TitleBarDisplayMode = 0; // 0=Filename, 1=Full path, 2=App title only
         bool KeepOpenAtEnd = true;
+        bool AssocVideo = true;
+        bool AssocAudio = true;
+        bool AssocPlaylists = true;
+        bool AssocSubtitles = false;
 
         // 2. Player -> Toolbar & Toolbar Layout
         bool ShowControls = true;
@@ -51,13 +55,17 @@ namespace MpcWin11::Config
         int32_t WindowWidth = 960;
         int32_t WindowHeight = 540;
 
-        // 4. Player -> Mouse
+        // 4. Player -> Mouse & Hotkeys
         bool SingleClickPlayPause = true;
         bool DoubleClickFullscreen = true;
         int32_t MiddleClickAction = 1;   // 0=None, 1=Fullscreen, 2=Mute, 3=PlayPause
+        int32_t MouseX1Action = 1;       // 0=None, 1=SeekBack, 2=PrevFile, 3=SpeedDown, 4=Mute, 5=PlayPause
+        int32_t MouseX2Action = 1;       // 0=None, 1=SeekFwd, 2=NextFile, 3=SpeedUp, 4=Fullscreen, 5=PlayPause
         int32_t WheelAction = 0;         // 0=Volume, 1=Seek, 2=Zoom
         int32_t CtrlWheelAction = 1;     // 0=Volume, 1=Seek, 2=Speed
+        int32_t ShiftWheelAction = 2;    // 0=Volume, 1=Seek, 2=Speed, 3=Zoom
         int32_t VolumeStep = 5;
+        std::wstring HotkeyOverrides;    // "cmdId=Hotkey;..."
 
         // 5. Player -> Web Interface / IPC
         bool EnableIpcServer = false;
@@ -65,6 +73,7 @@ namespace MpcWin11::Config
 
         // 6. Playback -> General
         bool AutoPlayOnOpen = true;
+        int32_t AfterPlaybackAction = 0; // 0=None, 1=NextInFolder, 2=CloseFile, 3=Exit, 4=Sleep, 5=Shutdown
         double DefaultVolume = 100.0;
         bool Muted = false;
         int32_t RepeatModeIndex = 0;     // 0=Off, 1=One, 2=All
@@ -89,6 +98,8 @@ namespace MpcWin11::Config
         bool EnableDeband = false;
         std::wstring DitherDepth = L"auto"; // auto / 8 / 10 / no
         std::wstring ToneMapping = L"auto"; // auto / bt.2446a / spline / reinhard / hable
+        bool HdrPassthrough = false;
+        int32_t TargetPeakNits = 0;      // 0=auto, 100..2000
         bool EnableGlslShaders = false;
         std::wstring ActiveShaderPreset;
 
@@ -96,21 +107,30 @@ namespace MpcWin11::Config
         bool LaunchInFullscreen = false;
         bool ExitFullscreenAtEnd = false;
         bool HideTitleBarInFullscreen = true;
+        int32_t FullscreenMonitorIndex = -1; // -1=Current, 0..N=Monitor
+        bool MatchRefreshRateInFullscreen = false;
 
         // 10. Playback -> Capture (Screenshots)
         std::wstring ScreenshotFormat = L"png"; // png / jpg / webp
         int32_t ScreenshotQuality = 90;
         bool ScreenshotIncludeSubs = true;
         std::wstring ScreenshotDirectory;
+        std::wstring ScreenshotTemplate = L"MPC-HC_%Y%m%d_%H%M%S";
 
         // 11. Internal Filters -> General & Audio Switcher
         std::wstring DeinterlaceMode = L"auto"; // auto / no / yes
         int32_t DemuxerCacheMb = 150;
         int32_t ReadAheadSeconds = 30;
+        std::wstring AudioOutputDevice; // empty = auto/default
         bool AudioExclusive = false;
         bool AudioPitchCorrection = true;
         bool AudioNormalize = false;
         std::wstring AudioChannels = L"auto-safe"; // auto-safe / stereo / 5.1 / 7.1
+        bool AudioPassthroughAc3 = false;
+        bool AudioPassthroughEac3 = false;
+        bool AudioPassthroughDts = false;
+        bool AudioPassthroughDtsHd = false;
+        bool AudioPassthroughTrueHd = false;
         int32_t AudioDelayMs = 0;
         int32_t MaxVolumePercent = 150;
 
@@ -134,6 +154,12 @@ namespace MpcWin11::Config
         bool SubScaleByWindow = true;
         double SubScaleFactor = 1.0;
         bool SubFixTiming = false;
+        std::wstring SubColor = L"#FFFFFFFF";
+        std::wstring SubBackColor = L"#80000000";
+        bool SubOpaqueBox = false;
+        std::wstring SubCodepage = L"auto"; // auto / utf-8 / cp1251 / cp1252 / ...
+        bool DualSubtitlesEnabled = false;
+        std::wstring SecondarySubLang = L"eng,en";
 
         // 13b. Subtitles -> AI Subtitles, Translation, Chapters & Transcript
         std::wstring AiTargetLanguage = L"auto"; // auto (=system lang) / ru / en / de / fr / es / uk / zh / ja
@@ -155,11 +181,15 @@ namespace MpcWin11::Config
         int32_t ColorSaturation = 0;
         int32_t ColorGamma = 0;
 
-        // 15. Advanced
+        // 15. Advanced & Network (yt-dlp)
         std::wstring VideoSyncMode = L"audio"; // audio / display-resample / desync
         bool EnableInterpolation = false;
         bool IccProfileAuto = false;
         bool GpuShaderCache = true;
+        bool EnableYtDlp = false;
+        int32_t YtDlpMaxHeight = 1080; // 0=Best, 480, 720, 1080, 1440, 2160
+        std::wstring YtDlpCookiesBrowser; // "" / chrome / edge / firefox / brave
+        std::wstring YtDlpProxy;
 
         // Persisted video frame state (when RememberPanScanZoom is enabled)
         double LastVideoZoom = 0.0;
@@ -188,6 +218,8 @@ namespace MpcWin11::Config
 
         bool Load();
         bool Save() const;
+        static bool LoadFromFile(const std::wstring& path, AppSettings& outSettings);
+        static bool SaveToFile(const std::wstring& path, const AppSettings& settings);
 
         bool LoadPositions();
         bool SavePositions() const;
