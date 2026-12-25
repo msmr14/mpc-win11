@@ -9,6 +9,21 @@
     </Window.SystemBackdrop>
 
     <Grid x:Name="RootGrid" AllowDrop="True" DragOver="RootGrid_DragOver" Drop="RootGrid_Drop" SizeChanged="RootGrid_SizeChanged" PointerMoved="RootGrid_PointerMoved" KeyDown="RootGrid_KeyDown">
+        <Grid.Resources>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Default">
+                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#202020" TintOpacity="0.45" TintLuminosityOpacity="0.52" FallbackColor="#242424" Opacity="0.78" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Dark">
+                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#202020" TintOpacity="0.45" TintLuminosityOpacity="0.52" FallbackColor="#242424" Opacity="0.78" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Light">
+                        <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#F9F9F9" TintOpacity="0.48" TintLuminosityOpacity="0.60" FallbackColor="#F5F5F5" Opacity="0.80" />
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+        </Grid.Resources>
         <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView (100% system AcrylicInAppFillColorDefaultBrush) -->
         <SplitView
             x:Name="ContentSplitView"
@@ -384,24 +399,24 @@
                 FontWeight="SemiBold" />
         </Border>
 
-        <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport island (system theme brush + side margins) -->
+        <!-- Layer 2: Native Windows 11 single-row floating Acrylic transport island (slightly taller, slightly more translucent) -->
         <Border
             x:Name="TransportDock"
             VerticalAlignment="Bottom"
             HorizontalAlignment="Stretch"
             MaxWidth="1160"
             Margin="28,0,28,16"
-            Padding="10,4"
+            Padding="12,6"
             CornerRadius="{ThemeResource OverlayCornerRadius}"
-            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
             BorderThickness="1"
+            Background="{ThemeResource DockAcrylicBrush}"
             PointerEntered="TransportDock_PointerEntered"
             PointerExited="TransportDock_PointerExited">
             <Border.OpacityTransition>
                 <ScalarTransition Duration="0:0:0.18" />
             </Border.OpacityTransition>
-            <Grid x:Name="ControlsContainer" MinHeight="36">
+            <Grid x:Name="ControlsContainer" MinHeight="40">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -413,7 +428,7 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
                     <Button
                         x:Name="PrevButton"
-                        Width="32" Height="32"
+                        Width="36" Height="36"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -424,11 +439,11 @@
                         ToolTipService.ToolTip="Previous (Page Up)"
                         AutomationProperties.Name="Previous"
                         Click="Previous_Click">
-                        <FontIcon Glyph="&#xE892;" FontSize="14" />
+                        <FontIcon Glyph="&#xE892;" FontSize="15" />
                     </Button>
                     <Button
                         x:Name="PlayPauseButton"
-                        Width="32" Height="32"
+                        Width="36" Height="36"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -439,11 +454,11 @@
                         ToolTipService.ToolTip="Play / Pause (Space)"
                         AutomationProperties.Name="Play or Pause"
                         Click="PlayPause_Click">
-                        <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="14" />
+                        <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" FontSize="15" />
                     </Button>
                     <Button
                         x:Name="NextButton"
-                        Width="32" Height="32"
+                        Width="36" Height="36"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -454,7 +469,7 @@
                         ToolTipService.ToolTip="Next (Page Down)"
                         AutomationProperties.Name="Next"
                         Click="Next_Click">
-                        <FontIcon Glyph="&#xE893;" FontSize="14" />
+                        <FontIcon Glyph="&#xE893;" FontSize="15" />
                     </Button>
                 </StackPanel>
 
@@ -509,7 +524,7 @@
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
                     <Button
                         x:Name="TracksButton"
-                        Width="32" Height="32"
+                        Width="36" Height="36"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -519,7 +534,7 @@
                         VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="Audio, Video &amp; Subtitles"
                         AutomationProperties.Name="Tracks and Subtitles">
-                        <FontIcon Glyph="&#xED1E;" FontSize="14" />
+                        <FontIcon Glyph="&#xED1E;" FontSize="15" />
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
                                 <MenuFlyoutSubItem x:Name="DockVideoTrackSubMenu" Text="Video Track">
@@ -553,8 +568,8 @@
                     </Button>
                     <Button
                         x:Name="SpeedButton"
-                        Height="32"
-                        MinWidth="40"
+                        Height="36"
+                        MinWidth="42"
                         Padding="6,0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -579,7 +594,7 @@
                     </Button>
                     <ToggleButton
                         x:Name="MuteToggle"
-                        Width="32" Height="32"
+                        Width="36" Height="36"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -590,7 +605,7 @@
                         ToolTipService.ToolTip="Mute (M)"
                         AutomationProperties.Name="Mute"
                         Click="Mute_Click">
-                        <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="14" />
+                        <FontIcon x:Name="VolumeIcon" Glyph="&#xE767;" FontSize="15" />
                     </ToggleButton>
                     <Slider
                         x:Name="VolumeSlider"
@@ -607,7 +622,7 @@
                         ValueChanged="VolumeSlider_ValueChanged" />
                     <ToggleButton
                         x:Name="PlaylistToggle"
-                        Width="32" Height="32"
+                        Width="36" Height="36"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -618,11 +633,11 @@
                         ToolTipService.ToolTip="Playlist (Ctrl+7)"
                         AutomationProperties.Name="Playlist"
                         Click="TogglePlaylist_Click">
-                        <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                        <FontIcon Glyph="&#xE8FD;" FontSize="15" />
                     </ToggleButton>
                     <ToggleButton
                         x:Name="FullscreenToggle"
-                        Width="32" Height="32"
+                        Width="36" Height="36"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -633,10 +648,10 @@
                         ToolTipService.ToolTip="Fullscreen (Alt+Enter)"
                         AutomationProperties.Name="Fullscreen"
                         Click="ToggleFullscreen_Click">
-                        <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="14" />
+                        <FontIcon x:Name="FullscreenIcon" Glyph="&#xE740;" FontSize="15" />
                     </ToggleButton>
                     <Button x:Name="DockMoreButton"
-                        Width="32" Height="32"
+                        Width="36" Height="36"
                         Padding="0"
                         Background="Transparent"
                         BorderBrush="Transparent"
@@ -646,7 +661,7 @@
                         VerticalContentAlignment="Center"
                         ToolTipService.ToolTip="More options"
                         AutomationProperties.Name="More options">
-                        <FontIcon Glyph="&#xE712;" FontSize="14" />
+                        <FontIcon Glyph="&#xE712;" FontSize="15" />
                         <Button.Flyout>
                             <MenuFlyout Placement="TopEdgeAlignedRight">
                                 <MenuFlyoutItem x:Name="DockOpenFileItem" Text="Open File..." Click="OpenFile_Click">
