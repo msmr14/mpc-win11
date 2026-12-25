@@ -3,6 +3,19 @@
 All notable changes to MPC-HC Win11 (`msmr14/mpc-win11`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.4] - 2026-12-25
+
+### Added
+- **App-local VC++ 2022 x64 CRT DLLs** bundled in portable ZIP (`vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll`, and companion runtime DLLs) so fresh Windows 11 machines launch without installing a separate VC++ Redistributable.
+- **Complete PE `VERSIONINFO` metadata** (`1.0.4.0`, product name, description, copyright) in `app.rc` and synchronized `app.manifest` (`1.0.4.0`).
+- **Optional Authenticode code-signing** step in CI (`signtool.exe`) activated automatically when `SIGNING_CERT_PFX_BASE64` and `SIGNING_CERT_PASSWORD` repository secrets are configured.
+- **CI payload completeness & metadata verification**: fails build if `VERSIONINFO`, `libmpv-2.dll` linkage, VC++ CRT DLLs, `LICENSE`, `THIRD_PARTY_NOTICES.txt`, or `scripts/*.{py,ps1}` are missing; strips `__pycache__` and `*.pyc`.
+
+### Fixed
+- Bundled `scripts/register-open-with.ps1` in both MSBuild output (`MpcWin11.vcxproj`) and release ZIP so the README registration command works out of the box.
+- Updated `THIRD_PARTY_NOTICES.txt` with `onnx-asr`, `onnxruntime-gpu`, and Microsoft VC++ Runtime CRT notices.
+- Added honest Windows SmartScreen, SHA256 verification, and system requirement notes to `README.md` and release notes.
+
 ## [v1.0.3] - 2026-12-25
 
 ### Added

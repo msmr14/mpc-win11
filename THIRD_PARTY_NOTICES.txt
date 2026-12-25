@@ -17,12 +17,17 @@ It incorporates or interacts with the following third-party components:
 4. Windows App SDK / WinUI 3 (https://github.com/microsoft/WindowsAppSDK)
    Copyright (c) Microsoft Corporation. License: MIT
 
-5. Optional On-Device AI Components (downloaded on demand by scripts/ai_pipeline.py):
+5. Microsoft Visual C++ 2022 Runtime (app-local x64 CRT DLLs)
+   Copyright (c) Microsoft Corporation. Redistributed under Microsoft Visual Studio License Terms.
+
+6. Optional On-Device AI Components (downloaded on demand by scripts/ai_pipeline.py):
+   - onnx-asr (https://github.com/istupakov/onnx-asr) - MIT
+   - onnxruntime-gpu (https://github.com/microsoft/onnxruntime) - MIT
    - sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx) - Apache-2.0
    - Silero VAD (https://github.com/snakers4/silero-vad) - MIT
    - NVIDIA Parakeet TDT 0.6B v3 - CC-BY-4.0
    - llama.cpp (https://github.com/ggml-org/llama.cpp) - MIT
    - Tencent Hy-MT2-1.8B / Qwen3.5-4B GGUF - respective model licenses
 
-6. README Demo Footage:
+7. README Demo Footage:
    - Sintel (c) copyright Blender Foundation | www.sintel.org (CC BY 3.0)

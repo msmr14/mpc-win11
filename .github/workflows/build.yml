@@ -46,28 +46,92 @@ jobs:
           -p:WindowsAppSDKSelfContained=true
           -m
 
-      - name: Verify libmpv linkage & smoke check binary
+      - name: Verify libmpv linkage & PE metadata
         shell: pwsh
         run: |
           $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
           $exe = (Resolve-Path (Join-Path $outDir "MpcWin11.exe")).Path
           $dll = (Resolve-Path (Join-Path $outDir "libmpv-2.dll")).Path
+          $vi = (Get-Item $exe).VersionInfo
+          if ([string]::IsNullOrWhiteSpace($vi.FileVersion) -or [string]::IsNullOrWhiteSpace($vi.ProductName)) {
+            throw "MpcWin11.exe is missing VERSIONINFO metadata!"
+          }
           $ascii = [System.IO.File]::ReadAllText($exe, [System.Text.Encoding]::ASCII)
           if ($ascii -notmatch 'libmpv-2\.dll') {
             throw "MpcWin11.exe does not reference libmpv-2.dll! MPC_HAS_LIBMPV=1 was not active."
           }
-          Write-Host "Verified MpcWin11.exe links libmpv-2.dll and libmpv-2.dll is staged."
+          Write-Host "Verified MpcWin11.exe $($vi.FileVersion) ($($vi.ProductName)) links libmpv-2.dll."
 
-      - name: Package clean portable ZIP (no PDB/LIB/EXP)
+      - name: Optional Authenticode sign (when signing secrets are configured)
+        shell: pwsh
+        env:
+          SIGNING_CERT_PFX_BASE64: ${{ secrets.SIGNING_CERT_PFX_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGNING_CERT_PASSWORD)) {
+            Write-Host "No signing certificate secrets configured; shipping unsigned open-source build."
+            exit 0
+          }
+          $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX_BASE64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe not found" }
+          try {
+            & $signtool sign /f $pfx /p $env:SIGNING_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 (Join-Path $outDir "MpcWin11.exe")
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit code $LASTEXITCODE" }
+          } finally {
+            Remove-Item -Path $pfx -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Package clean self-contained portable ZIP (with app-local VC++ CRT)
         shell: pwsh
         run: |
           $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
           $stage = "dist/staging"
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           Copy-Item -Path "$outDir/*" -Destination $stage -Recurse -Force
-          Get-ChildItem -Path $stage -Recurse -File -Include *.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb | Remove-Item -Force
+
+          # Bundle app-local Microsoft VC++ 2022 x64 CRT DLLs so clean Windows 11 systems need no separate redist installer
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -property installationPath
+          $crtDir = Get-ChildItem "$vsPath\VC\Redist\MSVC" -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^\d' } |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName "x64\Microsoft.VC143.CRT" } |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+          if (-not $crtDir) { throw "Microsoft.VC143.CRT redist directory not found under $vsPath" }
+          Copy-Item -Path "$crtDir/*.dll" -Destination $stage -Force
+
+          # Strip build artifacts and caches
+          Get-ChildItem -Path $stage -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+          Get-ChildItem -Path $stage -Recurse -File -Include *.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb,*.pyc | Remove-Item -Force
           Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt" -Destination $stage -Force
           Set-Content -Path "$stage/portable.flag" -Value "MPC-Win11 portable mode enabled." -Encoding ASCII
+
+          # Fail-fast payload completeness check
+          $required = @(
+            "MpcWin11.exe",
+            "libmpv-2.dll",
+            "vcruntime140.dll",
+            "vcruntime140_1.dll",
+            "msvcp140.dll",
+            "LICENSE",
+            "THIRD_PARTY_NOTICES.txt",
+            "scripts/ai_pipeline.py",
+            "scripts/apply-update.ps1",
+            "scripts/register-open-with.ps1"
+          )
+          foreach ($rel in $required) {
+            if (-not (Test-Path (Join-Path $stage $rel))) {
+              throw "Required payload file missing from portable package: $rel"
+            }
+          }
+
           $tagName = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "${{ env.PLATFORM }}-${{ env.CONFIGURATION }}-portable" }
           $zip = "dist/MpcWin11-$tagName-win-x64.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip -CompressionLevel Optimal
@@ -111,10 +175,16 @@ jobs:
             in_section { print }
           ' CHANGELOG.md > "$OUT"
           if [ -s "$OUT" ]; then
+            SHA="$(tr -d '\r\n' < dist/MpcWin11-${TAG}-win-x64.zip.sha256)"
+            cat >> "$OUT" <<EOF
+
+---
+### Integrity & Install Notes
+- **SHA256** (\`MpcWin11-${TAG}-win-x64.zip\`): \`${SHA}\`
+- **Runtime**: Self-contained (Windows App SDK + app-local VC++ 2022 CRT + generic x64 \`libmpv-2.dll\`).
+- **SmartScreen**: Open-source builds without a commercial EV/OV certificate may show a Windows SmartScreen prompt on first launch; verify the SHA256 above and click **More info -> Run anyway**.
+EOF
             echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "" >> "$OUT"
-            echo "---" >> "$OUT"
-            echo "**SHA256**: \`$(tr -d '\r\n' < dist/MpcWin11-${TAG}-win-x64.zip.sha256)\`" >> "$OUT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
             rm -f "$OUT"
@@ -124,6 +194,7 @@ jobs:
         if: steps.notes.outputs.found == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          name: MPC-HC Win11 ${{ github.ref_name }}
           body_path: dist/release-notes.md
           files: |
             dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
@@ -133,6 +204,7 @@ jobs:
         if: steps.notes.outputs.found != 'true'
         uses: softprops/action-gh-release@v2
         with:
+          name: MPC-HC Win11 ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             dist/MpcWin11-${{ github.ref_name }}-win-x64.zip

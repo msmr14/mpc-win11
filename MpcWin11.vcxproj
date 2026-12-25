@@ -232,5 +232,10 @@
       DestinationFolder="$(OutDir)scripts\"
       SkipUnchangedFiles="true"
       Condition="Exists('$(ProjectDir)scripts\apply-update.ps1')" />
+    <Copy
+      SourceFiles="$(ProjectDir)scripts\register-open-with.ps1"
+      DestinationFolder="$(OutDir)scripts\"
+      SkipUnchangedFiles="true"
+      Condition="Exists('$(ProjectDir)scripts\register-open-with.ps1')" />
   </Target>
 </Project>

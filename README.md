@@ -83,6 +83,8 @@
 
 1. Download the latest **`MpcWin11-v*-win-x64.zip`** from [Releases](https://github.com/msmr14/mpc-win11/releases/latest) (see [CHANGELOG.md](CHANGELOG.md)) and extract anywhere.
 2. Run `MpcWin11.exe`.
+   - **SmartScreen note:** Releases without a commercial EV/OV certificate trigger a Windows SmartScreen prompt on first run. Verify the archive against the `.sha256` file on the release page, then click **More info -> Run anyway**.
+   - **System requirements:** Windows 11 x64 (with an up-to-date GPU driver providing `vulkan-1.dll`). Windows App SDK runtime, VC++ 2022 CRT, and generic x64 `libmpv-2.dll` (no AVX2 required) are bundled.
 3. Register in Windows 11 **Open with** (no admin required):
    - Open `Options` (`O`) -> **Player -> Formats -> Register in Windows 11 Open With**, or run:
    ```powershell
