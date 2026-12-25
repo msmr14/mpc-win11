@@ -140,6 +140,12 @@ msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_L
 
 ---
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for team roles and build scope.
+
+---
+
 ## Privacy & Network Disclosure
 
 - **Zero telemetry or analytics:** the player sends no usage data, crash reports, or filenames to any server.
