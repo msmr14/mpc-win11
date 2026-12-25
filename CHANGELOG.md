@@ -3,6 +3,14 @@
 All notable changes to MPC-HC Win11 (`msmr14/mpc-win11`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.5] - 2026-12-25
+
+### Legal & Compliance
+- Replaced 13-line `LICENSE` stub with the full verbatim **GNU General Public License v3.0** text (`34,674` bytes, SPDX `GPL-3.0-only`) bundled inside the release ZIP.
+- Updated `THIRD_PARTY_NOTICES.txt` with exact **Corresponding Source** links and SHA256 for the pinned `libmpv-2.dll` (`shinchiro/mpv-winbuild-cmake` tag `20261210`), GPL-3.0 Section 1 `System Libraries` notice for Microsoft VC++ 2022 CRT, exact AI model cards, and author ownership notice for `Assets/app.ico`.
+- Added [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) in preparation for SignPath Foundation open-source code signing.
+- Added unofficial/independent project disclaimer and **Privacy & Network Disclosure** to `README.md`.
+
 ## [v1.0.4] - 2026-12-25
 
 ### Added

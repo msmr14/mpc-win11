@@ -66,6 +66,7 @@ license terms before use:
          https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
   Model license: See upstream Qwen model card terms
 
-Demo Footage
-------------
+Demo Footage & Original Assets
+------------------------------
+- Application logo/icon (Assets/app.ico, Assets/app.png): Original asset generated and owned by msmr14.
 - Sintel (c) copyright Blender Foundation | www.sintel.org (CC BY 3.0)

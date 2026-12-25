@@ -110,7 +110,7 @@ jobs:
           # Strip build artifacts and caches
           Get-ChildItem -Path $stage -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
           Get-ChildItem -Path $stage -Recurse -File -Include *.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb,*.pyc | Remove-Item -Force
-          Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt" -Destination $stage -Force
+          Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt","CODE_SIGNING_POLICY.md" -Destination $stage -Force
           Set-Content -Path "$stage/portable.flag" -Value "MPC-Win11 portable mode enabled." -Encoding ASCII
 
           # Fail-fast payload completeness check
