@@ -43,7 +43,7 @@
 | **Transport Controls** | Fixed opaque toolbar + boxy Win32 seekbar | Floating `AcrylicInAppFillColorDefaultBrush` dock with rounded Fluent controls and auto-hide |
 | **Video Surface** | DirectShow / EVR / MPC Video Renderer | Zero-copy `libmpv` + `libplacebo` (`vo=gpu-next`, D3D11 composition `SwapChainPanel`) |
 | **AI Upscaling** | Requires external renderer setup | Built-in **NVIDIA RTX VSR** (`d3d11vpp`) + **RTX Video HDR** with live `V` toggle |
-| **Settings UI** | Win32 property tree dialog | 25 native WinUI 3 `NavigationView` pages, atomic crash-safe config, WinRT system language detection |
+| **Settings UI** | Win32 property tree dialog | 9 flat native WinUI 3 `NavigationView` pages (161 live-wired settings + `AutoSuggestBox` search), Export/Import JSON, atomic crash-safe config, WinRT system language detection |
 | **Subtitles & Chapters** | External `.srt` / manual search | Phrase-level streaming on-device AI ASR, translation, and chapter generation (`Ctrl+Shift+S`, outputs `.ai.srt`) |
 
 ---

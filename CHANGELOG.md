@@ -3,6 +3,31 @@
 All notable changes to MPC-HC Win11 (`msmr14/mpc-win11`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.6] - 2026-12-25
+
+### Added
+- **Full `clsid2/mpc-hc` settings parity (161 live-wired settings across 9 flat Options pages with `AutoSuggestBox` EN/RU search)**:
+  - **Audio**: live WASAPI output device picker (`audio-device`, persisted from both Settings and Dock menu) and bitstream passthrough toggles (`AC3`, `E-AC3`, `DTS`, `DTS-HD`, `TrueHD` via `audio-spdif`).
+  - **Playback**: after-playback actions (next file in folder, close file, exit player, sleep PC, shut down PC with 30s grace), fullscreen target monitor picker, display refresh-rate matching (`CDS_FULLSCREEN` with restore), and screenshot filename template (`%F`, `%Y`, `%m`, `%d`, `%H`, `%M`, `%S`, `%P`, `%n`).
+  - **Video**: HDR passthrough (`target-colorspace-hint`) and SDR target peak brightness (`target-peak`, 0=auto or 100-2000 nits).
+  - **Subtitles**: text color, opaque background box/color, fallback encoding (`cp1251`, `utf-8`, `cp1252`, etc.), and dual subtitles (`secondary-sid` auto-pick by preferred language + quick submenu).
+  - **Input**: live `CommandDispatcher` hotkey routing, interactive key-capture remapping dialog for all 49 commands, plus `Shift+Wheel` and mouse side buttons (`X1`/`X2`).
+  - **General**: grouped file associations (video, audio, playlists, subtitles) with selective cleanup + Windows Default Apps link (`ms-settings:defaultapps`).
+  - **Advanced**: opt-in `yt-dlp` streaming settings (max quality, browser cookies allowlist, validated proxy URL) and native JSON settings Export/Import.
+- **Local zero-API Skip Intro/Sponsor/Outro/Recap detection** with floating `SkipSegmentButton` and per-type Auto-Skip toggles (`AiAutoSkipIntro/Sponsor/Outro/Recap`).
+- **Clickable native chapter picker button (`CurrentChapterButton`)** replacing the static chapter text slot inside the single-row floating Acrylic dock (zero seekbar jitter, 1-click jump menu with active checkmark, stays visible before the first chapter).
+
+### Changed
+- Upgraded floating transport dock sizing, translucent `DockAcrylicBrush` (`Opacity=0.90` Dark / `0.92` Light), `SubtleButtonStyle` buttons, native `ProgressRing` buffering indicator, and `ThemeShadow` depth on all floating overlays.
+- **AI pipeline (`scripts/ai_pipeline.py`)**:
+  - Faster FP16 CUDA inference (`cudnn_conv_algo_search="HEURISTIC"`, `--spec-draft-n-max 5`, translate batch `64`, `cache_prompt: True`).
+  - Grounded chapters & skips: prefers full embedded text subtitles when available (avoiding ASR typos), runs ~1.4s keyframe-only `blackdetect` for exact `INTRO`/`OUTRO` bounds, splits at real silence gaps (recursive split `>180s`), uses `llama-server -c 8192`, and labels sequential blocks `B01..Bxx` (`temperature=0.0`) so timestamps never fall mid-scene.
+
+### Fixed
+- Prevented `m_seekDebounceTimer` from ending a drag while `VK_LBUTTON` is still held down, cleared stale `m_pendingSeekTarget` before immediate UI updates in `CompleteSeekDrag()` and `SeekByDelta()`, widened settle tolerance for large MKV files (`1800ms`, `2.5s`), and formatted `MpvBackend::Seek()` timestamps with `std::locale::classic()`.
+- Trimmed chapter seekbar ticks to `2x4` flush with the track and hid ticks within `13 px` of the slider thumb (`UpdateChapterTickOcclusion`).
+- Exact seeking (`exact=true`) when clicking a chapter item from the menu, and keeping `CurrentChapterButton` visible before the first chapter.
+
 ## [v1.0.5] - 2026-12-25
 
 ### Legal & Compliance
