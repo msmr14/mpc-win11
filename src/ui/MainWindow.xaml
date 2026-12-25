@@ -22,6 +22,7 @@
                         <AcrylicBrush x:Key="DockAcrylicBrush" TintColor="#F9F9F9" TintOpacity="0.62" TintLuminosityOpacity="0.72" FallbackColor="#F5F5F5" Opacity="0.92" />
                     </ResourceDictionary>
                 </ResourceDictionary.ThemeDictionaries>
+                <ThemeShadow x:Key="FloatingShadow" />
             </ResourceDictionary>
         </Grid.Resources>
         <!-- Layer 0: Full-bleed edge-to-edge video viewport + collapsible playlist SplitView (100% system AcrylicInAppFillColorDefaultBrush) -->
@@ -128,9 +129,7 @@
                                 <Button x:Name="PlaylistAddFileButton"
                                     Width="32" Height="32"
                                     Padding="0"
-                                    Background="Transparent"
-                                    BorderBrush="Transparent"
-                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                    Style="{StaticResource SubtleButtonStyle}"
                                     ToolTipService.ToolTip="Add file"
                                     AutomationProperties.Name="Add file"
                                     Click="OpenFile_Click">
@@ -139,9 +138,7 @@
                                 <Button x:Name="PlaylistAddFolderButton"
                                     Width="32" Height="32"
                                     Padding="0"
-                                    Background="Transparent"
-                                    BorderBrush="Transparent"
-                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                    Style="{StaticResource SubtleButtonStyle}"
                                     ToolTipService.ToolTip="Add folder"
                                     AutomationProperties.Name="Add folder"
                                     Click="OpenFolder_Click">
@@ -150,9 +147,7 @@
                                 <Button x:Name="PlaylistRemoveButton"
                                     Width="32" Height="32"
                                     Padding="0"
-                                    Background="Transparent"
-                                    BorderBrush="Transparent"
-                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                    Style="{StaticResource SubtleButtonStyle}"
                                     ToolTipService.ToolTip="Remove selected"
                                     AutomationProperties.Name="Remove selected"
                                     Click="PlaylistRemove_Click">
@@ -223,7 +218,7 @@
                 </TitleBar.OpacityTransition>
             </TitleBar>
 
-            <MenuBar x:Name="MainMenuBar" Visibility="Collapsed" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
+            <MenuBar x:Name="MainMenuBar" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
                 <MenuBarItem x:Name="MenuFileBar" Title="File">
                     <MenuFlyoutItem x:Name="MenuQuickOpenItem" Text="Quick Open File..." KeyboardAcceleratorTextOverride="Ctrl+O" Click="OpenFile_Click">
                         <MenuFlyoutItem.Icon>
@@ -357,6 +352,7 @@
             Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
             BorderThickness="1"
+            Shadow="{StaticResource FloatingShadow}"
             MaxWidth="760"
             Margin="16,44,16,0" />
 
@@ -370,9 +366,10 @@
             Margin="16,44,16,0"
             Padding="12,8"
             CornerRadius="{ThemeResource OverlayCornerRadius}"
-            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+            Background="{ThemeResource DockAcrylicBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-            BorderThickness="1">
+            BorderThickness="1"
+            Shadow="{StaticResource FloatingShadow}">
             <TextBlock
                 x:Name="StatsOverlayText"
                 FontFamily="Cascadia Mono, Consolas"
@@ -390,9 +387,10 @@
             Margin="28,0,0,66"
             Padding="8,4"
             CornerRadius="{ThemeResource ControlCornerRadius}"
-            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+            Background="{ThemeResource DockAcrylicBrush}"
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-            BorderThickness="1">
+            BorderThickness="1"
+            Shadow="{StaticResource FloatingShadow}">
             <TextBlock
                 x:Name="SeekHoverText"
                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -411,6 +409,7 @@
             BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
             BorderThickness="1"
             Background="{ThemeResource DockAcrylicBrush}"
+            Shadow="{StaticResource FloatingShadow}"
             PointerEntered="TransportDock_PointerEntered"
             PointerExited="TransportDock_PointerExited">
             <Border.OpacityTransition>
@@ -430,9 +429,7 @@
                         x:Name="PrevButton"
                         Width="36" Height="36"
                         Padding="0"
-                        Background="Transparent"
-                        BorderBrush="Transparent"
-                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Style="{StaticResource SubtleButtonStyle}"
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
@@ -445,9 +442,7 @@
                         x:Name="PlayPauseButton"
                         Width="36" Height="36"
                         Padding="0"
-                        Background="Transparent"
-                        BorderBrush="Transparent"
-                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Style="{StaticResource SubtleButtonStyle}"
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
@@ -460,9 +455,7 @@
                         x:Name="NextButton"
                         Width="36" Height="36"
                         Padding="0"
-                        Background="Transparent"
-                        BorderBrush="Transparent"
-                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Style="{StaticResource SubtleButtonStyle}"
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
@@ -526,9 +519,7 @@
                         x:Name="TracksButton"
                         Width="36" Height="36"
                         Padding="0"
-                        Background="Transparent"
-                        BorderBrush="Transparent"
-                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Style="{StaticResource SubtleButtonStyle}"
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
@@ -571,9 +562,7 @@
                         Height="36"
                         MinWidth="42"
                         Padding="6,0"
-                        Background="Transparent"
-                        BorderBrush="Transparent"
-                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Style="{StaticResource SubtleButtonStyle}"
                         VerticalAlignment="Center"
                         Content="1.0x"
                         FontSize="12"
@@ -653,9 +642,7 @@
                     <Button x:Name="DockMoreButton"
                         Width="36" Height="36"
                         Padding="0"
-                        Background="Transparent"
-                        BorderBrush="Transparent"
-                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Style="{StaticResource SubtleButtonStyle}"
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
@@ -755,19 +742,20 @@
             Visibility="Collapsed"
             IsHitTestVisible="False">
             <Border
-                Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+                Background="{ThemeResource DockAcrylicBrush}"
                 BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
                 BorderThickness="1"
                 CornerRadius="{ThemeResource OverlayCornerRadius}"
+                Shadow="{StaticResource FloatingShadow}"
                 Padding="16,10">
-                <StackPanel Spacing="6" MinWidth="160">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <ProgressRing x:Name="BufferingProgressBar" Width="16" Height="16" IsActive="False" Visibility="Collapsed" />
                     <TextBlock
                         x:Name="StatusTextBlock"
                         Text=""
-                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
                         Style="{StaticResource CaptionTextBlockStyle}"
                         AutomationProperties.LiveSetting="Polite" />
-                    <ProgressBar x:Name="BufferingProgressBar" IsIndeterminate="True" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
         </Grid>

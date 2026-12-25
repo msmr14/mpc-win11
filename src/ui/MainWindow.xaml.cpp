@@ -170,6 +170,17 @@ namespace winrt::MpcWin11::implementation
             }
         });
 
+        // Native WinUI 3 Fluent elevation for floating overlays over the video surface
+        using winrt::Windows::Foundation::Numerics::float3;
+        NotificationInfoBar().Translation(float3{ 0.0f, 0.0f, 32.0f });
+        TransportDock().Translation(float3{ 0.0f, 0.0f, 24.0f });
+        StatsOverlayCard().Translation(float3{ 0.0f, 0.0f, 16.0f });
+        SeekHoverCard().Translation(float3{ 0.0f, 0.0f, 16.0f });
+        if (auto statusCard = StatusBarGrid().Children().Size() > 0 ? StatusBarGrid().Children().GetAt(0).try_as<UIElement>() : nullptr)
+        {
+            statusCard.Translation(float3{ 0.0f, 0.0f, 24.0f });
+        }
+
         RegisterCommandHandlers();
         InitializeBackend();
         ApplySettings(true);
@@ -2318,6 +2329,7 @@ namespace winrt::MpcWin11::implementation
             StatusTextBlock().Text(hstring{ ::MpcWin11::Core::L10n("mw_status_loading") });
             AppTitleBar().Subtitle(L"");
             StatusBarGrid().Visibility(Visibility::Visible);
+            BufferingProgressBar().IsActive(true);
             BufferingProgressBar().Visibility(Visibility::Visible);
             break;
         case ::MpcWin11::Playback::PlaybackState::Playing:
@@ -2325,6 +2337,7 @@ namespace winrt::MpcWin11::implementation
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE769");
             StatusBarGrid().Visibility(Visibility::Collapsed);
+            BufferingProgressBar().IsActive(false);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Paused:
@@ -2332,6 +2345,7 @@ namespace winrt::MpcWin11::implementation
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
             StatusBarGrid().Visibility(Visibility::Collapsed);
+            BufferingProgressBar().IsActive(false);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Error:
@@ -2339,6 +2353,7 @@ namespace winrt::MpcWin11::implementation
             AppTitleBar().Subtitle(hstring{ ::MpcWin11::Core::L10n("mw_status_error") });
             PlayPauseIcon().Glyph(L"\uE768");
             StatusBarGrid().Visibility(Visibility::Collapsed);
+            BufferingProgressBar().IsActive(false);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         case ::MpcWin11::Playback::PlaybackState::Idle:
@@ -2348,6 +2363,7 @@ namespace winrt::MpcWin11::implementation
             AppTitleBar().Subtitle(L"");
             PlayPauseIcon().Glyph(L"\uE768");
             StatusBarGrid().Visibility(Visibility::Collapsed);
+            BufferingProgressBar().IsActive(false);
             BufferingProgressBar().Visibility(Visibility::Collapsed);
             break;
         }
