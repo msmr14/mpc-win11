@@ -18,13 +18,27 @@
     <a href="#shortcuts">Shortcuts</a> &middot;
     <a href="#build">Build</a> &middot;
     <a href="CHANGELOG.md">Changelog</a> &middot;
-    <a href="SECURITY.md">Security</a>
+    <a href="SECURITY.md">Security</a> &middot;
+    <a href="#support">Support</a>
   </p>
 </div>
 
 <p align="center">
   <img src="docs/media/hero.png" alt="MPC-HC Win11 auto-fit borderless playback window with floating Acrylic dock and chapter markers" width="100%" />
 </p>
+
+<p align="center">
+  <sub><b>Open source (GPL-3.0)</b> &middot; No telemetry &middot; No ads &middot; No account or API keys &middot; Local-first &middot; SHA256 verified builds</sub>
+</p>
+
+## Why MPC-HC Win11
+
+| | |
+| :--- | :--- |
+| **Open source** | Full [GPL-3.0](LICENSE) source code, reproducible GitHub Actions CI, and SLSA build provenance. |
+| **No telemetry, no ads** | Zero analytics, crash uploads, tracking beacons, banners, or upsells. |
+| **Private and local-first** | Config, history, and optional AI subtitles stay on your PC. No sign-in or cloud API keys required. |
+| **Hardened binaries** | Compiled with CFG, CET shadow stack compatibility, `/sdl`, ASLR, DEP, and `/GS`, with per-file `manifest-sha256.json`. |
 
 ## Side by side
 
@@ -163,5 +177,20 @@ msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_L
 - **Code signing:** free code signing requested from [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (pending approval; current releases are unsigned). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 - **License:** [GNU GPL v3.0](LICENSE). Third-party notices and `libmpv-2.dll` corresponding source links are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 - **Disclaimer:** unofficial project, not affiliated with `clsid2/mpc-hc` or the original MPC-HC team.
+
+</details>
+
+<a id="support"></a>
+<details>
+<summary><sub>Support development (optional)</sub></summary>
+
+<sub>Free and open source forever. If you want to help cover development time:</sub>
+
+- <sub><b>Boosty:</b> <a href="https://boosty.to/n300l/donate">boosty.to/n300l/donate</a></sub>
+- <sub><b>Tribute:</b> <a href="https://web.tribute.tg/d/SsO">web.tribute.tg/d/SsO</a> &middot; <a href="https://t.me/tribute/app?startapp=dSsO">Telegram</a></sub>
+- <sub><b>USDT (BEP20):</b> <code>0xb9e67030ab0f38d1d88e4eaa605fb2acf0aa0ba3</code></sub>
+- <sub><b>USDT (TRC20):</b> <code>TQ4RwzWxs4kD6WXFgJkejRMSeAPsGUTv44</code></sub>
+- <sub><b>USDC (SOL):</b> <code>7SjWhmXyAQ2xVxB3BNuxHk1mQW8P5dg3aXVtr1eyT6qF</code></sub>
+- <sub><b>LTC:</b> <code>LRBmSE6GuURdMJzTB971BAz4Z8Z9UXnPbF</code></sub>
 
 </details>

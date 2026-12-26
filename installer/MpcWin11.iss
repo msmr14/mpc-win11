@@ -3,7 +3,7 @@
 ; clean Open With registration, and complete registry rollback on uninstall.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.6"
+  #define MyAppVersion "1.0.7"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\build\x64\Release-v26"

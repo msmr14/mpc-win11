@@ -180,7 +180,7 @@ jobs:
           $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe","${env:ProgramFiles}\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           if ($iscc) {
             $verNum = ($tagName -replace '^v','')
-            if ($verNum -notmatch '^\d+\.\d+\.\d+') { $verNum = "1.0.6" }
+            if ($verNum -notmatch '^\d+\.\d+\.\d+') { $verNum = "1.0.7" }
             & $iscc "/DMyAppVersion=$verNum" "/DSourceDir=$(Resolve-Path $stage)" "/DOutputDir=$(Resolve-Path dist)" "installer\MpcWin11.iss"
             if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           }

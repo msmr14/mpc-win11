@@ -3,6 +3,25 @@
 All notable changes to MPC-HC Win11 (`msmr14/mpc-win11`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.7] - 2026-12-26
+
+### Added
+- **Security & supply-chain hardening**:
+  - Added `SECURITY.md`, `.github/dependabot.yml`, SHA-pinned all GitHub Actions, per-file `manifest-sha256.json` inventory inside release archives, and SLSA build provenance (`actions/attest-build-provenance`).
+  - Hardened `WM_COPYDATA` (length limit, control-char rejection, URL scheme allowlist), `input-ipc-server` pipe confinement, `CustomVideoFilter`/`CustomAudioFilter` input validation, `taskkill.exe`/`tar.exe` resolution via `GetSystemDirectoryW`, and HTTPS-only + blocked device/FIFO tar extraction in `scripts/ai_pipeline.py`.
+- **Production hardening & diagnostics**:
+  - Enabled `ControlFlowGuard=Guard` and `CETCompat=true` (`Release|x64`), SEH crash minidumps (`crash_*.dmp`), and sanitized Diagnostics ZIP export (`Options -> Advanced`).
+  - Added `tests/test_ai_pipeline.py`, `tests/test_core.cpp`, CI headless smoke test of the packaged binary, Inno Setup installer (`installer/MpcWin11.iss`), and WinGet manifests (`installer/winget/msmr14.MpcWin11/`).
+- **Full 8-language localization**: translated `uk`, `de`, `fr`, `es`, `zh`, and `ja` (`728/728` keys each alongside `en` and `ru`).
+
+### Changed
+- Redesigned `README.md` with fresh *Sintel* (CC BY 3.0) screenshots including auto-fit borderless comparison, interactive tour GIF, Chapter Picker, Playlist, Display Stats OSD, and 4-page Options grid.
+- Clarified open-source, no-telemetry, no-ads, local-first principles and added optional collapsed developer support links.
+
+### Fixed
+- Fixed `printf --` flag parsing in `.github/workflows/build.yml` release notes step.
+- Updated repository metadata and `README.md` to reflect accurate `149` Options controls (`161` persisted JSON fields), SignPath pending status, `sherpa-onnx` INT8 CPU fallback, `Ctrl+Up/Down` speed signs, and `msbuild -t:Restore` build step.
+
 ## [v1.0.6] - 2026-12-25
 
 ### Added
