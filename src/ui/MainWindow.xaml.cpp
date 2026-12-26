@@ -93,7 +93,20 @@ namespace winrt::MpcWin11::implementation
                         const wchar_t* raw = static_cast<const wchar_t*>(cds->lpData);
                         size_t safeLen = wcsnlen(raw, wcharCount);
                         std::wstring path(raw, safeLen);
-                        if (!path.empty())
+                        bool hasCtrl = false;
+                        for (wchar_t ch : path)
+                        {
+                            if (ch < 0x20) { hasCtrl = true; break; }
+                        }
+                        bool safeScheme = true;
+                        size_t schemePos = path.find(L"://");
+                        if (schemePos != std::wstring::npos)
+                        {
+                            std::wstring scheme = path.substr(0, schemePos);
+                            for (auto& ch : scheme) ch = static_cast<wchar_t>(towlower(ch));
+                            safeScheme = (scheme == L"http" || scheme == L"https" || scheme == L"file" || scheme == L"rtsp" || scheme == L"rtmp");
+                        }
+                        if (!path.empty() && path.size() <= 32768 && !hasCtrl && safeScheme)
                         {
                             auto weak = owner->get_weak();
                             if (auto dispatcher = owner->DispatcherQueue())
@@ -2054,7 +2067,10 @@ namespace winrt::MpcWin11::implementation
         }
         else if (aiPid != 0 && !aiJob)
         {
-            std::wstring killCmd = L"taskkill /F /T /PID " + std::to_wstring(aiPid);
+            wchar_t sysDir[MAX_PATH]{};
+            UINT sysLen = GetSystemDirectoryW(sysDir, MAX_PATH);
+            std::wstring taskkillExe = (sysLen > 0) ? (std::wstring(sysDir, sysLen) + L"\\taskkill.exe") : L"taskkill.exe";
+            std::wstring killCmd = L"\"" + taskkillExe + L"\" /F /T /PID " + std::to_wstring(aiPid);
             STARTUPINFOW ksi{};
             ksi.cb = sizeof(ksi);
             ksi.dwFlags = STARTF_USESHOWWINDOW;

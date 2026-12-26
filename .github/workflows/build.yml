@@ -123,8 +123,15 @@ jobs:
           # Strip build artifacts and caches
           Get-ChildItem -Path $stage -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
           Get-ChildItem -Path $stage -Recurse -File -Include *.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb,*.pyc | Remove-Item -Force
-          Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt","CODE_SIGNING_POLICY.md" -Destination $stage -Force
+          Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt","CODE_SIGNING_POLICY.md","SECURITY.md" -Destination $stage -Force
           Set-Content -Path "$stage/portable.flag" -Value "MPC-Win11 portable mode enabled." -Encoding ASCII
+
+          # Generate per-file SHA256 manifest (lightweight SBOM / integrity inventory)
+          $manifest = Get-ChildItem -Path $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $rel = $_.FullName.Substring((Resolve-Path $stage).Path.Length + 1) -replace '\\','/'
+            [ordered]@{ path = $rel; bytes = $_.Length; sha256 = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+          }
+          $manifest | ConvertTo-Json -Depth 3 | Set-Content -Path "$stage/manifest-sha256.json" -Encoding UTF8
 
           # Fail-fast payload completeness check
           $required = @(
@@ -195,6 +202,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -204,6 +213,13 @@ jobs:
         with:
           name: MpcWin11-x64-Release-portable
           path: dist
+
+      - name: Attest build provenance (SLSA / GitHub Sigstore)
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
+            dist/MpcWin11-*-Setup-x64.exe
 
       - name: Extract release notes from CHANGELOG.md
         id: notes

@@ -316,8 +316,11 @@ namespace MpcWin11::Core::Logger
             }
         }
 
-        // 3. Zip using Windows 11 built-in tar.exe (zero PowerShell overhead)
-        std::wstring cmd = L"tar.exe -a -c -f \"" + outputZipPath + L"\" -C \"" + tempRoot.wstring() + L"\" .";
+        // 3. Zip using Windows 11 built-in System32\tar.exe (absolute path prevents PATH hijacking)
+        wchar_t sysDir[MAX_PATH]{};
+        UINT sysLen = GetSystemDirectoryW(sysDir, MAX_PATH);
+        std::wstring tarExe = (sysLen > 0) ? (std::wstring(sysDir, sysLen) + L"\\tar.exe") : L"tar.exe";
+        std::wstring cmd = L"\"" + tarExe + L"\" -a -c -f \"" + outputZipPath + L"\" -C \"" + tempRoot.wstring() + L"\" .";
         STARTUPINFOW si{};
         si.cb = sizeof(si);
         si.dwFlags = STARTF_USESHOWWINDOW;

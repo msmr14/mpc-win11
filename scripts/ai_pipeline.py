@@ -287,6 +287,8 @@ def download_file(
             return True
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + f".{os.getpid()}.part")
+    if not str(url).lower().startswith("https://"):
+        raise RuntimeError(f"Blocked non-HTTPS download URL for {label}: {url}")
     last_exc = None
     for attempt in range(1, 4):
         emit("PROGRESS", f"5|Downloading {label} (attempt {attempt}/3)...")
@@ -345,8 +347,8 @@ def safe_extract_tar(tar_path: Path, dest_dir: Path, max_total_bytes: int = 4 * 
             raise RuntimeError("Blocked tar archive with too many entries")
         total_size = 0
         for member in members:
-            if member.issym() or member.islnk():
-                raise RuntimeError(f"Blocked symlink/hardlink in tar archive: {member.name}")
+            if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+                raise RuntimeError(f"Blocked unsafe tar entry (link/device/fifo): {member.name}")
             target = os.path.abspath(os.path.join(base, member.name))
             if not _is_within_dir(base, target):
                 raise RuntimeError(f"Blocked path traversal in tar archive: {member.name}")
@@ -734,6 +736,8 @@ def run_llama_with_fallback(ai_dir: Path, device: str, model_path: Path, fn, use
         candidates.append(("vulkan", False))
         candidates.append(("cpu", False))
 
+    if not str(url).lower().startswith("https://"):
+        raise RuntimeError(f"Blocked non-HTTPS download URL for {label}: {url}")
     last_exc = None
     for idx, (backend, mtp_flag) in enumerate(candidates):
         try:

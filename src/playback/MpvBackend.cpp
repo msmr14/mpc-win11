@@ -319,10 +319,10 @@ namespace MpcWin11::Playback
         setDbl("volume-max", static_cast<double>(std::clamp(s.MaxVolumePercent, 100, 200)));
         SetAudioDelayMs(s.AudioDelayMs);
 
-        // Audio Filters (Normalize + Custom)
+        // Audio Filters (Normalize + Custom, reject control chars)
         std::string afChain;
         if (s.AudioNormalize) afChain = "lavfi=[dynaudnorm]";
-        if (!s.CustomAudioFilter.empty())
+        if (!s.CustomAudioFilter.empty() && s.CustomAudioFilter.find_first_of(L"\r\n\t") == std::wstring::npos)
         {
             if (!afChain.empty()) afChain += ",";
             afChain += WideToUtf8(s.CustomAudioFilter);
@@ -392,8 +392,12 @@ namespace MpcWin11::Playback
         setBool("icc-profile-auto", s.IccProfileAuto);
         setBool("gpu-shader-cache", s.GpuShaderCache);
 
-        // IPC Pipe
-        if (s.EnableIpcServer && !s.IpcPipeName.empty())
+        // IPC Pipe (strictly confined to Windows named-pipe namespace)
+        if (s.EnableIpcServer &&
+            s.IpcPipeName.rfind(L"\\\\.\\pipe\\", 0) == 0 &&
+            s.IpcPipeName.size() > 9 &&
+            s.IpcPipeName.find(L"..") == std::wstring::npos &&
+            s.IpcPipeName.find_first_of(L"\"\r\n\t;") == std::wstring::npos)
         {
             setStr("input-ipc-server", s.IpcPipeName);
         }
@@ -456,7 +460,7 @@ namespace MpcWin11::Playback
         SetNvidiaVsrEnabled(s.EnableNvidiaVsr);
         const char* rmCustom[] = { "no-osd", "vf", "remove", "@custom", nullptr };
         mpv_command(m_mpv, rmCustom);
-        if (!s.CustomVideoFilter.empty())
+        if (!s.CustomVideoFilter.empty() && s.CustomVideoFilter.find_first_of(L"\r\n\t") == std::wstring::npos)
         {
             std::string spec = "@custom:" + WideToUtf8(s.CustomVideoFilter);
             const char* addCustom[] = { "no-osd", "vf", "add", spec.c_str(), nullptr };
