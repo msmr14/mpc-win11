@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `v1.1.0` (latest) | Yes |
-| `< v1.1.0` | No |
+| `v1.1.1` (latest) | Yes |
+| `< v1.1.1` | No |
 
 ## Reporting a Vulnerability
 
@@ -41,10 +41,10 @@ Please include the affected version (`vX.Y.Z`), steps to reproduce, and impact. 
 
 ```powershell
 # 1. Verify archive SHA256 against the release .sha256 file
-Get-FileHash .\MpcWin11-v1.1.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\MpcWin11-v1.1.1-win-x64.zip -Algorithm SHA256
 
 # 2. Optional: verify GitHub SLSA build provenance (requires GitHub CLI)
-gh attestation verify .\MpcWin11-v1.1.0-win-x64.zip --repo msmr14/lightgate-player
+gh attestation verify .\MpcWin11-v1.1.1-win-x64.zip --repo msmr14/lightgate-player
 ```
 
 Free code signing has been requested from [SignPath.io](https://signpath.io/) (certificate by [SignPath Foundation](https://signpath.org/)). Until approved, standalone `.exe`/`.zip` releases are unsigned; Microsoft Store MSIX builds are re-signed by Microsoft.

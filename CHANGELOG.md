@@ -3,6 +3,12 @@
 All notable changes to Lightgate Player (`msmr14/lightgate-player`, formerly `mpc-win11`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.1.1] - 2026-12-26
+
+### Changed
+- **Original app icon (`Assets/app.ico`, `Assets/app.png`, `Assets/Store/*`)**: replaced the `321` clapperboard icon with an original Lightgate Player Fluent geometric mark (removes visual confusion with classic MPC-HC).
+- **Packaging & distribution**: added Scoop manifest (`bucket/lightgate-player.json`), updated `README.md` with `winget` / `scoop` install commands and accurate `--require-hashes` documentation, and merged Dependabot GitHub Actions updates (#1-#5).
+
 ## [v1.1.0] - 2026-12-26
 
 ### Fixed

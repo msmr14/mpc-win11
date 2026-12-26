@@ -119,7 +119,18 @@ Press `O` to open **General**, **Appearance**, **Playback**, **Video**, **Audio*
 
 ## Install
 
-1. Download from [Releases](https://github.com/msmr14/lightgate-player/releases/latest):
+**WinGet** (Windows 11 x64 / ARM64):
+```powershell
+winget install msmr14.LightgatePlayer
+```
+
+**Scoop** (portable):
+```powershell
+scoop install https://raw.githubusercontent.com/msmr14/lightgate-player/main/bucket/lightgate-player.json
+```
+
+**Manual download** from [Releases](https://github.com/msmr14/lightgate-player/releases/latest):
+1. Choose either:
    - **Installer:** `MpcWin11-v*-Setup-x64.exe` or `MpcWin11-v*-Setup-arm64.exe` (per-user by default)
    - **Portable:** `MpcWin11-v*-win-x64.zip` or `MpcWin11-v*-win-arm64.zip` (extract to any folder and run `MpcWin11.exe`)
 2. Run `MpcWin11.exe`.
@@ -179,7 +190,7 @@ msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_L
 
 - **Telemetry:** none. No analytics, crash uploads, or filenames leave your PC.
 - **Updates (optional):** once per UTC day (plus manual checks) when enabled (`Options -> General`), sends HTTPS GET requests to `api.github.com` for `lightgate-player`, `libmpv`, and `clsid2/mpc-hc`; downloaded update archives are verified with BCrypt SHA256.
-- **Local AI (opt-in):** network requests occur only when running setup/generation via `scripts/ai_pipeline.py`. Model and `llama.cpp` downloads are HTTPS-only and SHA256-verified; `--setup-only` installs Python packages via `pip` without hash pinning.
+- **Local AI (opt-in):** network requests occur only when running setup/generation via `scripts/ai_pipeline.py`. Model and `llama.cpp` downloads are HTTPS-only and SHA256-verified; `--setup-only` installs Python packages with `pip install --require-hashes --no-deps` from `scripts/requirements-ai-*.txt`.
 - **yt-dlp streaming (opt-in):** disabled by default (`Options -> Advanced`); makes network requests only when enabled for stream URLs.
 - **Security:** explicit `CFG`, `CETCompat`, and `/sdl` flags in `MpcWin11.vcxproj`, plus MSVC x64 Release defaults (`ASLR`, `DEP`, `/GS`). Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
 - **Code signing:** free code signing requested from [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (pending approval; current releases are unsigned). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).

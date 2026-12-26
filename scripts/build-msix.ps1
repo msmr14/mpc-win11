@@ -13,7 +13,7 @@ param(
     [string]$IdentityName = 'n300l.LightgatePlayer',
     [string]$Publisher = 'CN=DE5C2C62-3601-470B-A33E-BA9F1697A08A',
     [string]$PublisherDisplayName = 'n300l',
-    [string]$Version = '1.1.0.0',
+    [string]$Version = '1.1.1.0',
     [string]$DisplayName = 'Lightgate Player'
 )
 
