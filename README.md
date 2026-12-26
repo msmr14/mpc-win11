@@ -5,14 +5,16 @@
   <p>
     <a href="https://github.com/msmr14/mpc-win11/releases/latest"><img src="https://img.shields.io/github/v/release/msmr14/mpc-win11?style=flat-square&color=0078D4&label=release" alt="Release" /></a>
     <a href="https://github.com/msmr14/mpc-win11/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/msmr14/mpc-win11/build.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
-    <a href="https://github.com/msmr14/mpc-win11/releases"><img src="https://img.shields.io/github/downloads/msmr14/mpc-win11/total?style=flat-square&color=0078D4&label=downloads" alt="Downloads" /></a>
-    <img src="https://img.shields.io/badge/Windows%2011-x64%20%7C%20ARM64-0078D4?style=flat-square" alt="Windows 11 x64 and ARM64" />
+    <img src="https://img.shields.io/badge/Windows%2011-x64-0078D4?style=flat-square" alt="Windows 11 x64" />
+    <img src="https://img.shields.io/badge/ARM64-native-0078D4?style=flat-square&logo=arm&logoColor=white" alt="Windows on ARM64 native" />
     <img src="https://img.shields.io/badge/C%2B%2B20-WinUI%203-5C2D91?style=flat-square&logo=cplusplus&logoColor=white" alt="C++20 WinUI 3" />
-    <br />
     <img src="https://img.shields.io/badge/libmpv-libplacebo-2EA44F?style=flat-square" alt="libmpv libplacebo" />
+    <br />
     <img src="https://img.shields.io/badge/NVIDIA-RTX%20VSR%20%2B%20HDR-76B900?style=flat-square&logo=nvidia&logoColor=white" alt="NVIDIA RTX VSR and HDR" />
+    <img src="https://img.shields.io/badge/local%20AI-no%20API%20keys-6E40C9?style=flat-square" alt="Local AI without API keys" />
     <img src="https://img.shields.io/badge/telemetry-none-2EA44F?style=flat-square" alt="No telemetry" />
     <img src="https://img.shields.io/badge/ads-none-2EA44F?style=flat-square" alt="No ads" />
+    <a href="https://github.com/msmr14/mpc-win11/attestations"><img src="https://img.shields.io/badge/SLSA-attested-2EA44F?style=flat-square&logo=github&logoColor=white" alt="SLSA build provenance attested" /></a>
     <img src="https://img.shields.io/badge/languages-8-0078D4?style=flat-square" alt="8 languages" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-444?style=flat-square" alt="GPL-3.0" /></a>
   </p>
