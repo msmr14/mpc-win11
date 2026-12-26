@@ -11,12 +11,14 @@ Bundled Components & Corresponding Source
 
 1. libmpv / mpv (https://mpv.io/)
    License: GPL-2.0-or-later / LGPL-2.1-or-later
-   Binary bundled: libmpv-2.dll (generic x86_64 build, no AVX2 required)
+   Binary bundled: libmpv-2.dll (generic x86_64 without AVX2, or native ARM64)
    Exact release pinned by scripts/fetch-libmpv.ps1:
-     Repository: https://github.com/shinchiro/mpv-winbuild-cmake
-     Tag:        20261210
-     Archive:    mpv-dev-x86_64-20261210-git-afd386480c.7z
-     SHA256:     9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
+     Repository:   https://github.com/shinchiro/mpv-winbuild-cmake
+     Tag:          20261210
+     x64 Archive:  mpv-dev-x86_64-20261210-git-afd386480c.7z
+     x64 SHA256:   9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
+     ARM64 Archive: mpv-dev-aarch64-20261210-git-afd386480c.7z
+     ARM64 SHA256:  2d6c2be4386b90a7f93340df0382272b16769849e1002a055a85dbc7a31786d9
    Upstream source repositories (Corresponding Source):
      - mpv:        https://github.com/mpv-player/mpv
      - FFmpeg:     https://git.ffmpeg.org/ffmpeg.git
@@ -57,14 +59,14 @@ license terms before use:
   Model license: CC-BY-4.0 (NVIDIA)
 - Tencent Hy-MT2-1.8B GGUF
   Card: https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF
-  Model license: Tencent Hunyuan Community License / model card terms
+  Model license: Apache-2.0
 - Tencent HY-MT1.5-1.8B GGUF
   Card: https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF
   Model license: Tencent Hunyuan Community License / model card terms
 - Qwen3.5-4B GGUF
   Cards: https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF
          https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
-  Model license: See upstream Qwen model card terms
+  Model license: Apache-2.0
 
 Demo Footage & Original Assets
 ------------------------------
