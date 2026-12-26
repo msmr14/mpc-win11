@@ -84,11 +84,14 @@ namespace MpcWin11::Core
         };
 
         m_hotkeyMap.clear();
+        m_defaultHotkeys.clear();
         for (const auto& binding : m_bindings)
         {
             if (!binding.Hotkey.empty())
             {
-                m_hotkeyMap[NormalizeHotkey(binding.Hotkey)] = binding.Id;
+                std::wstring norm = NormalizeHotkey(binding.Hotkey);
+                m_hotkeyMap[norm] = binding.Id;
+                m_defaultHotkeys.insert(norm);
             }
         }
     }
@@ -117,6 +120,11 @@ namespace MpcWin11::Core
             return false;
         }
         return Execute(it->second);
+    }
+
+    bool CommandDispatcher::IsDefaultHotkey(const std::wstring& hotkey) const
+    {
+        return m_defaultHotkeys.find(NormalizeHotkey(hotkey)) != m_defaultHotkeys.end();
     }
 
     void CommandDispatcher::SetHotkeyOverride(CommandId id, const std::wstring& hotkey)

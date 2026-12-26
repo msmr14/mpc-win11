@@ -33,6 +33,7 @@ namespace MpcWin11::Core
         void Add(const std::wstring& pathOrUri, const std::wstring& displayTitle = L"");
         bool RemoveAt(size_t index);
         bool Move(size_t fromIndex, size_t toIndex);
+        bool ApplyPermutation(const std::vector<size_t>& newOrder);
 
         const std::vector<PlaylistItem>& Items() const;
         size_t Count() const;
@@ -49,7 +50,7 @@ namespace MpcWin11::Core
         bool IsShuffleEnabled() const;
         void SetShuffleEnabled(bool enabled);
 
-        // Supports .m3u, .m3u8 (UTF-8), and classic .mpcpl files.
+        // Supports .m3u, .m3u8 (UTF-8), .pls, .xspf, and classic .mpcpl files.
         bool LoadFromFile(const std::wstring& filePath);
         bool SaveToFile(const std::wstring& filePath) const;
 
@@ -60,6 +61,7 @@ namespace MpcWin11::Core
 
         std::vector<PlaylistItem> m_items;
         std::optional<size_t> m_currentIndex;
+        std::vector<size_t> m_shuffleHistory;
         RepeatMode m_repeatMode = RepeatMode::None;
         bool m_shuffle = false;
         ChangeCallback m_onChanged;

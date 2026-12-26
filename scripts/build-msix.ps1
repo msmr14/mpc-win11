@@ -1,8 +1,8 @@
 # Builds a Microsoft Store-ready MSIX package from a Release build directory.
 # Usage:
-#   pwsh -File .\scripts\build-msix.ps1 -Arch x64 -SourceDir .\build\x64\Release-v26 `
-#     -IdentityName "msmr14.MpcWin11" -Publisher "CN=YOUR-PARTNER-CENTER-ID" `
-#     -PublisherDisplayName "msmr14" -Version "1.0.8.0"
+#   pwsh -File .\scripts\build-msix.ps1 -Arch x64 -SourceDir .\build\x64\Release `
+#     -IdentityName "n300l.LightgatePlayer" -Publisher "CN=DE5C2C62-3601-470B-A33E-BA9F1697A08A" `
+#     -PublisherDisplayName "n300l" -Version "1.1.0.0"
 
 [CmdletBinding()]
 param(
@@ -13,7 +13,7 @@ param(
     [string]$IdentityName = 'n300l.LightgatePlayer',
     [string]$Publisher = 'CN=DE5C2C62-3601-470B-A33E-BA9F1697A08A',
     [string]$PublisherDisplayName = 'n300l',
-    [string]$Version = '1.0.9.0',
+    [string]$Version = '1.1.0.0',
     [string]$DisplayName = 'Lightgate Player'
 )
 

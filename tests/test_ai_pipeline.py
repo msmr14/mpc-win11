@@ -99,6 +99,20 @@ class TestAiPipelineHelpers(unittest.TestCase):
             )
         self.assertEqual(out, "ok:cpu")
 
+    def test_cuda13_and_arm64_and_hash_pinned_requirements(self):
+        self.assertTrue(any("nvidia-cudnn-cu13" in p for p in ai.PINNED_GPU_ASR_PACKAGES))
+        self.assertFalse(any("cu12" in p for p in ai.PINNED_GPU_ASR_PACKAGES))
+        for key in ("cuda", "cudart", "vulkan", "cpu"):
+            self.assertIn(key, ai.LLAMA_PINNED_ASSETS_ARM64)
+            fname, url, sha = ai.LLAMA_PINNED_ASSETS_ARM64[key]
+            self.assertIn("arm64", fname)
+            self.assertTrue(url.startswith("https://"))
+            self.assertEqual(len(sha), 64)
+        scripts_dir = pathlib.Path(__file__).resolve().parent.parent / "scripts"
+        for req_name in ("requirements-ai-core.txt", "requirements-ai-gpu.txt"):
+            txt = (scripts_dir / req_name).read_text(encoding="utf-8")
+            self.assertIn("--hash=sha256:", txt)
+
 
 if __name__ == "__main__":
     unittest.main()

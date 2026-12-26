@@ -42,7 +42,6 @@ if ($Unregister) {
 if ([string]::IsNullOrWhiteSpace($ExePath)) {
     $candidates = @(
         (Join-Path $PSScriptRoot '..\MpcWin11.exe'),
-        (Join-Path $PSScriptRoot '..\build\x64\Release-v26\MpcWin11.exe'),
         (Join-Path $PSScriptRoot '..\build\x64\Release\MpcWin11.exe')
     )
     $ExePath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1

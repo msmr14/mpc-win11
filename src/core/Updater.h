@@ -21,7 +21,7 @@ namespace MpcWin11::Core
 
     struct UpdateCheckResult
     {
-        ReleaseInfo App;       // msmr14/mpc-win11 self-update
+        ReleaseInfo App;       // msmr14/lightgate-player self-update
         ReleaseInfo LibMpv;    // shinchiro/mpv-winbuild-cmake engine update (replaces LAV/MPC-VR)
         ReleaseInfo MpcHc;     // clsid2/mpc-hc upstream release tracker
     };

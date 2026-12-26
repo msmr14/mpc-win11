@@ -298,6 +298,11 @@
       SkipUnchangedFiles="true"
       Condition="Exists('$(ProjectDir)scripts\ai_pipeline.py')" />
     <Copy
+      SourceFiles="$(ProjectDir)scripts\requirements-ai-core.txt;$(ProjectDir)scripts\requirements-ai-gpu.txt"
+      DestinationFolder="$(OutDir)scripts\"
+      SkipUnchangedFiles="true"
+      Condition="Exists('$(ProjectDir)scripts\requirements-ai-core.txt')" />
+    <Copy
       SourceFiles="$(ProjectDir)scripts\apply-update.ps1"
       DestinationFolder="$(OutDir)scripts\"
       SkipUnchangedFiles="true"

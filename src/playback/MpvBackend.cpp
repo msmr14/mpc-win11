@@ -5,9 +5,11 @@
 
 #include <Windows.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cwctype>
 #include <iomanip>
 #include <locale>
 #include <sstream>
@@ -46,7 +48,24 @@ namespace MpcWin11::Playback
                     DXGI_ADAPTER_DESC1 desc{};
                     if (SUCCEEDED(adapter->GetDesc1(&desc)) && desc.VendorId == 0x10DE)
                     {
-                        found = true;
+                        std::wstring name(desc.Description);
+                        for (auto& ch : name) ch = static_cast<wchar_t>(towlower(ch));
+                        // Exclude pre-RTX / non-VSR NVIDIA GPUs (Pascal/Maxwell/Kepler/GTX 16xx/MX)
+                        const bool isLegacy =
+                            name.find(L"gtx 10") != std::wstring::npos ||
+                            name.find(L"gtx 16") != std::wstring::npos ||
+                            name.find(L"gtx 9") != std::wstring::npos ||
+                            name.find(L"gtx 7") != std::wstring::npos ||
+                            name.find(L"gtx 6") != std::wstring::npos ||
+                            name.find(L"gt ") != std::wstring::npos ||
+                            name.find(L"mx") != std::wstring::npos ||
+                            name.find(L"quadro p") != std::wstring::npos ||
+                            name.find(L"quadro m") != std::wstring::npos ||
+                            name.find(L"quadro k") != std::wstring::npos;
+                        if (!isLegacy)
+                        {
+                            found = true;
+                        }
                     }
                     adapter->Release();
                 }
@@ -800,6 +819,46 @@ namespace MpcWin11::Playback
                     while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
                     auto lvl = (logMsg->log_level <= MPV_LOG_LEVEL_ERROR) ? ::MpcWin11::Core::LogLevel::Error : ::MpcWin11::Core::LogLevel::Warn;
                     ::MpcWin11::Core::Logger::LogUtf8(lvl, "libmpv", line);
+
+                    // Auto-recover from DXGI_ERROR_DEVICE_REMOVED / TDR / D3D11 device reset
+                    std::string lowerLine = line;
+                    for (auto& ch : lowerLine) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    const bool isDeviceLost =
+                        lowerLine.find("dxgi_error_device_removed") != std::string::npos ||
+                        lowerLine.find("dxgi_error_device_reset") != std::string::npos ||
+                        lowerLine.find("dxgi_error_device_hung") != std::string::npos ||
+                        lowerLine.find("device removed") != std::string::npos ||
+                        lowerLine.find("device lost") != std::string::npos;
+                    if (isDeviceLost)
+                    {
+                        uint64_t nowMs = GetTickCount64();
+                        uint64_t prevMs = m_lastDeviceRecoveryMs.load();
+                        int32_t attempts = m_deviceRecoveryAttempts.load();
+                        if (attempts < 2 && (nowMs - prevMs >= 2000))
+                        {
+                            m_lastDeviceRecoveryMs.store(nowMs);
+                            m_deviceRecoveryAttempts.store(attempts + 1);
+                            const char* fallbackHwdec = (attempts == 0) ? "d3d11va-copy" : "no";
+                            ::MpcWin11::Core::Logger::LogUtf8(
+                                ::MpcWin11::Core::LogLevel::Warn,
+                                "Mpv",
+                                std::string("D3D11 device loss detected; falling back hwdec to ") + fallbackHwdec);
+                            PlaybackCallbacks cb;
+                            {
+                                std::lock_guard<std::mutex> lock(m_mutex);
+                                m_vsrEnabled.store(false);
+                                m_userHwdec = Utf8ToWide(fallbackHwdec);
+                                cb = m_callbacks;
+                            }
+                            const char* rmVsr[] = { "no-osd", "vf", "remove", "@vsr", nullptr };
+                            mpv_command(m_mpv, rmVsr);
+                            mpv_set_property_string(m_mpv, "hwdec", fallbackHwdec);
+                            if (cb.OnError)
+                            {
+                                cb.OnError(L"GPU device reset detected; switched hardware decoding to " + Utf8ToWide(fallbackHwdec) + L" to recover.");
+                            }
+                        }
+                    }
                 }
                 continue;
             }
@@ -810,6 +869,7 @@ namespace MpcWin11::Playback
                 lastDuration = 0.0;
                 lastVideoW = 0;
                 lastVideoH = 0;
+                m_deviceRecoveryAttempts.store(0);
                 SetState(PlaybackState::Loading);
             }
             else if (event->event_id == MPV_EVENT_FILE_LOADED || event->event_id == MPV_EVENT_VIDEO_RECONFIG)

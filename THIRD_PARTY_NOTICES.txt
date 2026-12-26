@@ -24,6 +24,7 @@ Bundled Components & Corresponding Source
      ARM64 SHA256:  2d6c2be4386b90a7f93340df0382272b16769849e1002a055a85dbc7a31786d9
    Corresponding Source repositories:
      - Build definitions & pinned commits: https://github.com/shinchiro/mpv-winbuild-cmake/tree/20261210
+     - Mirrored copy (this repository):  https://github.com/msmr14/lightgate-player/releases/tag/libmpv-source-20261210
      - mpv (commit afd386480c):           https://github.com/mpv-player/mpv/commit/afd386480c
      - FFmpeg:                             https://git.ffmpeg.org/ffmpeg.git
      - libplacebo:                         https://code.videolan.org/videolan/libplacebo
@@ -54,7 +55,7 @@ scripts/ai_pipeline.py. Review each upstream license/EULA before use:
 - PROPRIETARY NVIDIA CUDA Runtime / cuBLAS (cudart-llama-bin-win-cuda-13.5-x64.zip:
   cudart64_13.dll, cublas64_13.dll, cublasLt64_13.dll) - Proprietary NVIDIA CUDA EULA
   (https://docs.nvidia.com/cuda/eula/index.html)
-- PROPRIETARY NVIDIA cuDNN (pip package nvidia-cudnn-cu12) - Proprietary NVIDIA Software
+- PROPRIETARY NVIDIA cuDNN (pip package nvidia-cudnn-cu13) - Proprietary NVIDIA Software
   License Agreement & cuDNN Supplement
   (https://docs.nvidia.com/deeplearning/cudnn/latest/reference/sla.html)
 - NVIDIA Parakeet TDT 0.6B v3 (ONNX / INT8 quantized derivatives)

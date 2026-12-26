@@ -10,6 +10,7 @@ MPC-HC Win11 High-Speed Local AI Pipeline (Windows x64: CUDA 13.5 / Vulkan / CPU
 
 import argparse
 import hashlib
+import platform
 import json
 import os
 import queue
@@ -70,9 +71,11 @@ LANG_NAMES = {
 }
 
 PINNED_PIP_PACKAGES = ["sherpa-onnx==2.0.4", "numpy==2.5.4"]
-PINNED_GPU_ASR_PACKAGES = ["onnxruntime-gpu==1.32.0", "onnx-asr==0.13.0", "nvidia-cudnn-cu12"]
+PINNED_GPU_ASR_PACKAGES = ["onnxruntime-gpu==1.32.0", "onnx-asr==0.13.0", "nvidia-cudnn-cu13==9.29.0.40"]
 
-LLAMA_PINNED_ASSETS = {
+IS_ARM64 = platform.machine().lower() in ("arm64", "aarch64")
+
+LLAMA_PINNED_ASSETS_X64 = {
     "cuda": (
         "llama-b13335-bin-win-cuda-13.5-x64.zip",
         "https://github.com/ggml-org/llama.cpp/releases/download/b13335/llama-b13335-bin-win-cuda-13.5-x64.zip",
@@ -94,6 +97,31 @@ LLAMA_PINNED_ASSETS = {
         "aca0b3e0b4869932c8ff912c44b581c607361711c81a82dac134d93301b63c49",
     ),
 }
+
+LLAMA_PINNED_ASSETS_ARM64 = {
+    "cuda": (
+        "llama-b13335-bin-win-cuda-13.5-arm64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13335/llama-b13335-bin-win-cuda-13.5-arm64.zip",
+        "34502990748631733cefa445cf1ec25530c54de0f031cd8e6aedd14e6fc864e0",
+    ),
+    "cudart": (
+        "cudart-llama-bin-win-cuda-13.5-arm64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13335/cudart-llama-bin-win-cuda-13.5-arm64.zip",
+        "f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca",
+    ),
+    "vulkan": (
+        "llama-b13335-bin-win-vulkan-arm64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13335/llama-b13335-bin-win-vulkan-arm64.zip",
+        "781bd1f6e7d79cbfc8d0f6359e8e781b9da235dce3172700c8630de85b802ff7",
+    ),
+    "cpu": (
+        "llama-b13335-bin-win-cpu-arm64.zip",
+        "https://github.com/ggml-org/llama.cpp/releases/download/b13335/llama-b13335-bin-win-cpu-arm64.zip",
+        "a38d5f738a0a05be7d322c6a908bbca154d547b359e37ae60a7338943d41ac67",
+    ),
+}
+
+LLAMA_PINNED_ASSETS = LLAMA_PINNED_ASSETS_ARM64 if IS_ARM64 else LLAMA_PINNED_ASSETS_X64
 
 _LOG_LOCK = threading.Lock()
 _LOG_FILE: Path | None = None
@@ -292,7 +320,7 @@ def download_file(
     last_exc = None
     for attempt in range(1, 4):
         emit("PROGRESS", f"5|Downloading {label} (attempt {attempt}/3)...")
-        req = urllib.request.Request(url, headers={"User-Agent": "mpc-win11-ai/3.0"})
+        req = urllib.request.Request(url, headers={"User-Agent": "lightgate-player-ai/1.1"})
         try:
             with urllib.request.urlopen(req, timeout=90) as resp, open(tmp, "wb") as f:
                 final_url = str(resp.geturl() or url)
@@ -1293,7 +1321,7 @@ def run_asr(
     start_sec: float = 0.0,
     audio_stream_idx: int = -1,
 ):
-    if device == "cuda":
+    if device == "cuda" and not IS_ARM64:
         try:
             fp16_dir = ensure_parakeet_fp16(ai_dir)
             return stream_fast_fp16_cuda_asr(
@@ -1860,21 +1888,30 @@ def main():
     )
 
     if args.setup_only:
+        script_dir = Path(__file__).resolve().parent
+        core_req = script_dir / "requirements-ai-core.txt"
+        gpu_req = script_dir / "requirements-ai-gpu.txt"
         try:
             import sherpa_onnx  # noqa: F401
             import numpy  # noqa: F401
         except ImportError:
-            emit("PROGRESS", "5|Installing pinned sherpa-onnx==2.0.4 and numpy==2.5.4...")
-            subprocess.check_call([sys.executable, "-m", "pip", "install", *PINNED_PIP_PACKAGES])
-        if args.device != "cpu":
+            emit("PROGRESS", "5|Installing hash-pinned sherpa-onnx==2.0.4 and numpy==2.5.4...")
+            if not core_req.is_file():
+                raise RuntimeError(f"Missing hash-pinned requirements file: {core_req}")
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--require-hashes", "--no-deps", "-r", str(core_req)])
+        if args.device == "cuda" and not IS_ARM64:
             try:
                 import onnx_asr  # noqa: F401
                 import onnxruntime  # noqa: F401
             except ImportError:
-                emit("PROGRESS", "8|Installing fast GPU ASR packages (onnxruntime-gpu, onnx-asr, cuDNN 9)...")
+                emit("PROGRESS", "8|Installing hash-pinned GPU ASR packages (onnxruntime-gpu, onnx-asr, cuDNN cu13)...")
+                if not gpu_req.is_file():
+                    raise RuntimeError(f"Missing hash-pinned requirements file: {gpu_req}")
                 subprocess.check_call([sys.executable, "-m", "pip", "uninstall", "-y", "onnxruntime"])
-                subprocess.check_call([sys.executable, "-m", "pip", "install", *PINNED_GPU_ASR_PACKAGES])
+                subprocess.check_call([sys.executable, "-m", "pip", "install", "--require-hashes", "--no-deps", "-r", str(gpu_req)])
             ensure_parakeet_fp16(ai_dir, force_rehash=False)
+        elif IS_ARM64 and args.device == "cuda":
+            emit("INFO", "Windows ARM64 detected: using CPU INT8 Parakeet ASR (onnxruntime-gpu has no win_arm64 wheel).")
         ensure_parakeet_and_vad(ai_dir, force_rehash=False)
         ensure_llama_bin(ai_dir, args.device, "llama-server.exe", force_rehash=False)
         ensure_gguf(ai_dir, HYMT_URLS, "Hy-MT2-1.8B Q4_K_M", force_rehash=False)

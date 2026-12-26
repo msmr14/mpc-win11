@@ -221,6 +221,8 @@ namespace winrt::MpcWin11::implementation
         bool m_dialogOpen{ false };
         bool m_settingsAppliedThisSession{ false };
         winrt::event_token m_settingsClosedToken{};
+        winrt::Windows::UI::ViewManagement::UISettings m_uiSettings{ nullptr };
+        winrt::event_token m_colorValuesChangedToken{};
         std::wstring m_currentAspectRatio;
         bool m_isPointerOverDock{ false };
         bool m_useNativeMediaPlayer{ true };

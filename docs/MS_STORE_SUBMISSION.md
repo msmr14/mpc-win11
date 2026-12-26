@@ -50,8 +50,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-msix.ps1 `
 
 ## 3. Ready-to-Paste Store Listing Copy
 
-- **Privacy Policy URL:** `https://raw.githubusercontent.com/msmr14/mpc-win11/main/PRIVACY.md`
-- **Support / Source Code URL:** `https://github.com/msmr14/mpc-win11`
+- **Privacy Policy URL:** `https://raw.githubusercontent.com/msmr14/lightgate-player/main/PRIVACY.md`
+- **Support / Source Code URL:** `https://github.com/msmr14/lightgate-player`
 - **Screenshots to upload (`docs/media/`):**
   1. `hero.png` (auto-fit borderless playback)
   2. `borderless.png` (aspect-ratio comparison)
@@ -92,4 +92,4 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-msix.ps1 `
 > - Optional AI subtitle/chapter generation (`Ctrl+Shift+S`) runs only when explicitly invoked by the user and requires user-installed Python 3.10+ and `ffmpeg`.
 > - Optional `yt-dlp` streaming is disabled by default (`Options -> Advanced`).
 >
-> **License:** Licensed under GNU GPL v3.0. Complete corresponding source code is included at https://github.com/msmr14/mpc-win11 (matching release tag).
+> **License:** Licensed under GNU GPL v3.0. Complete corresponding source code is included at https://github.com/msmr14/lightgate-player (matching release tag).

@@ -4,6 +4,7 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace MpcWin11::Core
@@ -97,6 +98,7 @@ namespace MpcWin11::Core
         void RegisterHandler(CommandId id, Handler handler);
         bool Execute(CommandId id) const;
         bool ExecuteByHotkey(const std::wstring& hotkey) const;
+        bool IsDefaultHotkey(const std::wstring& hotkey) const;
 
         void SetHotkeyOverride(CommandId id, const std::wstring& hotkey);
         void ApplyOverrides(const std::wstring& serialized);
@@ -111,5 +113,6 @@ namespace MpcWin11::Core
         std::vector<CommandBinding> m_bindings;
         std::unordered_map<uint32_t, Handler> m_handlers;
         std::unordered_map<std::wstring, CommandId> m_hotkeyMap;
+        std::unordered_set<std::wstring> m_defaultHotkeys;
     };
 }

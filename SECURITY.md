@@ -4,15 +4,15 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `v1.0.9` (latest) | Yes |
-| `< v1.0.9` | No |
+| `v1.1.0` (latest) | Yes |
+| `< v1.1.0` | No |
 
 ## Reporting a Vulnerability
 
 Please **do not** open a public GitHub Issue for security vulnerabilities.
 
 Use GitHub's private advisory form:
-**https://github.com/msmr14/mpc-win11/security/advisories/new**
+**https://github.com/msmr14/lightgate-player/security/advisories/new**
 
 Alternatively, contact the maintainer directly at `steaveramires@gmail.com`.
 
@@ -35,16 +35,16 @@ Please include the affected version (`vX.Y.Z`), steps to reproduce, and impact. 
   - Release packages include a per-file `manifest-sha256.json` inventory and GitHub SLSA build provenance attestation (`actions/attest-build-provenance`).
 - **System Binaries & AI Pipeline:**
   - `taskkill.exe`, `tar.exe`, and `powershell.exe` in `Updater.cpp` resolve via `GetSystemDirectoryW`.
-  - `scripts/ai_pipeline.py` enforces `https://`-only downloads (including post-redirect checks), SHA256 checks on models and `llama.cpp`, and safe archive extraction (blocks path traversal, symlinks, device nodes, and FIFOs). Note: `--setup-only` installs Python packages via `pip` without `--require-hashes`.
+  - `scripts/ai_pipeline.py` enforces `https://`-only downloads (including post-redirect checks), SHA256 checks on models and `llama.cpp` (x64 & ARM64), `pip install --require-hashes --no-deps` via `scripts/requirements-ai-*.txt`, and safe archive extraction (blocks path traversal, symlinks, device nodes, and FIFOs).
 
 ## Verifying a Release
 
 ```powershell
 # 1. Verify archive SHA256 against the release .sha256 file
-Get-FileHash .\MpcWin11-v1.0.9-win-x64.zip -Algorithm SHA256
+Get-FileHash .\MpcWin11-v1.1.0-win-x64.zip -Algorithm SHA256
 
 # 2. Optional: verify GitHub SLSA build provenance (requires GitHub CLI)
-gh attestation verify .\MpcWin11-v1.0.9-win-x64.zip --repo msmr14/mpc-win11
+gh attestation verify .\MpcWin11-v1.1.0-win-x64.zip --repo msmr14/lightgate-player
 ```
 
 Free code signing has been requested from [SignPath.io](https://signpath.io/) (certificate by [SignPath Foundation](https://signpath.org/)). Until approved, standalone `.exe`/`.zip` releases are unsigned; Microsoft Store MSIX builds are re-signed by Microsoft.

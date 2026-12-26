@@ -4,7 +4,9 @@
 #include <Windows.h>
 #include <DbgHelp.h>
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -19,6 +21,9 @@ namespace MpcWin11::Core::Logger
         std::wstring s_logDir;
         std::wstring s_logPath;
         std::wstring s_lastError;
+        // Lock-free copy for SEH WriteCrashMinidump (must never lock std::mutex or allocate).
+        wchar_t s_logDirRaw[1024]{};
+        std::atomic<bool> s_logDirReady{ false };
         constexpr ULONGLONG kMaxLogBytes = 5ULL * 1024ULL * 1024ULL;
 
         std::string WideToUtf8(std::wstring_view wide)
@@ -131,6 +136,8 @@ namespace MpcWin11::Core::Logger
         std::lock_guard<std::mutex> lock(s_mutex);
         if (dataDir.empty()) return;
         s_logDir = dataDir + L"\\logs";
+        wcsncpy_s(s_logDirRaw, s_logDir.c_str(), _TRUNCATE);
+        s_logDirReady.store(true, std::memory_order_release);
         CreateDirectoryW(dataDir.c_str(), nullptr);
         CreateDirectoryW(s_logDir.c_str(), nullptr);
         s_logPath = s_logDir + L"\\mpc-win11.log";
@@ -196,22 +203,20 @@ namespace MpcWin11::Core::Logger
 
     std::wstring WriteCrashMinidump(void* exceptionPointers)
     {
-        std::wstring dir;
+        // Lock-free path: safe to call from an SEH unhandled-exception filter without risking deadlock.
+        if (!s_logDirReady.load(std::memory_order_acquire) || s_logDirRaw[0] == L'\0')
         {
-            std::lock_guard<std::mutex> lock(s_mutex);
-            dir = s_logDir;
+            return {};
         }
-        if (dir.empty()) return {};
-        CreateDirectoryW(dir.c_str(), nullptr);
+        CreateDirectoryW(s_logDirRaw, nullptr);
 
         SYSTEMTIME st{};
         GetLocalTime(&st);
-        wchar_t fname[96]{};
-        std::swprintf(fname, _countof(fname), L"\\crash_%04u%02u%02u_%02u%02u%02u.dmp",
-            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-        std::wstring dmpPath = dir + fname;
+        wchar_t dmpPath[1152]{};
+        std::swprintf(dmpPath, _countof(dmpPath), L"%ls\\crash_%04u%02u%02u_%02u%02u%02u.dmp",
+            s_logDirRaw, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
 
-        HANDLE hFile = CreateFileW(dmpPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        HANDLE hFile = CreateFileW(dmpPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (hFile == INVALID_HANDLE_VALUE)
         {
             return {};
@@ -231,10 +236,10 @@ namespace MpcWin11::Core::Logger
         CloseHandle(hFile);
         if (!ok)
         {
-            DeleteFileW(dmpPath.c_str());
+            DeleteFileW(dmpPath);
             return {};
         }
-        return dmpPath;
+        return std::wstring(dmpPath);
     }
 
     bool ExportDiagnosticsBundle(std::wstring const& settingsPath, std::wstring const& outputZipPath)

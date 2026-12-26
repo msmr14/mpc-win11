@@ -49,6 +49,66 @@ namespace winrt::MpcWin11::implementation
         constexpr UINT_PTR kThumbSubclassId = 0x4D504331;
         constexpr ULONG_PTR kCopyDataOpenMedia = 0x4D504331;
 
+        bool IsSupportedMediaExtension(std::wstring ext)
+        {
+            for (auto& ch : ext) ch = static_cast<wchar_t>(towlower(ch));
+            static const wchar_t* const kExts[] = {
+                L".mkv", L".mp4", L".m4v", L".avi", L".webm", L".mov", L".wmv", L".asf",
+                L".flv", L".f4v", L".mpg", L".mpeg", L".m2v", L".ts", L".m2ts", L".mts",
+                L".vob", L".ogv", L".3gp", L".3g2",
+                L".mp3", L".flac", L".wav", L".aac", L".m4a", L".ogg", L".opus", L".wma",
+                L".ac3", L".dts", L".mka",
+                L".m3u", L".m3u8", L".pls", L".xspf", L".mpcpl"
+            };
+            for (auto const* k : kExts)
+            {
+                if (ext == k) return true;
+            }
+            return false;
+        }
+
+        std::wstring FindRealPythonExe()
+        {
+            auto isStoreStub = [](std::wstring const& p) {
+                std::wstring lower = p;
+                for (auto& ch : lower) ch = static_cast<wchar_t>(towlower(ch));
+                return lower.find(L"\\microsoft\\windowsapps\\") != std::wstring::npos;
+            };
+            wchar_t found[MAX_PATH * 2]{};
+            if (SearchPathW(nullptr, L"python.exe", nullptr, static_cast<DWORD>(_countof(found)), found, nullptr) > 0)
+            {
+                std::wstring cand(found);
+                if (!isStoreStub(cand)) return cand;
+            }
+            // Probe common per-user and system Python installs if PATH hits the Store stub
+            wchar_t localApp[MAX_PATH]{};
+            if (GetEnvironmentVariableW(L"LOCALAPPDATA", localApp, MAX_PATH) > 0)
+            {
+                std::error_code ec;
+                std::filesystem::path pyRoot = std::filesystem::path(localApp) / L"Programs" / L"Python";
+                if (std::filesystem::is_directory(pyRoot, ec))
+                {
+                    std::wstring best;
+                    for (auto const& e : std::filesystem::directory_iterator(pyRoot, ec))
+                    {
+                        auto exe = e.path() / L"python.exe";
+                        if (std::filesystem::is_regular_file(exe, ec))
+                        {
+                            std::wstring w = exe.wstring();
+                            if (w > best) best = w;
+                        }
+                    }
+                    if (!best.empty()) return best;
+                }
+            }
+            if (SearchPathW(nullptr, L"py.exe", nullptr, static_cast<DWORD>(_countof(found)), found, nullptr) > 0)
+            {
+                std::wstring cand(found);
+                if (!isStoreStub(cand)) return cand;
+            }
+            return L"python";
+        }
+
         UINT s_taskbarCreatedMsg = 0;
 
         LRESULT CALLBACK ThumbBarSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR dwRefData)
@@ -210,6 +270,51 @@ namespace winrt::MpcWin11::implementation
         ApplySettings(true);
         PrepareWindowEntrance();
 
+        // Sync playlist drag-and-drop reorders back into PlaylistManager
+        PlaylistListView().DragItemsCompleted([weak](ListViewBase const&, DragItemsCompletedEventArgs const&)
+        {
+            auto strong = weak.get();
+            if (!strong) return;
+            auto items = strong->PlaylistListView().Items();
+            std::vector<size_t> newOrder;
+            newOrder.reserve(items.Size());
+            for (uint32_t i = 0; i < items.Size(); ++i)
+            {
+                if (auto lvi = items.GetAt(i).try_as<ListViewItem>())
+                {
+                    if (auto tag = lvi.Tag())
+                    {
+                        newOrder.push_back(static_cast<size_t>(unbox_value<uint64_t>(tag)));
+                    }
+                }
+            }
+            if (newOrder.size() == strong->m_playlistManager.Count())
+            {
+                strong->m_playlistManager.ApplyPermutation(newOrder);
+            }
+        });
+
+        // Live Windows theme/accent change tracking when ThemeMode == System (0)
+        try
+        {
+            m_uiSettings = winrt::Windows::UI::ViewManagement::UISettings{};
+            m_colorValuesChangedToken = m_uiSettings.ColorValuesChanged([weak, dispatcher](auto const&, auto const&)
+            {
+                if (!dispatcher) return;
+                dispatcher.TryEnqueue([weak]()
+                {
+                    auto strong = weak.get();
+                    if (!strong || strong->m_isClosing) return;
+                    if (strong->m_settingsStore.Data().ThemeMode == 0)
+                    {
+                        strong->RootGrid().RequestedTheme(ElementTheme::Default);
+                        strong->ApplyTitleBarThemeColors(0);
+                    }
+                });
+            });
+        }
+        catch (...) {}
+
         UINT32 pkgLen = 0;
         const bool isPackagedMsix = (GetCurrentPackageFullName(&pkgLen, nullptr) == ERROR_INSUFFICIENT_BUFFER);
         if (!isPackagedMsix &&
@@ -224,6 +329,11 @@ namespace winrt::MpcWin11::implementation
 
     MainWindow::~MainWindow()
     {
+        if (m_uiSettings && m_colorValuesChangedToken.value != 0)
+        {
+            try { m_uiSettings.ColorValuesChanged(m_colorValuesChangedToken); } catch (...) {}
+            m_colorValuesChangedToken = {};
+        }
         if (m_subclassedHwnd)
         {
             RemovePropW(m_subclassedHwnd, L"MpcWin11_MainHwnd");
@@ -2054,6 +2164,11 @@ namespace winrt::MpcWin11::implementation
         {
             m_statsTimer.Stop();
         }
+        if (m_uiSettings && m_colorValuesChangedToken.value != 0)
+        {
+            try { m_uiSettings.ColorValuesChanged(m_colorValuesChangedToken); } catch (...) {}
+            m_colorValuesChangedToken = {};
+        }
         // Terminate any active AI pipeline child tree (python + ffmpeg + llama-server).
         // Prefer the Job Object (OS-verified membership, no PID reuse risk); fall back to
         // the duplicated process handle, and only then to taskkill by PID.
@@ -2114,9 +2229,13 @@ namespace winrt::MpcWin11::implementation
     {
         auto items = PlaylistListView().Items();
         items.Clear();
-        for (auto const& entry : m_playlistManager.Items())
+        const auto& entries = m_playlistManager.Items();
+        for (size_t i = 0; i < entries.size(); ++i)
         {
-            items.Append(box_value(hstring{ entry.DisplayTitle }));
+            ListViewItem lvi;
+            lvi.Content(box_value(hstring{ entries[i].DisplayTitle }));
+            lvi.Tag(box_value(static_cast<uint64_t>(i)));
+            items.Append(lvi);
         }
 
         if (auto current = m_playlistManager.CurrentIndex())
@@ -3466,10 +3585,19 @@ namespace winrt::MpcWin11::implementation
 
         // Live CommandDispatcher routing (honors user HotkeyOverrides from Settings -> Input)
         std::wstring combo = FormatKeyCombo(e.Key(), ctrl, shift, alt);
-        if (!combo.empty() && m_commandDispatcher.ExecuteByHotkey(combo))
+        if (!combo.empty())
         {
-            e.Handled(true);
-            return;
+            if (m_commandDispatcher.ExecuteByHotkey(combo))
+            {
+                e.Handled(true);
+                return;
+            }
+            // Do not fall through into legacy hardcoded switch when a CommandDispatcher default was cleared/remapped.
+            if (m_commandDispatcher.IsDefaultHotkey(combo))
+            {
+                e.Handled(true);
+                return;
+            }
         }
 
         switch (e.Key())
@@ -3913,14 +4041,16 @@ namespace winrt::MpcWin11::implementation
         }
         picker.ViewMode(PickerViewMode::List);
         picker.SuggestedStartLocation(PickerLocationId::VideosLibrary);
-        picker.FileTypeFilter().Append(L".mkv");
-        picker.FileTypeFilter().Append(L".mp4");
-        picker.FileTypeFilter().Append(L".avi");
-        picker.FileTypeFilter().Append(L".webm");
-        picker.FileTypeFilter().Append(L".mov");
-        picker.FileTypeFilter().Append(L".mp3");
-        picker.FileTypeFilter().Append(L".flac");
-        picker.FileTypeFilter().Append(L"*");
+        for (auto const* ext : {
+            L".mkv", L".mp4", L".m4v", L".avi", L".webm", L".mov", L".wmv", L".asf",
+            L".flv", L".f4v", L".mpg", L".mpeg", L".m2v", L".ts", L".m2ts", L".mts",
+            L".vob", L".ogv", L".3gp", L".3g2",
+            L".mp3", L".flac", L".wav", L".aac", L".m4a", L".ogg", L".opus", L".wma",
+            L".ac3", L".dts", L".mka",
+            L".m3u", L".m3u8", L".pls", L".xspf", L".mpcpl", L"*" })
+        {
+            picker.FileTypeFilter().Append(ext);
+        }
 
         auto op = picker.PickSingleFileAsync();
         auto weak = get_weak();
@@ -4018,7 +4148,7 @@ namespace winrt::MpcWin11::implementation
                                 continue;
                             }
                             auto ext = entry.path().extension().wstring();
-                            if (ext == L".mkv" || ext == L".mp4" || ext == L".avi" || ext == L".webm" || ext == L".mov" || ext == L".mp3" || ext == L".flac")
+                            if (IsSupportedMediaExtension(ext))
                             {
                                 strong->m_playlistManager.Add(entry.path().wstring());
                             }
@@ -4760,7 +4890,11 @@ namespace winrt::MpcWin11::implementation
         std::error_code cacheEc;
         std::filesystem::create_directories(cacheDir, cacheEc);
 
-        std::wstring cmd = L"python -X utf8 -u " + quoteArg(scriptPath.wstring()) + L" --input " + quoteArg(m_currentMediaPath);
+        std::wstring pythonExe = FindRealPythonExe();
+        std::wstring pyArgs = (pythonExe.size() >= 6 && _wcsicmp(pythonExe.c_str() + pythonExe.size() - 6, L"py.exe") == 0)
+            ? L" -3 -X utf8 -u "
+            : L" -X utf8 -u ";
+        std::wstring cmd = quoteArg(pythonExe) + pyArgs + quoteArg(scriptPath.wstring()) + L" --input " + quoteArg(m_currentMediaPath);
         cmd += L" --cache-dir " + quoteArg(cacheDir.wstring());
         if (saveBeside) cmd += L" --save-beside";
         cmd += L" --start-sec " + std::to_wstring(static_cast<int64_t>(m_lastPositionSeconds > 1.0 ? m_lastPositionSeconds : 0.0));
@@ -5948,9 +6082,9 @@ namespace winrt::MpcWin11::implementation
         const std::wstring legalNotice =
             L"Copyright (C) 2026 msmr14\n"
             L"Licensed under GNU GPL v3.0 (NO WARRANTY; see LICENSE & THIRD_PARTY_NOTICES.txt).\n"
-            L"Corresponding Source: https://github.com/msmr14/mpc-win11/releases/tag/v" +
+            L"Corresponding Source: https://github.com/msmr14/lightgate-player/releases/tag/v" +
             std::wstring(::MpcWin11::Core::kAppVersion) +
-            L"\nPrivacy Policy: https://raw.githubusercontent.com/msmr14/mpc-win11/main/PRIVACY.md\n\n";
+            L"\nPrivacy Policy: https://raw.githubusercontent.com/msmr14/lightgate-player/main/PRIVACY.md\n\n";
         TextBlock details;
         details.Text(hstring{
             legalNotice +

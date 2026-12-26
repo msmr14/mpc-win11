@@ -1,10 +1,10 @@
 <div align="center">
-  <img src="Assets/app.png" width="84" height="84" alt="MPC-HC Win11" />
-  <h1>MPC-HC Win11</h1>
-  <p>Classic MPC-HC, rebuilt for Windows 11.</p>
+  <img src="Assets/app.png" width="84" height="84" alt="Lightgate Player" />
+  <h1>Lightgate Player</h1>
+  <p>Classic MPC-HC, rebuilt for Windows 11. <sub>(Formerly MPC-HC Win11)</sub></p>
   <p>
-    <a href="https://github.com/msmr14/mpc-win11/releases/latest"><img src="https://img.shields.io/github/v/release/msmr14/mpc-win11?style=flat-square&color=0078D4&label=release" alt="Release" /></a>
-    <a href="https://github.com/msmr14/mpc-win11/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/msmr14/mpc-win11/build.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
+    <a href="https://github.com/msmr14/lightgate-player/releases/latest"><img src="https://img.shields.io/github/v/release/msmr14/lightgate-player?style=flat-square&color=0078D4&label=release" alt="Release" /></a>
+    <a href="https://github.com/msmr14/lightgate-player/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/msmr14/lightgate-player/build.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
     <img src="https://img.shields.io/badge/Windows%2011-x64-0078D4?style=flat-square" alt="Windows 11 x64" />
     <img src="https://img.shields.io/badge/ARM64-native-0078D4?style=flat-square&logo=arm&logoColor=white" alt="Windows on ARM64 native" />
     <img src="https://img.shields.io/badge/C%2B%2B20-WinUI%203-5C2D91?style=flat-square&logo=cplusplus&logoColor=white" alt="C++20 WinUI 3" />
@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/badge/local%20AI-no%20API%20keys-6E40C9?style=flat-square" alt="Local AI without API keys" />
     <img src="https://img.shields.io/badge/telemetry-none-2EA44F?style=flat-square" alt="No telemetry" />
     <img src="https://img.shields.io/badge/ads-none-2EA44F?style=flat-square" alt="No ads" />
-    <a href="https://github.com/msmr14/mpc-win11/attestations"><img src="https://img.shields.io/badge/SLSA-attested-2EA44F?style=flat-square&logo=github&logoColor=white" alt="SLSA build provenance attested" /></a>
+    <a href="https://github.com/msmr14/lightgate-player/attestations"><img src="https://img.shields.io/badge/SLSA-attested-2EA44F?style=flat-square&logo=github&logoColor=white" alt="SLSA build provenance attested" /></a>
     <img src="https://img.shields.io/badge/languages-8-0078D4?style=flat-square" alt="8 languages" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-444?style=flat-square" alt="GPL-3.0" /></a>
   </p>
@@ -119,7 +119,7 @@ Press `O` to open **General**, **Appearance**, **Playback**, **Video**, **Audio*
 
 ## Install
 
-1. Download from [Releases](https://github.com/msmr14/mpc-win11/releases/latest):
+1. Download from [Releases](https://github.com/msmr14/lightgate-player/releases/latest):
    - **Installer:** `MpcWin11-v*-Setup-x64.exe` or `MpcWin11-v*-Setup-arm64.exe` (per-user by default)
    - **Portable:** `MpcWin11-v*-win-x64.zip` or `MpcWin11-v*-win-arm64.zip` (extract to any folder and run `MpcWin11.exe`)
 2. Run `MpcWin11.exe`.
@@ -152,8 +152,8 @@ Press `O` to open **General**, **Appearance**, **Playback**, **Video**, **Audio*
 Requires Windows 11 (x64 or ARM64), Visual Studio 2022 Build Tools (`VCTools`), Windows 11 SDK `10.0.26100.0`, and 7-Zip.
 
 ```powershell
-git clone https://github.com/msmr14/mpc-win11.git
-cd mpc-win11
+git clone https://github.com/msmr14/lightgate-player.git
+cd lightgate-player
 powershell -ExecutionPolicy Bypass -File .\scripts\fetch-libmpv.ps1 -Arch x64 # or -Arch arm64
 msbuild .\MpcWin11.sln -t:Restore -p:Configuration=Release -p:Platform=x64 # or ARM64
 msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_LIBMPV=1 /m
@@ -178,7 +178,7 @@ msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_L
 <summary><b>Privacy, signing, security, and license</b></summary>
 
 - **Telemetry:** none. No analytics, crash uploads, or filenames leave your PC.
-- **Updates (optional):** once per UTC day (plus manual checks) when enabled (`Options -> General`), sends HTTPS GET requests to `api.github.com` for `mpc-win11`, `libmpv`, and `clsid2/mpc-hc`; downloaded update archives are verified with BCrypt SHA256.
+- **Updates (optional):** once per UTC day (plus manual checks) when enabled (`Options -> General`), sends HTTPS GET requests to `api.github.com` for `lightgate-player`, `libmpv`, and `clsid2/mpc-hc`; downloaded update archives are verified with BCrypt SHA256.
 - **Local AI (opt-in):** network requests occur only when running setup/generation via `scripts/ai_pipeline.py`. Model and `llama.cpp` downloads are HTTPS-only and SHA256-verified; `--setup-only` installs Python packages via `pip` without hash pinning.
 - **yt-dlp streaming (opt-in):** disabled by default (`Options -> Advanced`); makes network requests only when enabled for stream URLs.
 - **Security:** explicit `CFG`, `CETCompat`, and `/sdl` flags in `MpcWin11.vcxproj`, plus MSVC x64 Release defaults (`ASLR`, `DEP`, `/GS`). Report vulnerabilities privately via [SECURITY.md](SECURITY.md).

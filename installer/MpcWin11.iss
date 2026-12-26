@@ -3,21 +3,21 @@
 ; clean Open With registration, and complete registry rollback on uninstall.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.9"
+  #define MyAppVersion "1.1.0"
 #endif
 #ifndef MyAppArch
   #define MyAppArch "x64"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\build\x64\Release-v26"
+  #define SourceDir "..\build\x64\Release"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
 
-#define MyAppName "MPC-HC Win11"
+#define MyAppName "Lightgate Player"
 #define MyAppPublisher "msmr14"
-#define MyAppURL "https://github.com/msmr14/mpc-win11"
+#define MyAppURL "https://github.com/msmr14/lightgate-player"
 #define MyAppExeName "MpcWin11.exe"
 
 [Setup]

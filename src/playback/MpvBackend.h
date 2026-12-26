@@ -108,6 +108,8 @@ namespace MpcWin11::Playback
         int32_t m_vsrScaleMode = 0; // 0=Auto, 1=1.5x, 2=2.0x
         bool m_trueHdrEnabled = false;
         bool m_hasNvidiaGpu = false;
+        std::atomic<int32_t> m_deviceRecoveryAttempts{ 0 };
+        std::atomic<uint64_t> m_lastDeviceRecoveryMs{ 0 };
         bool m_screenshotIncludeSubs = true;
         bool m_dualSubEnabled = false;
         bool m_secondarySubManuallyChosen = false;

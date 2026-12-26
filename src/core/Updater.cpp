@@ -321,7 +321,7 @@ namespace MpcWin11::Core
     {
         UpdateCheckResult res{};
 
-        // 1. Self-update (msmr14/mpc-win11)
+        // 1. Self-update (msmr14/lightgate-player)
         res.App = FetchLatestRelease(kAppRepo, [](std::wstring const& name)
         {
             auto l = ToLower(name);
@@ -395,7 +395,7 @@ namespace MpcWin11::Core
         std::filesystem::create_directories(dst.parent_path(), ec);
         std::filesystem::path partPath = dst.wstring() + L".part";
 
-        HINTERNET hSession = WinHttpOpen(L"mpc-win11-updater/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+        HINTERNET hSession = WinHttpOpen(L"LightgatePlayer-updater/1.1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
         if (!hSession) { outError = L"WinHttpOpen failed"; return false; }
         WinHttpSetTimeouts(hSession, 10000, 10000, 15000, 60000);

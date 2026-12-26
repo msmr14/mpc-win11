@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-26  
 **Controller / Developer:** msmr14 (`steaveramires@gmail.com`)  
-**Source code:** https://github.com/msmr14/mpc-win11
+**Source code:** https://github.com/msmr14/lightgate-player
 
 ## 1. Summary
 
@@ -32,4 +32,4 @@ Lightgate Player does **not** sell, rent, or transmit your personal information,
 
 ## 5. Your Rights, Data Removal & Contact
 
-To remove all local data, uninstall the app and delete its local data folder (`%LOCALAPPDATA%\MpcWin11\` or the MSIX package folder). For privacy inquiries or rights requests (GDPR / CCPA / applicable local law), contact `steaveramires@gmail.com` or open an issue at https://github.com/msmr14/mpc-win11/issues.
+To remove all local data, uninstall the app and delete its local data folder (`%LOCALAPPDATA%\MpcWin11\` or the MSIX package folder). For privacy inquiries or rights requests (GDPR / CCPA / applicable local law), contact `steaveramires@gmail.com` or open an issue at https://github.com/msmr14/lightgate-player/issues.

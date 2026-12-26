@@ -1,7 +1,17 @@
 # Changelog
 
-All notable changes to MPC-HC Win11 (`msmr14/mpc-win11`) are documented in this file.
+All notable changes to Lightgate Player (`msmr14/lightgate-player`, formerly `mpc-win11`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [v1.1.0] - 2026-12-26
+
+### Fixed
+- **Hotkey overrides (`src/core/CommandDispatcher.*`, `src/ui/MainWindow.xaml.cpp`)**: clearing or remapping a `CommandDispatcher` hotkey in Options now blocks fallthrough into the legacy hardcoded `switch` in `RootGrid_KeyDown`.
+- **Playlist drag-reorder & formats (`src/core/PlaylistManager.*`, `src/ui/MainWindow.xaml.cpp`)**: wired `PlaylistListView.DragItemsCompleted` to `PlaylistManager::ApplyPermutation`, added `.pls` and `.xspf` parsers, UTF-16 LE/BE + BOM + Windows-1251/ACP fallback, relative path resolution, and shuffle history for `Previous()`. Expanded `OpenFile_Click` and `OpenFolder_Click` to all 36 supported video/audio/playlist extensions with case-insensitive matching.
+- **GPU recovery & live theme tracking (`src/playback/MpvBackend.*`, `src/ui/MainWindow.xaml.*`)**: added `DXGI_ERROR_DEVICE_REMOVED`/`DEVICE_RESET`/TDR auto-recovery (rate-limited fallback `d3d11va` -> `d3d11va-copy` -> `no` with `@vsr` cleanup), excluded legacy non-RTX GPUs (GTX 10xx/16xx/MX/Quadro P/M/K) from default VSR detection, and subscribed `UISettings::ColorValuesChanged` for live System theme updates.
+- **Crash-safe minidumps (`src/core/Logger.cpp`)**: removed `std::mutex` lock and heap allocations inside SEH `WriteCrashMinidump()` using a lock-free static path buffer.
+- **AI pipeline supply chain & ARM64 (`scripts/ai_pipeline.py`, `scripts/requirements-ai-*.txt`)**: replaced `nvidia-cudnn-cu12` with `nvidia-cudnn-cu13==9.29.0.40` matching `onnxruntime-gpu==1.32.0` (CUDA 13.5), enforced `pip install --require-hashes --no-deps` using SHA256-pinned requirements files, added native Windows ARM64 pinned `llama.cpp` `b13335` archives (`cpu`/`vulkan`/`cuda`/`cudart`), skipped x64 CUDA ASR downloads on ARM64, and avoided the Microsoft Store `python.exe` stub when launching from `MainWindow`.
+- **Repository & packaging hygiene**: renamed repository to `msmr14/lightgate-player`, aligned `Directory.Build.props` `WindowsTargetPlatformMinVersion` to `10.0.19041.0`, removed stale `Release-v26` default paths, and mirrored `shinchiro/mpv-winbuild-cmake` `20261210` build definitions under release tag `libmpv-source-20261210` (GPL-3.0 Sec. 6(d)).
 
 ## [v1.0.9] - 2026-12-26
 
