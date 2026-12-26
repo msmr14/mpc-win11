@@ -1,8 +1,8 @@
-# Created with Antigravity for MPC-HC Win11 v1.0.7
+# Created with Antigravity for MPC-HC Win11 v1.0.8
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 
 PackageIdentifier: msmr14.MpcWin11
-PackageVersion: 1.0.7
+PackageVersion: 1.0.8
 PackageLocale: en-US
 Publisher: msmr14
 PublisherUrl: https://github.com/msmr14
@@ -24,6 +24,6 @@ Tags:
   - hdr
   - vsr
   - subtitles
-ReleaseNotesUrl: https://github.com/msmr14/mpc-win11/releases/tag/v1.0.7
+ReleaseNotesUrl: https://github.com/msmr14/mpc-win11/releases/tag/v1.0.8
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
