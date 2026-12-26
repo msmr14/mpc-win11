@@ -3,7 +3,7 @@
 ; clean Open With registration, and complete registry rollback on uninstall.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.7"
+  #define MyAppVersion "1.0.8"
 #endif
 #ifndef MyAppArch
   #define MyAppArch "x64"

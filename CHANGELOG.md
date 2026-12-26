@@ -3,6 +3,19 @@
 All notable changes to MPC-HC Win11 (`msmr14/mpc-win11`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.8] - 2026-12-26
+
+### Added
+- **Native Windows 11 ARM64 support** (`Release|ARM64`, built and headless smoke-tested on native `windows-11-arm` CI hardware):
+  - Releases now include both `x64` and `arm64` portable ZIP archives and Inno Setup installers (`MpcWin11-v1.0.8-win-arm64.zip`, `MpcWin11-v1.0.8-Setup-arm64.exe`).
+  - `scripts/fetch-libmpv.ps1 -Arch arm64` fetches the pinned `mpv-dev-aarch64-20261210-git-afd386480c.7z` archive with SHA256 verification, PE machine header check (`0xAA64`), and `/machine:ARM64` import library generation.
+  - `src/core/Updater.cpp` selects architecture-matched `win-arm64` app updates and `mpv-dev-aarch64-` `libmpv` updates under `_M_ARM64`.
+  - `MpcWin11.sln`, `MpcWin11.vcxproj`, `installer/MpcWin11.iss`, and `.github/workflows/build.yml` all support dual-architecture builds with app-local VC++ 2022 CRT bundling and SLSA provenance.
+  - *Note:* NVIDIA RTX VSR/HDR are skipped automatically on non-NVIDIA GPUs; local AI runs on CPU (`sherpa-onnx` INT8). Hardware `d3d11va` testing on Snapdragon X devices is welcome via GitHub Issues.
+
+### Changed
+- Updated `README.md` badges (`Windows 11 x64 | ARM64`, live CI build status, downloads, RTX VSR/HDR, telemetry/ads none, 8 languages) and Install/Build instructions for both architectures.
+
 ## [v1.0.7] - 2026-12-26
 
 ### Added

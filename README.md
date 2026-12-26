@@ -6,7 +6,7 @@
     <a href="https://github.com/msmr14/mpc-win11/releases/latest"><img src="https://img.shields.io/github/v/release/msmr14/mpc-win11?style=flat-square&color=0078D4&label=release" alt="Release" /></a>
     <a href="https://github.com/msmr14/mpc-win11/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/msmr14/mpc-win11/build.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
     <a href="https://github.com/msmr14/mpc-win11/releases"><img src="https://img.shields.io/github/downloads/msmr14/mpc-win11/total?style=flat-square&color=0078D4&label=downloads" alt="Downloads" /></a>
-    <img src="https://img.shields.io/badge/Windows%2011-x64-0078D4?style=flat-square" alt="Windows 11 x64" />
+    <img src="https://img.shields.io/badge/Windows%2011-x64%20%7C%20ARM64-0078D4?style=flat-square" alt="Windows 11 x64 and ARM64" />
     <img src="https://img.shields.io/badge/C%2B%2B20-WinUI%203-5C2D91?style=flat-square&logo=cplusplus&logoColor=white" alt="C++20 WinUI 3" />
     <br />
     <img src="https://img.shields.io/badge/libmpv-libplacebo-2EA44F?style=flat-square" alt="libmpv libplacebo" />
@@ -118,10 +118,11 @@ Press `O` to open **General**, **Appearance**, **Playback**, **Video**, **Audio*
 ## Install
 
 1. Download from [Releases](https://github.com/msmr14/mpc-win11/releases/latest):
-   - **Installer:** `MpcWin11-v*-Setup-x64.exe` (per-user by default)
-   - **Portable:** `MpcWin11-v*-win-x64.zip` (extract to any folder and run `MpcWin11.exe`)
+   - **Installer:** `MpcWin11-v*-Setup-x64.exe` or `MpcWin11-v*-Setup-arm64.exe` (per-user by default)
+   - **Portable:** `MpcWin11-v*-win-x64.zip` or `MpcWin11-v*-win-arm64.zip` (extract to any folder and run `MpcWin11.exe`)
 2. Run `MpcWin11.exe`.
-   - Windows 11 x64 required. Windows App SDK, VC++ 2022 CRT, and generic x64 `libmpv-2.dll` (no AVX2 required) are bundled in CI releases.
+   - Windows 11 x64 or ARM64 (Snapdragon X / Copilot+ PC). Windows App SDK, VC++ 2022 CRT, and architecture-matched `libmpv-2.dll` (generic x64 without AVX2, or native ARM64) are bundled in CI releases.
+   - *ARM64 note:* built and headless smoke-tested on native `windows-11-arm` CI runners. Hardware `d3d11va` playback on Snapdragon X devices is still pending community confirmation; NVIDIA RTX VSR/HDR are skipped automatically on non-NVIDIA GPUs, and local AI runs on CPU (`sherpa-onnx` INT8).
    - Current releases are unsigned; if Windows SmartScreen appears, verify the SHA256 against the release `.sha256` file, then select **More info -> Run anyway**.
 3. *(Optional)* Register in **Open with** (no admin required) via `Options -> General` (22 video, audio, and playlist extensions by default), or via CLI (18 video/audio extensions; add `-IncludePlaylists` or `-IncludeSubtitles` as needed):
    ```powershell
@@ -146,13 +147,13 @@ Press `O` to open **General**, **Appearance**, **Playback**, **Video**, **Audio*
 
 ## Build
 
-Requires Windows 11 x64, Visual Studio 2022 Build Tools (`VCTools`), Windows 11 SDK `10.0.26100.0`, and 7-Zip.
+Requires Windows 11 (x64 or ARM64), Visual Studio 2022 Build Tools (`VCTools`), Windows 11 SDK `10.0.26100.0`, and 7-Zip.
 
 ```powershell
 git clone https://github.com/msmr14/mpc-win11.git
 cd mpc-win11
-powershell -ExecutionPolicy Bypass -File .\scripts\fetch-libmpv.ps1
-msbuild .\MpcWin11.sln -t:Restore -p:Configuration=Release -p:Platform=x64
+powershell -ExecutionPolicy Bypass -File .\scripts\fetch-libmpv.ps1 -Arch x64 # or -Arch arm64
+msbuild .\MpcWin11.sln -t:Restore -p:Configuration=Release -p:Platform=x64 # or ARM64
 msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_LIBMPV=1 /m
 ```
 
