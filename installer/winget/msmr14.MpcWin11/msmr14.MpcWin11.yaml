@@ -1,8 +1,8 @@
-# Created with Antigravity for MPC-HC Win11 v1.0.6
+# Created with Antigravity for MPC-HC Win11 v1.0.7
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.6.0.schema.json
 
 PackageIdentifier: msmr14.MpcWin11
-PackageVersion: 1.0.6
+PackageVersion: 1.0.7
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.6.0
