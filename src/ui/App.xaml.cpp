@@ -49,7 +49,7 @@ namespace winrt::MpcWin11::implementation
         {
             ::MpcWin11::Config::SettingsStore initStore;
             ::MpcWin11::Core::Logger::Initialize(initStore.GetDataDirectory());
-            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Info, "App", L"Starting MPC-HC Win11");
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Info, "App", L"Starting Lightgate Player");
         }
         catch (...) {}
 

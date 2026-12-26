@@ -7,7 +7,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <iomanip>
+#include <locale>
 #include <sstream>
+#include <vector>
 
 #ifdef MPC_HAS_LIBMPV
 #include <d3d11.h>
@@ -145,17 +149,29 @@ namespace MpcWin11::Playback
             }
         }
 
-        char spec[224] = {};
+        auto fmtFixed = [](double val, int prec) -> std::string
+        {
+            std::ostringstream oss;
+            oss.imbue(std::locale::classic());
+            oss << std::fixed << std::setprecision(prec) << val;
+            return oss.str();
+        };
+        std::string spec;
         if (m_trueHdrEnabled)
         {
-            std::snprintf(spec, sizeof(spec), "@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:nvidia-true-hdr=yes", scale);
+            spec = "@vsr:d3d11vpp=scale=" + fmtFixed(scale, 2) + ":scaling-mode=nvidia:nvidia-true-hdr=yes:format=bgra";
         }
         else
         {
-            std::snprintf(spec, sizeof(spec), "@vsr:d3d11vpp=scale=%.2f:scaling-mode=nvidia:format=bgra", scale);
+            spec = "@vsr:d3d11vpp=scale=" + fmtFixed(scale, 2) + ":scaling-mode=nvidia:format=bgra";
         }
-        const char* addVsr[] = { "no-osd", "vf", "add", spec, nullptr };
-        mpv_command(m_mpv, addVsr);
+        const char* addVsr[] = { "no-osd", "vf", "add", spec.c_str(), nullptr };
+        int rc = mpv_command(m_mpv, addVsr);
+        if (rc < 0)
+        {
+            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Warning, "MpvBackend",
+                std::string("Failed to enable VSR filter: ") + mpv_error_string(rc));
+        }
 #else
         (void)enabled;
 #endif
@@ -191,11 +207,13 @@ namespace MpcWin11::Playback
             return;
         }
 
-        char fpsText[32]{};
-        std::snprintf(fpsText, sizeof(fpsText), "%.3f", fps);
-        if (mpv_set_property_string(m_mpv, "display-fps-override", fpsText) < 0)
+        std::ostringstream fpsOss;
+        fpsOss.imbue(std::locale::classic());
+        fpsOss << std::fixed << std::setprecision(3) << fps;
+        const std::string fpsText = fpsOss.str();
+        if (mpv_set_property_string(m_mpv, "display-fps-override", fpsText.c_str()) < 0)
         {
-            mpv_set_property_string(m_mpv, "override-display-fps", fpsText);
+            mpv_set_property_string(m_mpv, "override-display-fps", fpsText.c_str());
         }
 #else
         (void)fps;
@@ -1651,7 +1669,9 @@ namespace MpcWin11::Playback
         int64_t mistimed = getInt("mistimed-frame-count");
         double cacheSec = getDbl("demuxer-cache-duration");
         double vBitrate = getDbl("video-bitrate") / 1000.0;
+        if (vBitrate <= 0.0) vBitrate = getDbl("packet-video-bitrate") / 1000.0;
         double aBitrate = getDbl("audio-bitrate") / 1000.0;
+        if (aBitrate <= 0.0) aBitrate = getDbl("packet-audio-bitrate") / 1000.0;
         int64_t aRate = getInt("audio-params/samplerate");
         int64_t aCh = getInt("audio-params/channel-count");
 
@@ -1660,7 +1680,63 @@ namespace MpcWin11::Playback
         std::wstring hwdec = getStr("hwdec-current");
         std::wstring pixfmt = getStr("video-out-params/hw-pixelformat");
         if (pixfmt == L"-") pixfmt = getStr("video-out-params/pixelformat");
-        std::wstring vf = getStr("vf");
+
+        // Format vf from MPV_FORMAT_NODE so libmpv's internal "%len%value" serialization never leaks into OSD.
+        bool vsrActive = false;
+        std::wstring vf;
+        mpv_node vfNode{};
+        if (mpv_get_property(m_mpv, "vf", MPV_FORMAT_NODE, &vfNode) >= 0)
+        {
+            if (vfNode.format == MPV_FORMAT_NODE_ARRAY && vfNode.u.list)
+            {
+                for (int i = 0; i < vfNode.u.list->num; ++i)
+                {
+                    const auto& item = vfNode.u.list->values[i];
+                    if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) continue;
+                    std::string fName, fLabel;
+                    bool fEnabled = true;
+                    std::vector<std::pair<std::string, std::string>> fParams;
+                    for (int j = 0; j < item.u.list->num; ++j)
+                    {
+                        const char* k = item.u.list->keys[j];
+                        const auto& v = item.u.list->values[j];
+                        if (!k) continue;
+                        if (std::strcmp(k, "name") == 0 && v.format == MPV_FORMAT_STRING && v.u.string)
+                            fName = v.u.string;
+                        else if (std::strcmp(k, "label") == 0 && v.format == MPV_FORMAT_STRING && v.u.string)
+                            fLabel = v.u.string;
+                        else if (std::strcmp(k, "enabled") == 0 && v.format == MPV_FORMAT_FLAG)
+                            fEnabled = (v.u.flag != 0);
+                        else if (std::strcmp(k, "params") == 0 && v.format == MPV_FORMAT_NODE_MAP && v.u.list)
+                        {
+                            for (int p = 0; p < v.u.list->num; ++p)
+                            {
+                                const char* pk = v.u.list->keys[p];
+                                const auto& pv = v.u.list->values[p];
+                                if (pk && pv.format == MPV_FORMAT_STRING && pv.u.string)
+                                    fParams.emplace_back(pk, pv.u.string);
+                            }
+                        }
+                    }
+                    if (!fEnabled) continue;
+                    std::string desc;
+                    if (!fLabel.empty()) desc += "@" + fLabel + ":";
+                    desc += fName;
+                    for (size_t p = 0; p < fParams.size(); ++p)
+                    {
+                        desc += (p == 0 ? "=" : ":");
+                        desc += fParams[p].first + "=" + fParams[p].second;
+                        if (fName == "d3d11vpp" && fParams[p].first == "scaling-mode" && fParams[p].second == "nvidia")
+                            vsrActive = true;
+                    }
+                    if (!vf.empty()) vf += L", ";
+                    vf += Utf8ToWide(desc);
+                }
+            }
+            mpv_free_node_contents(&vfNode);
+        }
+        if (vf.empty()) vf = L"-";
+
         std::wstring primaries = getStr("video-params/primaries");
         std::wstring gamma = getStr("video-params/gamma");
 
@@ -1670,7 +1746,7 @@ namespace MpcWin11::Playback
             _snwprintf_s(buf, _countof(buf), _TRUNCATE,
                 ::MpcWin11::Core::L10n("mw_stats_compact_fmt").c_str(),
                 inW, inH, outW, outH, pixfmt.c_str(), vFps, dFps,
-                hwdec.c_str(), (vf.find(L"nvidia") != std::wstring::npos ? ::MpcWin11::Core::L10n("mw_stats_vsr_active").c_str() : ::MpcWin11::Core::L10n("set_opt_off").c_str()),
+                hwdec.c_str(), (vsrActive ? ::MpcWin11::Core::L10n("mw_stats_vsr_active").c_str() : ::MpcWin11::Core::L10n("set_opt_off").c_str()),
                 dropVo, dropDec, avsync);
             return buf;
         }
@@ -1679,7 +1755,7 @@ namespace MpcWin11::Playback
             ::MpcWin11::Core::L10n("mw_stats_full_fmt").c_str(),
             vCodec.c_str(), inW, inH, outW, outH, pixfmt.c_str(), vBitrate,
             primaries.c_str(), gamma.c_str(), hwdec.c_str(),
-            (vf.find(L"nvidia") != std::wstring::npos ? ::MpcWin11::Core::L10n("mw_stats_active").c_str() : ::MpcWin11::Core::L10n("set_opt_off").c_str()), vf.c_str(),
+            (vsrActive ? ::MpcWin11::Core::L10n("mw_stats_active").c_str() : ::MpcWin11::Core::L10n("set_opt_off").c_str()), vf.c_str(),
             vFps, dFps, avsync,
             dropVo, dropDec, mistimed, cacheSec,
             aCodec.c_str(), aRate, aCh, aBitrate);
@@ -1700,7 +1776,6 @@ namespace MpcWin11::Playback
         mpv_get_property(m_mpv, "video-out-params/w", MPV_FORMAT_INT64, &outW);
         mpv_get_property(m_mpv, "video-out-params/h", MPV_FORMAT_INT64, &outH);
         char* hwdec = mpv_get_property_string(m_mpv, "hwdec-current");
-        char* vf = mpv_get_property_string(m_mpv, "vf");
         std::wstring summary;
         if (inW > 0 && inH > 0)
         {
@@ -1715,11 +1790,32 @@ namespace MpcWin11::Playback
             summary += ::MpcWin11::Core::L10n("mw_stats_hw_decoder") + Utf8ToWide(hwdec);
             mpv_free(hwdec);
         }
-        if (vf)
+        mpv_node vfNode{};
+        if (mpv_get_property(m_mpv, "vf", MPV_FORMAT_NODE, &vfNode) >= 0)
         {
-            std::string vfStr{ vf };
-            summary += ::MpcWin11::Core::L10n("mw_stats_video_filter") + (vfStr.empty() ? ::MpcWin11::Core::L10n("set_opt_off") : Utf8ToWide(vfStr));
-            mpv_free(vf);
+            std::wstring vfText;
+            if (vfNode.format == MPV_FORMAT_NODE_ARRAY && vfNode.u.list)
+            {
+                for (int i = 0; i < vfNode.u.list->num; ++i)
+                {
+                    const auto& item = vfNode.u.list->values[i];
+                    if (item.format != MPV_FORMAT_NODE_MAP || !item.u.list) continue;
+                    std::string fName;
+                    bool fEnabled = true;
+                    for (int j = 0; j < item.u.list->num; ++j)
+                    {
+                        const char* k = item.u.list->keys[j];
+                        const auto& v = item.u.list->values[j];
+                        if (k && std::strcmp(k, "name") == 0 && v.format == MPV_FORMAT_STRING && v.u.string) fName = v.u.string;
+                        if (k && std::strcmp(k, "enabled") == 0 && v.format == MPV_FORMAT_FLAG) fEnabled = (v.u.flag != 0);
+                    }
+                    if (!fEnabled || fName.empty()) continue;
+                    if (!vfText.empty()) vfText += L", ";
+                    vfText += Utf8ToWide(fName);
+                }
+            }
+            mpv_free_node_contents(&vfNode);
+            summary += ::MpcWin11::Core::L10n("mw_stats_video_filter") + (vfText.empty() ? ::MpcWin11::Core::L10n("set_opt_off") : vfText);
         }
         return summary;
 #else

@@ -115,7 +115,7 @@ namespace MpcWin11::Config
         int32_t ScreenshotQuality = 90;
         bool ScreenshotIncludeSubs = true;
         std::wstring ScreenshotDirectory;
-        std::wstring ScreenshotTemplate = L"MPC-HC_%Y%m%d_%H%M%S";
+        std::wstring ScreenshotTemplate = L"Lightgate_%Y%m%d_%H%M%S";
 
         // 11. Internal Filters -> General & Audio Switcher
         std::wstring DeinterlaceMode = L"auto"; // auto / no / yes

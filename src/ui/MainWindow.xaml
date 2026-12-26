@@ -210,7 +210,7 @@
         <StackPanel VerticalAlignment="Top">
             <TitleBar
                 x:Name="AppTitleBar"
-                Title="MPC-HC"
+                Title="Lightgate Player"
                 IsBackButtonVisible="False"
                 IsPaneToggleButtonVisible="False">
                 <TitleBar.OpacityTransition>
@@ -331,7 +331,7 @@
                 </MenuBarItem>
 
                 <MenuBarItem x:Name="MenuHelpBar" Title="Help">
-                    <MenuFlyoutItem x:Name="MenuAboutItem" Text="About MPC-HC Win11..." Click="About_Click">
+                    <MenuFlyoutItem x:Name="MenuAboutItem" Text="About Lightgate Player..." Click="About_Click">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE946;" />
                         </MenuFlyoutItem.Icon>

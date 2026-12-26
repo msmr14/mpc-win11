@@ -18,7 +18,7 @@
     ProcessorArchitecture="__ARCH__" />
 
   <Properties>
-    <DisplayName>MPC-HC Win11</DisplayName>
+    <DisplayName>Lightgate Player</DisplayName>
     <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -67,16 +67,28 @@
               <uap:FileType>.wmv</uap:FileType>
               <uap:FileType>.webm</uap:FileType>
               <uap:FileType>.m4v</uap:FileType>
+              <uap:FileType>.mpg</uap:FileType>
+              <uap:FileType>.mpeg</uap:FileType>
               <uap:FileType>.ts</uap:FileType>
               <uap:FileType>.m2ts</uap:FileType>
               <uap:FileType>.flv</uap:FileType>
               <uap:FileType>.flac</uap:FileType>
               <uap:FileType>.mp3</uap:FileType>
               <uap:FileType>.wav</uap:FileType>
+              <uap:FileType>.wma</uap:FileType>
               <uap:FileType>.aac</uap:FileType>
               <uap:FileType>.m4a</uap:FileType>
               <uap:FileType>.ogg</uap:FileType>
               <uap:FileType>.opus</uap:FileType>
+              <uap:FileType>.m3u</uap:FileType>
+              <uap:FileType>.m3u8</uap:FileType>
+              <uap:FileType>.pls</uap:FileType>
+              <uap:FileType>.mpcpl</uap:FileType>
+              <uap:FileType>.srt</uap:FileType>
+              <uap:FileType>.ass</uap:FileType>
+              <uap:FileType>.ssa</uap:FileType>
+              <uap:FileType>.vtt</uap:FileType>
+              <uap:FileType>.sub</uap:FileType>
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>

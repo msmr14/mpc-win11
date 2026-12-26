@@ -1,7 +1,7 @@
-MPC-HC Win11 - Third-Party Software Notices and Licenses
-========================================================
+Lightgate Player (formerly MPC-HC Win11) - Third-Party Software Notices and Licenses
+=====================================================================================
 
-This project is an independent, unofficial rewrite licensed under the
+This project is an independent, unofficial media player licensed under the
 GNU General Public License v3.0 (full verbatim text in LICENSE).
 It is not affiliated with, endorsed by, or maintained by clsid2/mpc-hc
 or the original MPC-HC project.
@@ -9,33 +9,31 @@ or the original MPC-HC project.
 Bundled Components & Corresponding Source
 -----------------------------------------
 
-1. libmpv / mpv (https://mpv.io/)
-   License: GPL-2.0-or-later / LGPL-2.1-or-later
-   Binary bundled: libmpv-2.dll (generic x86_64 without AVX2, or native ARM64)
-   Exact release pinned by scripts/fetch-libmpv.ps1:
-     Repository:   https://github.com/shinchiro/mpv-winbuild-cmake
-     Tag:          20261210
-     x64 Archive:  mpv-dev-x86_64-20261210-git-afd386480c.7z
-     x64 SHA256:   9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
+1. libmpv / mpv (https://mpv.io/) + FFmpeg + libplacebo
+   Effective binary license of shinchiro/mpv-winbuild-cmake build:
+     GPL-3.0-or-later (compiled with --enable-gpl --enable-version3; includes
+     statically linked open-source libraries such as x264, x265, libass, freetype,
+     harfbuzz, fribidi, dav1d, libopus, libvpx, lcms2, shaderc, spirv-cross,
+     libbluray, libdvdnav/libdvdread, zlib, and nvcodec headers).
+   Exact pinned release (scripts/fetch-libmpv.ps1):
+     Repository:    https://github.com/shinchiro/mpv-winbuild-cmake
+     Tag:           20261210
+     x64 Archive:   mpv-dev-x86_64-20261210-git-afd386480c.7z
+     x64 SHA256:    9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
      ARM64 Archive: mpv-dev-aarch64-20261210-git-afd386480c.7z
      ARM64 SHA256:  2d6c2be4386b90a7f93340df0382272b16769849e1002a055a85dbc7a31786d9
-   Upstream source repositories (Corresponding Source):
-     - mpv:        https://github.com/mpv-player/mpv
-     - FFmpeg:     https://git.ffmpeg.org/ffmpeg.git
-     - libplacebo: https://code.videolan.org/videolan/libplacebo
-     - Build defs: https://github.com/shinchiro/mpv-winbuild-cmake
+   Corresponding Source repositories:
+     - Build definitions & pinned commits: https://github.com/shinchiro/mpv-winbuild-cmake/tree/20261210
+     - mpv (commit afd386480c):           https://github.com/mpv-player/mpv/commit/afd386480c
+     - FFmpeg:                             https://git.ffmpeg.org/ffmpeg.git
+     - libplacebo:                         https://code.videolan.org/videolan/libplacebo
 
-2. FFmpeg (https://ffmpeg.org/)
-   License: LGPL-2.1-or-later / GPL-2.0-or-later (compiled into libmpv-2.dll)
+2. Windows App SDK / WinUI 3 (Microsoft.WindowsAppSDK 2.7.2)
+   Copyright (c) Microsoft Corporation.
+   Binary NuGet runtime redistributed under Microsoft Software License Terms
+   for Windows App SDK (open-source repo samples/components are MIT).
 
-3. libplacebo (https://code.videolan.org/videolan/libplacebo)
-   License: LGPL-2.1-or-later (compiled into libmpv-2.dll)
-
-4. Windows App SDK / WinUI 3 (https://github.com/microsoft/WindowsAppSDK)
-   Copyright (c) Microsoft Corporation. License: MIT
-   (Bundled self-contained runtime; compatible with GPL-3.0.)
-
-5. Microsoft Visual C++ 2022 Runtime (app-local x64 CRT DLLs)
+3. Microsoft Visual C++ 2022 Runtime (app-local x64 / ARM64 CRT DLLs)
    Copyright (c) Microsoft Corporation.
    Files: vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll and companion CRT DLLs
    from Visual Studio Microsoft.VC143.CRT redist directory.
@@ -43,32 +41,47 @@ Bundled Components & Corresponding Source
    GPL-3.0 software via the System Libraries exception (GPL-3.0 Section 1).
    Do not remove or alter Microsoft copyright notices inside these binaries.
 
-Optional On-Device AI Components (NOT bundled in ZIP)
------------------------------------------------------
+Optional On-Device AI Components (NOT bundled in ZIP or MSIX)
+-------------------------------------------------------------
 Downloaded strictly on demand when the user triggers AI setup/generation via
-scripts/ai_pipeline.py. Users are responsible for reviewing each component's
-license terms before use:
+scripts/ai_pipeline.py. Review each upstream license/EULA before use:
 
 - onnx-asr (https://github.com/istupakov/onnx-asr) - MIT
 - onnxruntime-gpu (https://github.com/microsoft/onnxruntime) - MIT
 - sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx) - Apache-2.0
 - Silero VAD (https://github.com/snakers4/silero-vad) - MIT
 - llama.cpp b13335 (https://github.com/ggml-org/llama.cpp/releases/tag/b13335) - MIT
-- NVIDIA Parakeet TDT 0.6B v3 ONNX
-  Card: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
-  Model license: CC-BY-4.0 (NVIDIA)
+- PROPRIETARY NVIDIA CUDA Runtime / cuBLAS (cudart-llama-bin-win-cuda-13.5-x64.zip:
+  cudart64_13.dll, cublas64_13.dll, cublasLt64_13.dll) - Proprietary NVIDIA CUDA EULA
+  (https://docs.nvidia.com/cuda/eula/index.html)
+- PROPRIETARY NVIDIA cuDNN (pip package nvidia-cudnn-cu12) - Proprietary NVIDIA Software
+  License Agreement & cuDNN Supplement
+  (https://docs.nvidia.com/deeplearning/cudnn/latest/reference/sla.html)
+- NVIDIA Parakeet TDT 0.6B v3 (ONNX / INT8 quantized derivatives)
+  Original model: NVIDIA (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+  ONNX conversions: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+  License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Modifications: converted to ONNX FP16 / INT8 formats for local CPU/GPU inference.
+  Provided "AS IS" without warranties.
 - Tencent Hy-MT2-1.8B GGUF
   Card: https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF
-  Model license: Apache-2.0
-- Tencent HY-MT1.5-1.8B GGUF
-  Card: https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF
-  Model license: Tencent Hunyuan Community License / model card terms
+  License: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0)
 - Qwen3.5-4B GGUF
   Cards: https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF
          https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
-  Model license: Apache-2.0
+  License: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0)
 
-Demo Footage & Original Assets
-------------------------------
-- Application logo/icon (Assets/app.ico, Assets/app.png): Original asset generated and owned by msmr14.
-- Sintel (c) copyright Blender Foundation | www.sintel.org (CC BY 3.0)
+Note: HY-MT1.5 (Tencent Hunyuan Community License) was removed from automatic
+fallback due to territorial restrictions (EU/UK/KR).
+
+Trademarks & Demo Footage
+-------------------------
+- Dolby, Dolby Digital, Dolby Digital Plus, and Dolby TrueHD are trademarks of Dolby Laboratories.
+- DTS and DTS-HD are trademarks of Xperi Inc.
+- NVIDIA RTX is a trademark of NVIDIA Corporation.
+- YouTube is a trademark of Google LLC.
+- Application icon (Assets/app.ico, Assets/app.png): AI-generated asset supplied by msmr14;
+  no independent copyright claim is asserted over purely AI-generated elements.
+- Sintel (c) copyright Blender Foundation | https://www.sintel.org
+  License: CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+  Modifications: cropped to 2.39:1 for auto-fit demo and shown inside player UI frames.

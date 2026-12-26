@@ -3,8 +3,10 @@
 
 #include <Windows.h>
 #include <ShlObj.h>
+#include <appmodel.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Storage.h>
 #include <algorithm>
 #include <cmath>
 #include <cwctype>
@@ -18,18 +20,29 @@ namespace MpcWin11::Config
 {
     SettingsStore::SettingsStore(bool forcePortable)
     {
-        std::wstring exeDir = GetExecutableDirectory();
-        std::wstring flagPath = exeDir + L"\\portable.flag";
-        m_portable = forcePortable || FileExists(flagPath);
-
-        if (m_portable)
+        UINT32 pkgLen = 0;
+        const bool isPackaged = (GetCurrentPackageFullName(&pkgLen, nullptr) == ERROR_INSUFFICIENT_BUFFER);
+        if (isPackaged)
         {
-            m_dataDir = exeDir;
+            m_portable = false;
+            m_dataDir = winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str();
+            CreateDirectoryW(m_dataDir.c_str(), nullptr);
         }
         else
         {
-            m_dataDir = GetLocalAppDataDirectory() + L"\\MpcWin11";
-            CreateDirectoryW(m_dataDir.c_str(), nullptr);
+            std::wstring exeDir = GetExecutableDirectory();
+            std::wstring flagPath = exeDir + L"\\portable.flag";
+            m_portable = forcePortable || FileExists(flagPath);
+
+            if (m_portable)
+            {
+                m_dataDir = exeDir;
+            }
+            else
+            {
+                m_dataDir = GetLocalAppDataDirectory() + L"\\MpcWin11";
+                CreateDirectoryW(m_dataDir.c_str(), nullptr);
+            }
         }
 
         m_settingsPath = m_dataDir + L"\\settings.json";
@@ -782,7 +795,13 @@ namespace MpcWin11::Config
         }
         if (m_positions.size() >= 200 && m_positions.find(key) == m_positions.end())
         {
-            m_positions.erase(m_positions.begin());
+            // Erase the entry with the lowest saved timestamp (simple deterministic fallback)
+            auto victim = m_positions.begin();
+            for (auto it = m_positions.begin(); it != m_positions.end(); ++it)
+            {
+                if (it->second < victim->second) victim = it;
+            }
+            m_positions.erase(victim);
         }
         m_positions[key] = seconds;
     }

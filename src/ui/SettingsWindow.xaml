@@ -19,7 +19,7 @@
             x:Name="SettingsTitleBar"
             Grid.Row="0"
             Title="Options"
-            Subtitle="MPC-HC Win11"
+            Subtitle="Lightgate Player"
             IsBackButtonVisible="False"
             IsPaneToggleButtonVisible="False" />
 

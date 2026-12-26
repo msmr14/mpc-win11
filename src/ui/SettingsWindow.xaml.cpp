@@ -17,6 +17,7 @@
 #include <winrt/Windows.Storage.h>
 #include <ShObjIdl.h>
 #include <ShlObj.h>
+#include <appmodel.h>
 #include <shellapi.h>
 #include <cmath>
 #include <thread>
@@ -1069,6 +1070,14 @@ namespace winrt::MpcWin11::implementation
 
     void SettingsWindow::RegisterOpenWithAction()
     {
+        UINT32 pkgLen = 0;
+        if (GetCurrentPackageFullName(&pkgLen, nullptr) == ERROR_INSUFFICIENT_BUFFER)
+        {
+            ShowSettingsStatus(InfoBarSeverity::Informational,
+                L"Microsoft Store package",
+                L"File type associations are managed automatically by Windows Settings -> Default apps.");
+            return;
+        }
         std::wstring exe(32768, L'\0');
         DWORD len = GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size()));
         if (len == 0)
@@ -1093,10 +1102,10 @@ namespace winrt::MpcWin11::implementation
             return rc == ERROR_SUCCESS;
         };
 
-        bool ok = writeStr(L"Software\\Classes\\MpcWin11.Media", nullptr, L"MPC-HC Win11 Media File");
+        bool ok = writeStr(L"Software\\Classes\\MpcWin11.Media", nullptr, L"Lightgate Player Media File");
         ok = ok && writeStr(L"Software\\Classes\\MpcWin11.Media\\DefaultIcon", nullptr, icon);
         ok = ok && writeStr(L"Software\\Classes\\MpcWin11.Media\\shell\\open\\command", nullptr, cmd);
-        ok = ok && writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe", L"FriendlyAppName", L"MPC-HC Win11");
+        ok = ok && writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe", L"FriendlyAppName", L"Lightgate Player");
         ok = ok && writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe\\DefaultIcon", nullptr, icon);
         ok = ok && writeStr(L"Software\\Classes\\Applications\\MpcWin11.exe\\shell\\open\\command", nullptr, cmd);
 

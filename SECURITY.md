@@ -3,42 +3,48 @@
 ## Supported Versions
 
 | Version | Supported |
-| --- | --- |
-| `v1.0.6` (latest) | Yes |
-| `< v1.0.6` | No (deleted; upgrade to latest) |
+| :--- | :--- |
+| `v1.0.9` (latest) | Yes |
+| `< v1.0.9` | No |
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in MPC-HC Win11 (`msmr14/mpc-win11`), please report it privately via **GitHub Security Advisories** (`Security` tab -> `Report a vulnerability`) instead of opening a public issue.
+Please **do not** open a public GitHub Issue for security vulnerabilities.
 
-Include:
-- Affected version (`MpcWin11.exe` FileVersion or commit SHA)
-- Minimal reproduction steps or proof-of-concept file/URL
-- Diagnostics archive (optional, from `Options -> Advanced -> Export ZIP...`, which strips `ytDlpProxy` and `ipcPipeName`)
+Use GitHub's private advisory form:
+**https://github.com/msmr14/mpc-win11/security/advisories/new**
 
-Initial acknowledgment target: within 7 days.
+Alternatively, contact the maintainer directly at `steaveramires@gmail.com`.
 
-## Security Hardening & Supply Chain
+Please include the affected version (`vX.Y.Z`), steps to reproduce, and impact. You should receive an initial response within 72 hours.
 
-- **Binary mitigations (`Release|x64`):** Control Flow Guard (`CFG`), Hardware-enforced Stack Protection (`CETCompat`), `/GS`, `/sdl`, `HighEntropyVA`, `DynamicBase`, and `NXCompat` (DEP).
-- **libmpv isolation:** `config=no`, `load-scripts=no`, and `ytdl=no` by default. `yt-dlp` is strictly opt-in with an allowlisted cookie browser list and validated proxy URLs (`http://`, `https://`, `socks5://`).
-- **IPC hardening:** `input-ipc-server` is disabled by default and confined to `\\.\pipe\` without traversal or control characters. `WM_COPYDATA` validates size, alignment, control characters, and URL scheme allowlist (`http`, `https`, `file`, `rtsp`, `rtmp`).
-- **Download integrity:** `scripts/fetch-libmpv.ps1`, `src/core/Updater.cpp`, and `scripts/ai_pipeline.py` enforce HTTPS and strict SHA256 verification before executing or extracting artifacts. `safe_extract_tar` and `safe_extract_zip` block path traversal, symlinks, hardlinks, device nodes, and zip bombs.
-- **CI supply chain:** All GitHub Actions are pinned to immutable commit SHAs and tracked weekly via Dependabot. Release artifacts carry SHA256 checksums and GitHub Build Provenance Attestations (SLSA).
-- **System binaries:** Internal calls to `tar.exe` and `taskkill.exe` resolve explicit paths under `System32` (`GetSystemDirectoryW`) to prevent PATH/CWD hijacking.
+## Security Hardening Summary
 
-## Verifying Downloads
+- **Compiler & Linker (`Release|x64` / `Release|ARM64`):** Control Flow Guard (`ControlFlowGuard=Guard`), `SDLCheck=true`, and `CETCompat=true` (x64), alongside MSVC defaults (`ASLR`, `DEP`, `/GS`).
+- **Diagnostics Sanitization:** Exported diagnostics ZIP strips `ytDlpProxy`, `ipcPipeName`, `lastOpenDirectory`, `screenshotDirectory`, `aiTranscriptDirectory`, `activeShaderPreset`, and custom filter strings, and caps copied crash dumps to 3 most recent files. Logs and minidumps may still contain local file paths; review before sharing publicly.
+- **IPC & Filter Validation:**
+  - `WM_COPYDATA` enforces UTF-16 length cap (`<= 32768`), rejects control characters `< 0x20`, and allowlists URL schemes (`http`, `https`, `file`, `rtsp`, `rtmp`).
+  - `input-ipc-server` is confined to `\\.\pipe\<name>` (rejects `..`, quotes, `;`, control characters).
+  - `CustomVideoFilter` / `CustomAudioFilter` reject quotes, `;`, and control characters.
+- **Updates & MSIX Isolation:**
+  - Microsoft Store MSIX builds disable self-update completely (`GetCurrentPackageFullName` check + `apply-update.ps1` stripped from MSIX).
+  - Portable/installer builds verify downloaded archives with BCrypt SHA256 over HTTPS (TLS 1.2/1.3, redirect downgrade blocked, GitHub host allowlist).
+- **Supply Chain & Build Integrity:**
+  - All GitHub Actions are pinned to immutable commit SHAs and monitored weekly via Dependabot.
+  - `scripts/fetch-libmpv.ps1` pins exact `x64` and `ARM64` archives with verified SHA256 checksums and PE machine checks (`0x8664` / `0xAA64`).
+  - Release packages include a per-file `manifest-sha256.json` inventory and GitHub SLSA build provenance attestation (`actions/attest-build-provenance`).
+- **System Binaries & AI Pipeline:**
+  - `taskkill.exe`, `tar.exe`, and `powershell.exe` in `Updater.cpp` resolve via `GetSystemDirectoryW`.
+  - `scripts/ai_pipeline.py` enforces `https://`-only downloads (including post-redirect checks), SHA256 checks on models and `llama.cpp`, and safe archive extraction (blocks path traversal, symlinks, device nodes, and FIFOs). Note: `--setup-only` installs Python packages via `pip` without `--require-hashes`.
 
-Verify SHA256 (PowerShell):
+## Verifying a Release
 
 ```powershell
-Get-FileHash .\MpcWin11-v1.0.6-win-x64.zip -Algorithm SHA256
+# 1. Verify archive SHA256 against the release .sha256 file
+Get-FileHash .\MpcWin11-v1.0.9-win-x64.zip -Algorithm SHA256
+
+# 2. Optional: verify GitHub SLSA build provenance (requires GitHub CLI)
+gh attestation verify .\MpcWin11-v1.0.9-win-x64.zip --repo msmr14/mpc-win11
 ```
 
-Verify GitHub Actions build provenance (GitHub CLI, for releases built with attestation):
-
-```powershell
-gh attestation verify .\MpcWin11-v1.0.6-win-x64.zip --repo msmr14/mpc-win11
-```
-
-Free Authenticode code signing has been requested from SignPath Foundation; see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+Free code signing has been requested from [SignPath.io](https://signpath.io/) (certificate by [SignPath Foundation](https://signpath.org/)). Until approved, standalone `.exe`/`.zip` releases are unsigned; Microsoft Store MSIX builds are re-signed by Microsoft.

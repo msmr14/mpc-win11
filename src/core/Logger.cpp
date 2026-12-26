@@ -3,10 +3,12 @@
 
 #include <Windows.h>
 #include <DbgHelp.h>
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <vector>
 #pragma comment(lib, "dbghelp.lib")
 
 namespace MpcWin11::Core::Logger
@@ -266,7 +268,7 @@ namespace MpcWin11::Core::Logger
             std::ofstream out(tempRoot / "system_info.txt", std::ios::binary);
             if (out.is_open())
             {
-                out << "App: MPC-HC Win11 v" << WideToUtf8(kAppVersion) << "\n";
+                out << "App: Lightgate Player v" << WideToUtf8(kAppVersion) << "\n";
                 out << "CPU Cores: " << si.dwNumberOfProcessors << "\n";
                 out << "RAM Total MB: " << (mem.ullTotalPhys / (1024ULL * 1024ULL)) << "\n";
                 out << "RAM Free MB: " << (mem.ullAvailPhys / (1024ULL * 1024ULL)) << "\n";
@@ -287,7 +289,7 @@ namespace MpcWin11::Core::Logger
         copyIfExists(std::filesystem::path(logDir) / L"mpc-win11.log.1");
         copyIfExists(std::filesystem::path(settingsPath).parent_path() / L"ai" / L"logs" / L"ai_pipeline.log");
 
-        // Copy sanitized settings.json (strip proxy URL & custom IPC pipe path)
+        // Copy sanitized settings.json (strip proxy URL, IPC pipe, and user directory/filter paths)
         if (std::filesystem::exists(settingsPath, ec))
         {
             std::ifstream in(settingsPath, std::ios::binary);
@@ -295,7 +297,14 @@ namespace MpcWin11::Core::Logger
             std::string line;
             while (std::getline(in, line))
             {
-                if (line.find("\"ytDlpProxy\"") != std::string::npos || line.find("\"ipcPipeName\"") != std::string::npos)
+                if (line.find("\"ytDlpProxy\"") != std::string::npos ||
+                    line.find("\"ipcPipeName\"") != std::string::npos ||
+                    line.find("\"lastOpenDirectory\"") != std::string::npos ||
+                    line.find("\"screenshotDirectory\"") != std::string::npos ||
+                    line.find("\"aiTranscriptDirectory\"") != std::string::npos ||
+                    line.find("\"activeShaderPreset\"") != std::string::npos ||
+                    line.find("\"customVideoFilter\"") != std::string::npos ||
+                    line.find("\"customAudioFilter\"") != std::string::npos)
                 {
                     continue;
                 }
@@ -303,16 +312,24 @@ namespace MpcWin11::Core::Logger
             }
         }
 
-        // Copy crash_*.dmp files
+        // Copy up to 3 most recent crash_*.dmp files
         if (std::filesystem::exists(logDir, ec))
         {
+            std::vector<std::filesystem::path> dumps;
             for (auto const& entry : std::filesystem::directory_iterator(logDir, ec))
             {
                 if (!entry.is_regular_file(ec)) continue;
                 if (entry.path().extension() == L".dmp")
                 {
-                    copyIfExists(entry.path());
+                    dumps.push_back(entry.path());
                 }
+            }
+            std::sort(dumps.begin(), dumps.end(), [&](auto const& a, auto const& b) {
+                return std::filesystem::last_write_time(a, ec) > std::filesystem::last_write_time(b, ec);
+            });
+            for (size_t i = 0; i < dumps.size() && i < 3; ++i)
+            {
+                copyIfExists(dumps[i]);
             }
         }
 
@@ -330,7 +347,10 @@ namespace MpcWin11::Core::Logger
         bool ok = false;
         if (started)
         {
-            WaitForSingleObject(pi.hProcess, 15000);
+            if (WaitForSingleObject(pi.hProcess, 15000) == WAIT_TIMEOUT)
+            {
+                TerminateProcess(pi.hProcess, 1);
+            }
             DWORD exitCode = 1;
             GetExitCodeProcess(pi.hProcess, &exitCode);
             CloseHandle(pi.hThread);

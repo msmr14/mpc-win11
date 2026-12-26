@@ -10,11 +10,11 @@ param(
     [string]$Arch = 'x64',
     [string]$SourceDir = '',
     [string]$OutputDir = '',
-    [string]$IdentityName = 'msmr14.MpcWin11',
-    [string]$Publisher = 'CN=00000000-0000-0000-0000-000000000000',
-    [string]$PublisherDisplayName = 'msmr14',
-    [string]$Version = '1.0.8.0',
-    [string]$DisplayName = 'MPC-HC Win11'
+    [string]$IdentityName = 'n300l.LightgatePlayer',
+    [string]$Publisher = 'CN=DE5C2C62-3601-470B-A33E-BA9F1697A08A',
+    [string]$PublisherDisplayName = 'n300l',
+    [string]$Version = '1.0.9.0',
+    [string]$DisplayName = 'Lightgate Player'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,8 +56,9 @@ try {
     Copy-Item -Path (Join-Path $srcFull '*') -Destination $stage -Recurse -Force
 
     # Remove files disallowed or unwanted in Microsoft Store MSIX packages
+    # (apply-update.ps1 violates Store Policy 10.2.2; register-open-with.ps1 conflicts with fileTypeAssociation)
     Get-ChildItem -Path $stage -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
-    Get-ChildItem -Path $stage -Recurse -File -Include '*.pdb','*.lib','*.exp','*.ilk','*.iobj','*.ipdb','*.pyc','portable.flag','settings.json','positions.json','*.dmp' |
+    Get-ChildItem -Path $stage -Recurse -File -Include '*.pdb','*.lib','*.exp','*.ilk','*.iobj','*.ipdb','*.pyc','portable.flag','settings.json','positions.json','*.dmp','apply-update.ps1','register-open-with.ps1' |
         Remove-Item -Force -ErrorAction SilentlyContinue
     Remove-Item -Path (Join-Path $stage 'logs') -Recurse -Force -ErrorAction SilentlyContinue
 

@@ -175,7 +175,7 @@ jobs:
           # Strip build artifacts and caches
           Get-ChildItem -Path $stage -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
           Get-ChildItem -Path $stage -Recurse -File -Include *.pdb,*.lib,*.exp,*.ilk,*.iobj,*.ipdb,*.pyc | Remove-Item -Force
-          Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt","CODE_SIGNING_POLICY.md","SECURITY.md" -Destination $stage -Force
+          Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt","PRIVACY.md","CODE_SIGNING_POLICY.md","SECURITY.md" -Destination $stage -Force
           Set-Content -Path "$stage/portable.flag" -Value "MPC-Win11 portable mode enabled." -Encoding ASCII
 
           # Generate per-file SHA256 manifest
@@ -232,7 +232,7 @@ jobs:
           $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe","${env:ProgramFiles}\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           if ($iscc) {
             $verNum = ($tagName -replace '^v','')
-            if ($verNum -notmatch '^\d+\.\d+\.\d+') { $verNum = "1.0.8" }
+            if ($verNum -notmatch '^\d+\.\d+\.\d+') { $verNum = "1.0.9" }
             & $iscc "/DMyAppVersion=$verNum" "/DMyAppArch=$arch" "/DSourceDir=$(Resolve-Path $stage)" "/DOutputDir=$(Resolve-Path dist)" "installer\MpcWin11.iss"
             if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           }

@@ -49,8 +49,8 @@ PARAKEET_FP16_FILES = {
 }
 
 HYMT_URLS = [
+    # Apache-2.0 only (removed HY-MT1.5 due to Tencent Hunyuan Community License EU/UK/KR exclusions)
     ("Hy-MT2-1.8B-Q4_K_M.gguf", "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf", "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699"),
-    ("HY-MT1.5-1.8B-Q4_K_M.gguf", "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/resolve/main/HY-MT1.5-1.8B-Q4_K_M.gguf", "4383ac0c3c8e476de98ff979c2a3f069f8c4fb385e7860cf2d28da896cc477c7"),
 ]
 QWEN_URLS = [
     ("Qwen3.5-4B-Q4_K_M.gguf", "https://huggingface.co/bartowski/Qwen_Qwen3.5-4B-GGUF/resolve/main/Qwen_Qwen3.5-4B-Q4_K_M.gguf", "13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983"),
@@ -295,6 +295,9 @@ def download_file(
         req = urllib.request.Request(url, headers={"User-Agent": "mpc-win11-ai/3.0"})
         try:
             with urllib.request.urlopen(req, timeout=90) as resp, open(tmp, "wb") as f:
+                final_url = str(resp.geturl() or url)
+                if not final_url.lower().startswith("https://"):
+                    raise RuntimeError(f"Blocked non-HTTPS redirect for {label}: {final_url}")
                 total = int(resp.headers.get("Content-Length", "0") or 0)
                 if max_bytes and total > max_bytes:
                     raise RuntimeError(f"Download size {total} exceeds limit {max_bytes} for {label}")
@@ -478,8 +481,9 @@ def ensure_llama_bin(ai_dir: Path, device: str, exe_name: str = "llama-server.ex
                 found.unlink(missing_ok=True)
                 sidecar.unlink(missing_ok=True)
                 break
-            sidecar.write_text(compute_sha256(found) + "\n", encoding="utf-8")
-            return found, key
+            emit("WARN", f"{key} llama-server.exe missing .sha256 sidecar; re-downloading pinned archive")
+            found.unlink(missing_ok=True)
+            break
 
     bin_dir.mkdir(parents=True, exist_ok=True)
     if key == "cuda":
@@ -619,7 +623,7 @@ class LlamaServerSession:
             "--reasoning", "off",
             "--reasoning-budget", "0",
         ]
-        if self.use_mtp and self.backend_key != "cpu":
+        if self.use_mtp and self.backend_key == "cuda":
             cmd += ["--spec-type", "draft-mtp", "--spec-draft-n-max", "5"]
         self._log_file = open(self.log_path, "w", encoding="utf-8", errors="replace")
         self._log_file.write(f"CMD: {' '.join(cmd)}\n")
@@ -736,8 +740,6 @@ def run_llama_with_fallback(ai_dir: Path, device: str, model_path: Path, fn, use
         candidates.append(("vulkan", False))
         candidates.append(("cpu", False))
 
-    if not str(url).lower().startswith("https://"):
-        raise RuntimeError(f"Blocked non-HTTPS download URL for {label}: {url}")
     last_exc = None
     for idx, (backend, mtp_flag) in enumerate(candidates):
         try:
@@ -1291,7 +1293,7 @@ def run_asr(
     start_sec: float = 0.0,
     audio_stream_idx: int = -1,
 ):
-    if device != "cpu":
+    if device == "cuda":
         try:
             fp16_dir = ensure_parakeet_fp16(ai_dir)
             return stream_fast_fp16_cuda_asr(
@@ -1358,6 +1360,7 @@ def _probe_media_duration(media_path: Path | None) -> float:
             stderr=subprocess.DEVNULL,
             text=True,
             timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).strip()
         val = float(out)
         return val if val > 0 else 0.0
@@ -1379,6 +1382,7 @@ def _extract_best_embedded_subtitles(media_path: Path | None, target_lang: str, 
             stderr=subprocess.DEVNULL,
             text=True,
             timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         data = json.loads(raw)
         streams = data.get("streams", [])
@@ -1426,6 +1430,7 @@ def _extract_best_embedded_subtitles(media_path: Path | None, target_lang: str, 
             ["ffmpeg", "-y", "-v", "error", "-i", str(media_path), "-map", f"0:{best['index']}", str(tmp_srt)],
             stderr=subprocess.DEVNULL,
             timeout=20,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         segs = parse_srt_file(tmp_srt)
         # Filter out forum/credit spam single-line promos (< 0.1s or pure URLs)
@@ -1460,7 +1465,11 @@ def _detect_black_transitions(media_path: Path | None, duration_sec: float, firs
             "-f", "null", "-",
         ]
         try:
-            res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=20, errors="replace")
+            res = subprocess.run(
+                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                text=True, timeout=20, errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
             hits = []
             for m in pat.finditer(res.stderr or ""):
                 st = ss + float(m.group(1))
@@ -1695,8 +1704,9 @@ def generate_chapters_fast(segments, target_lang: str, ai_dir: Path, model_path:
     # Pick exact black-fade outro start (longest black >= 5s in last 200s)
     detected_outro_start = 0.0
     best_outro_dur = 0.0
+    last_speech = ch_segments[-1][1] if ch_segments else 0.0
     for st, en, dur in outro_blacks:
-        if st >= max_video_sec - 200.0 and st >= ch_segments[-1][1] - 10.0 and dur >= 4.0:
+        if st >= max_video_sec - 200.0 and st >= last_speech - 10.0 and dur >= 4.0:
             if dur > best_outro_dur:
                 best_outro_dur = dur
                 detected_outro_start = st

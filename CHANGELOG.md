@@ -3,6 +3,20 @@
 All notable changes to MPC-HC Win11 (`msmr14/mpc-win11`) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.9] - 2026-12-26
+
+### Fixed
+- **Critical AI pipeline crash (`scripts/ai_pipeline.py`)**: removed stray `url`/`label` check in `run_llama_with_fallback()` that caused `NameError` on every translation, chapter, and skip run. Added regression tests (`tests/test_ai_pipeline.py`).
+- **Display Stats OSD (`src/playback/MpvBackend.cpp`)**: parsed `vf` via `MPV_FORMAT_NODE` instead of length-prefixed `mpv_get_property_string()` (fixes `%4%1.50`), added `packet-video-bitrate`/`packet-audio-bitrate` fallback for `0 kbps`, replaced substring `"nvidia"` detection with exact `d3d11vpp`/`scaling-mode=nvidia` node matching, kept `:format=bgra` with `nvidia-true-hdr=yes`, checked `mpv_command()` return code, and switched to locale-classic numeric formatting.
+- **MSIX / Microsoft Store isolation**: runtime `GetCurrentPackageFullName()` detection disables self-update checks and `StageAndLaunchUpdate()` in Store packages (Policy `10.2.2`), routes storage to `ApplicationData.LocalFolder`, disables HKCU `RegisterOpenWithAction`, strips `apply-update.ps1`/`register-open-with.ps1` from MSIX in `scripts/build-msix.ps1`, and expands `Package.appxmanifest` to all 29 supported media/playlist/subtitle extensions.
+- **Safety & core bugs**: fixed raw `[this, urlBox]` capture in `OpenUrl_Click` -> `get_weak()`, stopped `m_seekDebounceTimer` in `OnWindowClosed`, multi-select deletion in `PlaylistRemove_Click`, deterministic oldest-timestamp eviction in `SettingsStore::SetSavedPosition`, `Updater.cpp` HTTPS redirect downgrade guard + GitHub host allowlist + pinned `20261210` baseline + `System32` PowerShell resolution, and `Logger.cpp` redacted paths + 3-dump cap + `TerminateProcess` timeout on `tar.exe`.
+- **AI pipeline hardening**: stopped downloading 1.46 GB FP16 CUDA ASR model on `vulkan` mode, restricted `--spec-type draft-mtp` to `cuda`, added `CREATE_NO_WINDOW` on `ffprobe`/`ffmpeg`, enforced HTTPS after redirects in `download_file`, stopped trusting unhashed existing `llama-server.exe`, and guarded empty `ch_segments` in `generate_chapters_fast`.
+
+### Changed & Legal
+- **Rebranded visible UI & metadata to `Lightgate Player`** (`MainWindow.xaml`, `SettingsWindow.xaml`, `app.rc`, `ScreenshotTemplate`, `About` dialog, `Logger`, `SettingsWindow` Open With strings).
+- **GPL-3.0 & license compliance**: upgraded `About` dialog with copyright notice, no-warranty disclaimer, `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `PRIVACY.md`, and exact `Corresponding Source` tag URL. Removed geo-restricted `HY-MT1.5` (Tencent Hunyuan Community License) from `HYMT_URLS` fallback (Apache-2.0 `Hy-MT2-1.8B` only).
+- Updated `PRIVACY.md` (honest default auto-update disclosure, `yt-dlp` cookies, `ai_pipeline.log`, `crash_*.dmp`, third-party IP recipients, rights/contact; now bundled in CI releases), `THIRD_PARTY_NOTICES.txt` (Windows App SDK NuGet terms, `libmpv` `GPL-3.0-or-later`, proprietary NVIDIA CUDA/cuDNN EULAs, CC-BY-4.0 Parakeet + CC-BY-3.0 Sintel modifications/links, honest AI-generated icon statement), `SECURITY.md` (`v1.0.9`), and `CODE_SIGNING_POLICY.md`.
+
 ## [v1.0.8] - 2026-12-26
 
 ### Added

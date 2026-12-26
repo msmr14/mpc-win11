@@ -72,6 +72,33 @@ class TestAiPipelineHelpers(unittest.TestCase):
         self.assertEqual(chapters, [(60, "First"), (200, "Third")])
         self.assertEqual(skips, [])
 
+    def test_hymt_urls_apache2_only(self):
+        # HY-MT1.5 (Tencent Hunyuan Community License) must not be present due to EU/UK/KR restrictions.
+        names = [fname for fname, _, _ in ai.HYMT_URLS]
+        self.assertTrue(len(names) >= 1)
+        for fname in names:
+            self.assertNotIn("1.5", fname)
+
+    def test_run_llama_with_fallback_executes_without_nameerror(self):
+        # Regression test: stray url/label check previously caused NameError on every call.
+        from unittest import mock
+
+        class DummyServer:
+            def __init__(self, *args, **kwargs):
+                pass
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                pass
+
+        with mock.patch.object(ai, "ensure_llama_bin", return_value=(pathlib.Path("llama-server.exe"), "cpu")), \
+             mock.patch.object(ai, "LlamaServerSession", DummyServer):
+            out = ai.run_llama_with_fallback(
+                pathlib.Path("."), "cpu", pathlib.Path("model.gguf"),
+                lambda srv, key: f"ok:{key}", use_mtp=False
+            )
+        self.assertEqual(out, "ok:cpu")
+
 
 if __name__ == "__main__":
     unittest.main()

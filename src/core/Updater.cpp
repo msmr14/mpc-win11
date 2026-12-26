@@ -3,6 +3,7 @@
 #include "Logger.h"
 
 #include <Windows.h>
+#include <appmodel.h>
 #include <winhttp.h>
 #include <bcrypt.h>
 #include <shellapi.h>
@@ -118,17 +119,30 @@ namespace MpcWin11::Core
             return !host.empty();
         }
 
+        bool IsPackagedAppRuntime()
+        {
+            UINT32 len = 0;
+            LONG rc = GetCurrentPackageFullName(&len, nullptr);
+            return rc == ERROR_INSUFFICIENT_BUFFER;
+        }
+
+        bool IsAllowedDownloadHost(const std::wstring& host)
+        {
+            const std::wstring h = ToLower(host);
+            return h == L"github.com" || h == L"api.github.com" || h == L"objects.githubusercontent.com" || h == L"release-assets.githubusercontent.com";
+        }
+
         bool WinHttpGetString(const std::wstring& url, std::string& outBody, std::wstring& outError)
         {
             std::wstring host, path;
             INTERNET_PORT port = INTERNET_DEFAULT_HTTPS_PORT;
-            if (!ParseHttpsUrl(url, host, port, path))
+            if (!ParseHttpsUrl(url, host, port, path) || !IsAllowedDownloadHost(host))
             {
-                outError = L"Invalid HTTPS URL";
+                outError = L"Invalid or disallowed HTTPS URL";
                 return false;
             }
 
-            HINTERNET hSession = WinHttpOpen(L"mpc-win11-updater/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+            HINTERNET hSession = WinHttpOpen(L"LightgatePlayer-updater/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
             if (!hSession)
             {
@@ -136,8 +150,10 @@ namespace MpcWin11::Core
                 return false;
             }
             WinHttpSetTimeouts(hSession, 8000, 8000, 10000, 15000);
-            DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+            DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
             WinHttpSetOption(hSession, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
+            DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
+            WinHttpSetOption(hSession, WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
 
             HINTERNET hConnect = WinHttpConnect(hSession, host.c_str(), port, 0);
             HINTERNET hRequest = hConnect ? WinHttpOpenRequest(hConnect, L"GET", path.c_str(), nullptr,
@@ -334,14 +350,8 @@ namespace MpcWin11::Core
         });
         if (res.LibMpv.Valid && !res.LibMpv.AssetUrl.empty())
         {
-            if (installedLibMpvTag.empty())
-            {
-                res.LibMpv.UpdateAvailable = true;
-            }
-            else
-            {
-                res.LibMpv.UpdateAvailable = (CompareVersions(res.LibMpv.Tag, installedLibMpvTag) > 0);
-            }
+            const std::wstring effectiveTag = installedLibMpvTag.empty() ? L"20261210" : installedLibMpvTag;
+            res.LibMpv.UpdateAvailable = (CompareVersions(res.LibMpv.Tag, effectiveTag) > 0);
         }
 
         // 3. Upstream clsid2/mpc-hc tracker
@@ -523,6 +533,11 @@ namespace MpcWin11::Core
         std::wstring& outError,
         std::function<void(int32_t pct)> onProgress)
     {
+        if (IsPackagedAppRuntime())
+        {
+            outError = L"Self-update is disabled in Microsoft Store builds (updates arrive via Microsoft Store).";
+            return false;
+        }
         if (!info.Valid || info.AssetUrl.empty() || info.AssetName.empty())
         {
             outError = L"No valid release asset to download";
@@ -547,8 +562,11 @@ namespace MpcWin11::Core
             return false;
         }
 
+        std::wstring sysDir(MAX_PATH, L'\0');
+        UINT sysLen = GetSystemDirectoryW(sysDir.data(), MAX_PATH);
+        std::wstring psExe = (sysLen > 0) ? (std::wstring(sysDir.data(), sysLen) + L"\\WindowsPowerShell\\v1.0\\powershell.exe") : L"powershell.exe";
         std::wstring cmd =
-            L"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" +
+            L"\"" + psExe + L"\" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" +
             helperScript.wstring() + L"\" -PidToWait " + std::to_wstring(GetCurrentProcessId()) +
             L" -Kind \"" + kind + L"\" -Archive \"" + archivePath.wstring() +
             L"\" -TargetDir \"" + appDir.wstring() + L"\" -RelaunchExe \"" + exeBuf + L"\"";

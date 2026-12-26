@@ -16,6 +16,7 @@
 #include <winrt/Microsoft.UI.Input.InputCursor.Interop.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <ShlObj.h>
+#include <appmodel.h>
 #include <dxgi1_2.h>
 #include <powrprof.h>
 #include <algorithm>
@@ -209,7 +210,10 @@ namespace winrt::MpcWin11::implementation
         ApplySettings(true);
         PrepareWindowEntrance();
 
-        if (m_settingsStore.Data().AutoCheckUpdates &&
+        UINT32 pkgLen = 0;
+        const bool isPackagedMsix = (GetCurrentPackageFullName(&pkgLen, nullptr) == ERROR_INSUFFICIENT_BUFFER);
+        if (!isPackagedMsix &&
+            m_settingsStore.Data().AutoCheckUpdates &&
             m_settingsStore.Data().LastUpdateCheckDate != ::MpcWin11::Core::Updater::TodayIsoDate())
         {
             CheckForUpdatesAsync(false);
@@ -2033,6 +2037,10 @@ namespace winrt::MpcWin11::implementation
         if (m_positionTimer)
         {
             m_positionTimer.Stop();
+        }
+        if (m_seekDebounceTimer)
+        {
+            m_seekDebounceTimer.Stop();
         }
         if (m_autoHideTimer)
         {
@@ -3951,12 +3959,16 @@ namespace winrt::MpcWin11::implementation
         dialog.CloseButtonText(hstring{ ::MpcWin11::Core::L10n("cancel") });
         dialog.DefaultButton(ContentDialogButton::Primary);
 
-        dialog.PrimaryButtonClick([this, urlBox](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
+        auto weak = get_weak();
+        dialog.PrimaryButtonClick([weak, urlBox](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
         {
-            std::wstring url{ urlBox.Text().c_str() };
-            if (!url.empty())
+            if (auto strong = weak.get())
             {
-                OpenMediaUri(url, true);
+                std::wstring url{ urlBox.Text().c_str() };
+                if (!url.empty())
+                {
+                    strong->OpenMediaUri(url, true);
+                }
             }
         });
 
@@ -5923,7 +5935,7 @@ namespace winrt::MpcWin11::implementation
         panel.Spacing(8);
 
         TextBlock title;
-        title.Text(hstring{ std::wstring(L"MPC-HC Win11 v") + ::MpcWin11::Core::kAppVersion });
+        title.Text(hstring{ std::wstring(L"Lightgate Player v") + ::MpcWin11::Core::kAppVersion });
         if (auto obj = Application::Current().Resources().TryLookup(box_value(L"SubtitleTextBlockStyle")))
         {
             if (auto st = obj.try_as<Style>()) title.Style(st);
@@ -5933,25 +5945,38 @@ namespace winrt::MpcWin11::implementation
         std::wstring backendName = m_useNativeMediaPlayer
             ? L"Windows Media Foundation (D3D11)"
             : (m_backend ? m_backend->Name() : ::MpcWin11::Core::L10n("mw_none"));
+        const std::wstring legalNotice =
+            L"Copyright (C) 2026 msmr14\n"
+            L"Licensed under GNU GPL v3.0 (NO WARRANTY; see LICENSE & THIRD_PARTY_NOTICES.txt).\n"
+            L"Corresponding Source: https://github.com/msmr14/mpc-win11/releases/tag/v" +
+            std::wstring(::MpcWin11::Core::kAppVersion) +
+            L"\nPrivacy Policy: https://raw.githubusercontent.com/msmr14/mpc-win11/main/PRIVACY.md\n\n";
         TextBlock details;
         details.Text(hstring{
-            ::MpcWin11::Core::L10n("mw_about_details_prefix") + backendName +
+            legalNotice +
+            L"Backend: " + backendName + L"\n" +
             ::MpcWin11::Core::L10n("mw_about_config_prefix") + m_settingsStore.GetSettingsFilePath() });
         details.TextWrapping(TextWrapping::Wrap);
         details.IsTextSelectionEnabled(true);
         panel.Children().Append(details);
 
+        UINT32 pkgLen = 0;
+        const bool isPackagedMsix = (GetCurrentPackageFullName(&pkgLen, nullptr) == ERROR_INSUFFICIENT_BUFFER);
+
         ContentDialog dialog;
         dialog.XamlRoot(RootGrid().XamlRoot());
-        dialog.Title(box_value(hstring{ ::MpcWin11::Core::L10n("mw_about_dialog_title") }));
+        dialog.Title(box_value(hstring{ L"About Lightgate Player" }));
         dialog.Content(panel);
-        dialog.PrimaryButtonText(hstring{ ::MpcWin11::Core::L10n("set_upd_check_btn") });
-        dialog.CloseButtonText(hstring{ ::MpcWin11::Core::L10n("close") });
-        auto weak = get_weak();
-        dialog.PrimaryButtonClick([weak](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
+        if (!isPackagedMsix)
         {
-            if (auto strong = weak.get()) strong->CheckForUpdatesAsync(true);
-        });
+            dialog.PrimaryButtonText(hstring{ ::MpcWin11::Core::L10n("set_upd_check_btn") });
+            auto weak = get_weak();
+            dialog.PrimaryButtonClick([weak](ContentDialog const&, ContentDialogButtonClickEventArgs const&)
+            {
+                if (auto strong = weak.get()) strong->CheckForUpdatesAsync(true);
+            });
+        }
+        dialog.CloseButtonText(hstring{ ::MpcWin11::Core::L10n("close") });
         ShowContentDialogSafe(dialog);
     }
 
@@ -6043,7 +6068,7 @@ namespace winrt::MpcWin11::implementation
                     strong->NotificationInfoBar().ActionButton(btn);
                     strong->ShowInfoBar(InfoBarSeverity::Informational,
                         hstring{ ::MpcWin11::Core::L10n("set_upd_available_title") },
-                        hstring{ L"mpc-win11 " + res.App.Tag + L" (SHA256 verified)" });
+                        hstring{ L"Lightgate Player " + res.App.Tag + L" (SHA256 verified)" });
                 }
                 else if (res.LibMpv.UpdateAvailable && (autoLibMpv || manual))
                 {
@@ -6073,7 +6098,7 @@ namespace winrt::MpcWin11::implementation
                 }
                 else if (manual)
                 {
-                    std::wstring summary = L"mpc-win11 " + std::wstring(::MpcWin11::Core::kAppVersion);
+                    std::wstring summary = L"Lightgate Player " + std::wstring(::MpcWin11::Core::kAppVersion);
                     if (res.LibMpv.Valid) summary += L" | libmpv " + res.LibMpv.Tag;
                     if (res.MpcHc.Valid) summary += L" | mpc-hc " + res.MpcHc.Tag;
                     strong->NotificationInfoBar().ActionButton(nullptr);
@@ -6165,6 +6190,23 @@ namespace winrt::MpcWin11::implementation
 
     void MainWindow::PlaylistRemove_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        auto items = PlaylistListView().SelectedItems();
+        if (items && items.Size() > 1)
+        {
+            std::vector<uint32_t> indices;
+            auto all = PlaylistListView().Items();
+            for (uint32_t i = 0; i < items.Size(); ++i)
+            {
+                uint32_t idx = 0;
+                if (all.IndexOf(items.GetAt(i), idx)) indices.push_back(idx);
+            }
+            std::sort(indices.begin(), indices.end(), std::greater<uint32_t>());
+            for (uint32_t idx : indices)
+            {
+                m_playlistManager.RemoveAt(static_cast<size_t>(idx));
+            }
+            return;
+        }
         int32_t selected = PlaylistListView().SelectedIndex();
         if (selected >= 0)
         {
