@@ -3,15 +3,18 @@
   <h1>MPC-HC Win11</h1>
   <p>Classic MPC-HC, rebuilt for Windows 11.</p>
   <p>
-    <a href="https://github.com/msmr14/mpc-win11/releases/latest">
-      <img src="https://img.shields.io/github/v/release/msmr14/mpc-win11?style=flat-square&color=0078D4&label=release" alt="Release" />
-    </a>
-    <img src="https://img.shields.io/badge/Windows%2011-x64-0078D4?style=flat-square&logo=windows11&logoColor=white" alt="Windows 11 x64" />
+    <a href="https://github.com/msmr14/mpc-win11/releases/latest"><img src="https://img.shields.io/github/v/release/msmr14/mpc-win11?style=flat-square&color=0078D4&label=release" alt="Release" /></a>
+    <a href="https://github.com/msmr14/mpc-win11/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/msmr14/mpc-win11/build.yml?branch=main&style=flat-square&label=build" alt="Build" /></a>
+    <a href="https://github.com/msmr14/mpc-win11/releases"><img src="https://img.shields.io/github/downloads/msmr14/mpc-win11/total?style=flat-square&color=0078D4&label=downloads" alt="Downloads" /></a>
+    <img src="https://img.shields.io/badge/Windows%2011-x64-0078D4?style=flat-square" alt="Windows 11 x64" />
     <img src="https://img.shields.io/badge/C%2B%2B20-WinUI%203-5C2D91?style=flat-square&logo=cplusplus&logoColor=white" alt="C++20 WinUI 3" />
-    <img src="https://img.shields.io/badge/libmpv-libplacebo-2EA44F?style=flat-square" alt="libmpv" />
-    <a href="LICENSE">
-      <img src="https://img.shields.io/badge/license-GPL--3.0-444?style=flat-square" alt="GPL-3.0" />
-    </a>
+    <br />
+    <img src="https://img.shields.io/badge/libmpv-libplacebo-2EA44F?style=flat-square" alt="libmpv libplacebo" />
+    <img src="https://img.shields.io/badge/NVIDIA-RTX%20VSR%20%2B%20HDR-76B900?style=flat-square&logo=nvidia&logoColor=white" alt="NVIDIA RTX VSR and HDR" />
+    <img src="https://img.shields.io/badge/telemetry-none-2EA44F?style=flat-square" alt="No telemetry" />
+    <img src="https://img.shields.io/badge/ads-none-2EA44F?style=flat-square" alt="No ads" />
+    <img src="https://img.shields.io/badge/languages-8-0078D4?style=flat-square" alt="8 languages" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-444?style=flat-square" alt="GPL-3.0" /></a>
   </p>
   <p>
     <a href="#install">Install</a> &middot;
@@ -114,7 +117,9 @@ Press `O` to open **General**, **Appearance**, **Playback**, **Video**, **Audio*
 
 ## Install
 
-1. Download **`MpcWin11-v*-win-x64.zip`** from [Releases](https://github.com/msmr14/mpc-win11/releases/latest) and extract to any folder.
+1. Download from [Releases](https://github.com/msmr14/mpc-win11/releases/latest):
+   - **Installer:** `MpcWin11-v*-Setup-x64.exe` (per-user by default)
+   - **Portable:** `MpcWin11-v*-win-x64.zip` (extract to any folder and run `MpcWin11.exe`)
 2. Run `MpcWin11.exe`.
    - Windows 11 x64 required. Windows App SDK, VC++ 2022 CRT, and generic x64 `libmpv-2.dll` (no AVX2 required) are bundled in CI releases.
    - Current releases are unsigned; if Windows SmartScreen appears, verify the SHA256 against the release `.sha256` file, then select **More info -> Run anyway**.
