@@ -169,7 +169,7 @@ namespace MpcWin11::Playback
         int rc = mpv_command(m_mpv, addVsr);
         if (rc < 0)
         {
-            ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Warning, "MpvBackend",
+            ::MpcWin11::Core::Logger::LogUtf8(::MpcWin11::Core::LogLevel::Warn, "MpvBackend",
                 std::string("Failed to enable VSR filter: ") + mpv_error_string(rc));
         }
 #else
