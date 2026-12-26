@@ -1,161 +1,159 @@
 <div align="center">
-  <img src="Assets/app.png" width="96" height="96" alt="MPC-HC Win11 Logo" />
+  <img src="Assets/app.png" width="84" height="84" alt="MPC-HC Win11" />
   <h1>MPC-HC Win11</h1>
-  <p><b>Native Windows 11 WinUI 3 (C++20 / C++/WinRT) media player powered by libmpv, D3D11 RTX VSR, and on-device live AI subtitles.</b></p>
-  <p><sub>Independent, unofficial project. Not affiliated with or endorsed by <code>clsid2/mpc-hc</code> or the original MPC-HC team.</sub></p>
-
+  <p>Classic MPC-HC, rebuilt for Windows 11.</p>
   <p>
     <a href="https://github.com/msmr14/mpc-win11/releases/latest">
-      <img src="https://img.shields.io/github/v/release/msmr14/mpc-win11?style=flat-square&color=0078D4&label=Release" alt="Release" />
+      <img src="https://img.shields.io/github/v/release/msmr14/mpc-win11?style=flat-square&color=0078D4&label=release" alt="Release" />
     </a>
     <img src="https://img.shields.io/badge/Windows%2011-x64-0078D4?style=flat-square&logo=windows11&logoColor=white" alt="Windows 11 x64" />
     <img src="https://img.shields.io/badge/C%2B%2B20-WinUI%203-5C2D91?style=flat-square&logo=cplusplus&logoColor=white" alt="C++20 WinUI 3" />
-    <img src="https://img.shields.io/badge/Engine-libmpv%20%2B%20libplacebo-2EA44F?style=flat-square" alt="libmpv" />
-    <img src="https://img.shields.io/badge/NVIDIA-RTX%20VSR%20%2B%20HDR-76B900?style=flat-square&logo=nvidia&logoColor=white" alt="NVIDIA RTX VSR" />
+    <img src="https://img.shields.io/badge/libmpv-libplacebo-2EA44F?style=flat-square" alt="libmpv" />
     <a href="LICENSE">
-      <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="GPL-3.0" />
+      <img src="https://img.shields.io/badge/license-GPL--3.0-444?style=flat-square" alt="GPL-3.0" />
     </a>
+  </p>
+  <p>
+    <a href="#install">Install</a> &middot;
+    <a href="#shortcuts">Shortcuts</a> &middot;
+    <a href="#build">Build</a> &middot;
+    <a href="CHANGELOG.md">Changelog</a> &middot;
+    <a href="SECURITY.md">Security</a>
   </p>
 </div>
 
 <p align="center">
-  <img src="docs/media/player-dock.png" alt="MPC-HC Win11 Borderless Player with Floating Acrylic Dock and RTX VSR" width="100%" />
+  <img src="docs/media/hero.png" alt="MPC-HC Win11 playback window with floating Acrylic dock and chapter markers" width="100%" />
 </p>
 
----
+## Side by side
 
-## Before / After Design Comparison
+<p align="center">
+  <img src="docs/media/compare.png" alt="Comparison of Classic MPC-HC Win32 and MPC-HC Win11 WinUI 3" width="100%" />
+</p>
 
-<table>
-  <tr>
-    <th width="50%">Before: Classic MPC-HC (Win32 / MFC)</th>
-    <th width="50%">After: MPC-HC Win11 (Native WinUI 3)</th>
-  </tr>
-  <tr>
-    <td><img src="docs/media/before-classic.png" alt="Classic MPC-HC Win32 UI" width="100%" /></td>
-    <td><img src="docs/media/player-dock.png" alt="MPC-HC Win11 Native WinUI 3 UI" width="100%" /></td>
-  </tr>
-</table>
-
-| Area | Classic MPC-HC (Win32) | MPC-HC Win11 (WinUI 3) |
+| | Classic MPC-HC (Win32) | MPC-HC Win11 (WinUI 3) |
 | :--- | :--- | :--- |
-| **Window Chrome** | Legacy Win32 titlebar + persistent menu bar + bottom status bar | Borderless DWM `ExtendsContentIntoTitleBar`, Mica Alt backdrop, optional Legacy Menu (`Ctrl+0`) |
-| **Transport Controls** | Fixed opaque toolbar + boxy Win32 seekbar | Floating `AcrylicInAppFillColorDefaultBrush` dock with rounded Fluent controls and auto-hide |
-| **Video Surface** | DirectShow / EVR / MPC Video Renderer | Zero-copy `libmpv` + `libplacebo` (`vo=gpu-next`, D3D11 composition `SwapChainPanel`) |
-| **AI Upscaling** | Requires external renderer setup | Built-in **NVIDIA RTX VSR** (`d3d11vpp`) + **RTX Video HDR** with live `V` toggle |
-| **Settings UI** | Win32 property tree dialog | 9 flat native WinUI 3 `NavigationView` pages (161 live-wired settings + `AutoSuggestBox` search), Export/Import JSON, atomic crash-safe config, WinRT system language detection |
-| **Subtitles & Chapters** | External `.srt` / manual search | Phrase-level streaming on-device AI ASR, translation, and chapter generation (`Ctrl+Shift+S`, outputs `.ai.srt`) |
+| **Window** | Title bar, persistent menu bar, status bar | Borderless Mica Alt, optional legacy menu (`Ctrl+0`) |
+| **Controls** | Fixed opaque toolbar | Floating Acrylic dock with auto-hide and chapter markers |
+| **Video** | DirectShow / EVR / external renderer | `libmpv` + `libplacebo` (`vo=gpu-next`, D3D11 composition) |
+| **Upscaling** | External setup required | Built-in NVIDIA RTX VSR (`V` toggle) and optional True HDR (`Options -> Video`) |
+| **Settings** | Nested Win32 property tree | 9 flat `NavigationView` pages, 149 controls, sidebar search |
 
----
-
-## Live Demo
+## Overview
 
 <p align="center">
-  <img src="docs/media/demo.gif" alt="MPC-HC Win11 Live Playback and Floating Dock Auto-Hide" width="100%" />
+  <img src="docs/media/tour.gif" alt="MPC-HC Win11 overview cycling through playback, subtitles, chapter picker, Display Stats OSD, and playlist" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/media/player-clean.png" alt="MPC-HC Win11 Pure Borderless Playback with Auto-Hidden Dock" width="100%" />
+  <sub>Footage: <i>Sintel</i> &copy; Blender Foundation (<a href="https://www.sintel.org">sintel.org</a>, CC BY 3.0).</sub>
 </p>
+
+## Chapters, tracks, and playlist
 
 <p align="center">
-  <sub>Demo footage: <i>Sintel</i> (c) copyright Blender Foundation | <a href="https://www.sintel.org">www.sintel.org</a> (CC BY 3.0).</sub>
+  <img src="docs/media/menus-grid.png" alt="Chapter Picker flyout and Playlist sidebar" width="100%" />
 </p>
 
----
+Click the current chapter label in the dock to jump to any chapter. Seekbar markers hide under the thumb while scrubbing. Toggle the playlist sidebar with `Ctrl+7`, and switch audio, video, or subtitle tracks from the dock menu.
 
-## Core Specs
+## Rendering and stats
 
-| Component | Implementation |
-| :--- | :--- |
-| **UI Shell** | 100% first-party WinUI 3 (`MicaBackdrop`, `AcrylicInAppFillColorDefaultBrush`, `NavigationView`, `SplitView`, `MenuFlyout`, `TitleBar`), zero custom controls, zero Community Toolkit |
-| **Playback Engine** | `libmpv` + `libplacebo` (`vo=gpu-next`, `gpu-context=d3d11`, `d3d11-output-mode=composition`, `ISwapChainPanelNative`) with WinRT `MediaPlayerElement` fallback |
-| **Hardware Upscaling** | Native **NVIDIA RTX Video Super Resolution (VSR)** via DXGI NVIDIA adapter detection, zero-copy `hwdec=d3d11va` + `d3d11vpp=scaling-mode=nvidia:format=bgra`, plus optional **RTX Video HDR** (`nvidia-true-hdr=yes`) |
-| **Windows 11 Shell** | `ISystemMediaTransportControlsInterop` (SMTC), `ITaskbarList3` progress + 5 thumbnail buttons (`Prev`, `Stop`, `Play/Pause`, `Next`, `Fullscreen`), `WM_COPYDATA` Single Instance, HKCU "Open with" (18 formats) |
-| **Options & Persistence** | **Native WinUI 3 Options dialog** (`clsid2/mpc-hc` tree + AI Subtitles + auto-fit borderless window + updates), crash-safe `FlushFileBuffers` + `MOVEFILE_WRITE_THROUGH` `settings.json` + `positions.json`, portable mode (`portable.flag`) |
-| **Auto-Updater** | Built-in WinHTTP (TLS 1.2+) + BCrypt SHA256 verifier tracking `msmr14/mpc-win11`, generic x64 `libmpv` builds, and upstream `clsid2/mpc-hc` releases |
-| **Localization** | Auto-detects Windows 11 language (`GlobalizationPreferences::Languages()`): full English & Russian (`en`, `ru`), partial chrome strings for `uk`, `de`, `fr`, `es`, `zh`, `ja` |
-| **On-Device AI Pipeline** | Batched-TDT FP16 CUDA (`onnx-asr` + `onnxruntime-gpu`, up to 315x RT / 114x-152x faster than CPU INT8 baseline) with CPU fallback, **Hy-MT2-1.8B** (`Q4_K_M` GGUF) translation (auto-skips same-language), **Qwen3.5-4B** (`Q4_K_M` GGUF) chapters via local `llama-server.exe` (`CUDA+MTP / CUDA / Vulkan / CPU`); saved in hidden `%LOCALAPPDATA%\MpcWin11\ai\cache\` by default |
-| **Package Size** | `~1.2 MB` native x64 `.exe` (`~95 MB` self-contained portable ZIP including Windows App SDK runtime and `libmpv-2.dll`) |
+<p align="center">
+  <img src="docs/media/stats-osd.png" alt="Display Stats OSD showing libmpv gpu-next, d3d11va, and active NVIDIA RTX VSR" width="100%" />
+</p>
 
----
+Press `Ctrl+J` to cycle the Display Stats overlay (Off / Full / Compact). Video decodes via zero-copy `d3d11va` into a D3D11 `SwapChainPanel`. NVIDIA GPUs are detected automatically for RTX VSR (`d3d11vpp`) and optional True HDR; other GPUs bypass VSR filters.
 
-## Install (Portable x64)
+## Subtitles and local AI
 
-1. Download the latest **`MpcWin11-v*-win-x64.zip`** from [Releases](https://github.com/msmr14/mpc-win11/releases/latest) (see [CHANGELOG.md](CHANGELOG.md)) and extract anywhere.
+<p align="center">
+  <img src="docs/media/subtitles.png" alt="Subtitle rendering during playback" width="100%" />
+</p>
+
+Dual subtitles, styling, codepage selection, and delay controls are built in. Press `Ctrl+Shift+S` to run the optional local AI pipeline:
+
+| Stage | Local backend | Default storage |
+| :--- | :--- | :--- |
+| **Speech to text** | `onnx-asr` FP16 CUDA (`sherpa-onnx` INT8 CPU fallback + Silero VAD) | `%LOCALAPPDATA%\MpcWin11\ai\cache\` |
+| **Translation** | `Hy-MT2-1.8B` (`Q4_K_M` GGUF) | Same cache (skipped when source matches target) |
+| **Chapters & skip** | `Qwen3.5-4B` (`Q4_K_M` GGUF) + keyframe `blackdetect` | Loaded as seekbar markers |
+
+No API keys are required. Sidecar files stay in app data unless **Save AI files beside video** is enabled (or **Transcript export folder** is set for transcripts).
+
+## Options
+
+<p align="center">
+  <img src="docs/media/options-grid.png" alt="Four Options pages: Video, AI Tools, Appearance, and Playback" width="100%" />
+</p>
+
+Press `O` to open **General**, **Appearance**, **Playback**, **Video**, **Audio**, **Subtitles**, **AI Tools**, **Input**, and **Advanced**. 149 live Options controls (161 persisted JSON fields), searchable from the sidebar, localized in 8 languages (`en`, `ru`, `uk`, `de`, `fr`, `es`, `zh`, `ja`), and saved as atomic JSON with Import/Export.
+
+## Install
+
+1. Download **`MpcWin11-v*-win-x64.zip`** from [Releases](https://github.com/msmr14/mpc-win11/releases/latest) and extract to any folder.
 2. Run `MpcWin11.exe`.
-   - **SmartScreen note:** Releases without a commercial EV/OV certificate trigger a Windows SmartScreen prompt on first run. Verify the archive against the `.sha256` file on the release page, then click **More info -> Run anyway**.
-   - **System requirements:** Windows 11 x64 (with an up-to-date GPU driver providing `vulkan-1.dll`). Windows App SDK runtime, VC++ 2022 CRT, and generic x64 `libmpv-2.dll` (no AVX2 required) are bundled.
-3. Register in Windows 11 **Open with** (no admin required):
-   - Open `Options` (`O`) -> **Player -> Formats -> Register in Windows 11 Open With**, or run:
+   - Windows 11 x64 required. Windows App SDK, VC++ 2022 CRT, and generic x64 `libmpv-2.dll` (no AVX2 required) are bundled in CI releases.
+   - Current releases are unsigned; if Windows SmartScreen appears, verify the SHA256 against the release `.sha256` file, then select **More info -> Run anyway**.
+3. *(Optional)* Register in **Open with** (no admin required) via `Options -> General` (22 video, audio, and playlist extensions by default), or via CLI (18 video/audio extensions; add `-IncludePlaylists` or `-IncludeSubtitles` as needed):
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\register-open-with.ps1 -ExePath .\MpcWin11.exe
    ```
-4. *(Optional)* For portable config beside the executable, create an empty `portable.flag` file next to `MpcWin11.exe`.
-5. *(Optional)* For Live AI Subtitles (`Ctrl+Shift+S`), ensure Python 3.10+ and `ffmpeg` are in `PATH`, then click `Options -> Subtitles -> AI Subtitles & Chapters -> Setup AI Models`.
+4. *(Optional)* Create an empty `portable.flag` beside `MpcWin11.exe` for portable config. For local AI (`Ctrl+Shift+S`), install Python 3.10+ and `ffmpeg` in `PATH`, then use `Options -> AI Tools`.
 
----
-
-## Key Shortcuts
+## Shortcuts
 
 | Key | Action | Key | Action |
 | :--- | :--- | :--- | :--- |
-| `Space` / Click | Play / Pause | `Ctrl+J` | Cycle Display Stats OSD (Off / Full / Compact) |
-| `F` / `Alt+Enter` / DblClick | Fullscreen | `V` | Toggle NVIDIA RTX VSR live |
-| `Left` / `Right` | Seek (-/+ step) | `Ctrl+Shift+S` | Live AI Subtitles, Translate & Chapters |
-| `Shift+Left` / `Right` | Fine seek (-/+ 1s) | `A` / `S` / `W` | Cycle Audio / Subtitles / Toggle Subs |
-| `Ctrl+Left` / `Right` | Frame step backward / forward | `F1` / `F2` | Subtitle delay -100ms / +100ms |
-| `Up` / `Down` / Wheel | Volume | `+` / `-` | Audio delay +50ms / -50ms |
-| `Ctrl+Up` / `Down` | Playback speed (-/+ 0.25x) | `[` / `]` / `\` | A-B Loop (Set A / Set B / Clear) |
-| `Backspace` | Reset speed to 1.0x | `Numpad 9 / 1 / 5` | Zoom In / Out / Reset |
-| `Ctrl+G` | Go To Timestamp | `Alt+R` / `Ctrl+R` | Rotate +90 deg / Reset Frame & Speed |
-| `Alt+I` / `F5` | Save Screenshot | `Ctrl+0` / `Ctrl+7` | Toggle Legacy Menu Bar / Playlist |
-| `Ctrl+A` | Always on Top | `O` | Open Options (25 pages) |
+| `Space` / Click | Play / Pause | `Ctrl+J` | Display Stats OSD |
+| `F` / `Alt+Enter` / DblClick | Fullscreen | `V` | Toggle RTX VSR |
+| `Left` / `Right` | Seek (-/+ step) | `Ctrl+Shift+S` | Local AI pipeline |
+| `Shift+Left` / `Right` | Fine seek (-/+ small step, default 1s) | `A` / `S` / `W` | Audio / Subtitles / Toggle subs |
+| `Ctrl+Left` / `Right` | Frame step | `F1` / `F2` | Subtitle delay (-/+ 100ms) |
+| `Up` / `Down` / Wheel | Volume | `-` / `+` | Audio delay (-/+ 50ms) |
+| `Ctrl+Up` / `Down` | Speed (+/- 0.25x, configurable) | `[` / `]` / `\` | A-B loop |
+| `Backspace` | Reset speed (1.0x) | `Ctrl+G` | Go to timestamp |
+| `Alt+I` / `F5` | Save screenshot (`F5` fixed) | `Ctrl+7` / `Ctrl+0` | Playlist / Legacy menu |
+| `Ctrl+A` | Always on top | `O` | Options |
 
----
+## Build
 
-## Build from Source
-
-Requires **Windows 11 x64**, **Visual Studio 2022 Build Tools** (`VCTools`), **Windows 11 SDK 10.0.26100.0**, and **7-Zip** (`7z.exe` in `PATH` or default install folder).
+Requires Windows 11 x64, Visual Studio 2022 Build Tools (`VCTools`), Windows 11 SDK `10.0.26100.0`, and 7-Zip.
 
 ```powershell
 git clone https://github.com/msmr14/mpc-win11.git
 cd mpc-win11
-
-# Fetch pinned generic x86_64 libmpv (SHA256 verified) + generate MSVC mpv.lib
 powershell -ExecutionPolicy Bypass -File .\scripts\fetch-libmpv.ps1
-
-# Build Release x64 with libmpv + RTX VSR
+msbuild .\MpcWin11.sln -t:Restore -p:Configuration=Release -p:Platform=x64
 msbuild .\MpcWin11.vcxproj /p:Configuration=Release /p:Platform=x64 /p:MPC_HAS_LIBMPV=1 /m
 ```
 
----
-
 ## Contributors
 
-| Contributor | Role |
-| :--- | :--- |
-| **[@msmr14](https://github.com/msmr14)** | Project creator, product direction, hardware QA, release |
-| **Antigravity** *(Google DeepMind)* | C++20 / WinUI 3 implementation, `libmpv` + D3D11 RTX VSR integration, 25-page Options parity, local AI pipeline |
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/msmr14"><b>@msmr14</b></a><br />
+      <sub>Creator, product direction, QA, releases</sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/antigravity-google-bot"><b>@antigravity-google-bot</b></a><br />
+      <sub>C++20 / WinUI 3, libmpv, RTX VSR, local AI pipeline</sub>
+    </td>
+  </tr>
+</table>
 
----
+<details>
+<summary><b>Privacy, signing, security, and license</b></summary>
 
-## Code Signing Policy
+- **Telemetry:** none. No analytics, crash uploads, or filenames leave your PC.
+- **Updates (optional):** once per UTC day (plus manual checks) when enabled (`Options -> General`), sends HTTPS GET requests to `api.github.com` for `mpc-win11`, `libmpv`, and `clsid2/mpc-hc`; downloaded update archives are verified with BCrypt SHA256.
+- **Local AI (opt-in):** network requests occur only when running setup/generation via `scripts/ai_pipeline.py`. Model and `llama.cpp` downloads are HTTPS-only and SHA256-verified; `--setup-only` installs Python packages via `pip` without hash pinning.
+- **yt-dlp streaming (opt-in):** disabled by default (`Options -> Advanced`); makes network requests only when enabled for stream URLs.
+- **Security:** explicit `CFG`, `CETCompat`, and `/sdl` flags in `MpcWin11.vcxproj`, plus MSVC x64 Release defaults (`ASLR`, `DEP`, `/GS`). Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
+- **Code signing:** free code signing requested from [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (pending approval; current releases are unsigned). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+- **License:** [GNU GPL v3.0](LICENSE). Third-party notices and `libmpv-2.dll` corresponding source links are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+- **Disclaimer:** unofficial project, not affiliated with `clsid2/mpc-hc` or the original MPC-HC team.
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for team roles and build scope.
-
----
-
-## Privacy & Network Disclosure
-
-- **Zero telemetry or analytics:** the player sends no usage data, crash reports, or filenames to any server.
-- **Auto-updater (optional):** when **Check for updates automatically** is enabled (`Options -> Player -> General`), sends an HTTPS GET request to `api.github.com` at most once every 24 hours to check releases of `msmr14/mpc-win11`, `shinchiro/mpv-winbuild-cmake`, and `clsid2/mpc-hc`.
-- **On-device AI pipeline (opt-in):** runs 100% locally. Network requests occur only when you explicitly trigger AI setup or generation (`scripts/ai_pipeline.py`), downloading pinned models/binaries from GitHub, HuggingFace, and PyPI.
-
----
-
-## License & Legal
-
-- Licensed under the full [GNU General Public License v3.0](LICENSE).
-- Bundled third-party components, exact `libmpv-2.dll` **Corresponding Source** links/SHA256, Microsoft VC++ 2022 CRT (`System Libraries` exception), and optional AI model cards are listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
-- **Disclaimer:** This is an independent, unofficial rewrite not affiliated with `clsid2/mpc-hc` or the original MPC-HC project.
+</details>
