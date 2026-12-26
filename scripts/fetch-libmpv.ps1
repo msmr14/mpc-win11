@@ -1,16 +1,33 @@
-# Fetches the pinned shinchiro/mpv-winbuild-cmake generic x86_64 dev archive,
+# Fetches the pinned shinchiro/mpv-winbuild-cmake dev archive for x64 or ARM64,
 # verifies its SHA256 checksum, extracts libmpv headers + libmpv-2.dll,
-# and generates the MSVC import library (mpv.lib) into third_party/libmpv/.
+# verifies the DLL PE machine type, and generates the MSVC import library (mpv.lib)
+# into third_party/libmpv/.
 
 [CmdletBinding()]
 param(
+    [ValidateSet('x64', 'arm64')]
+    [string]$Arch = 'x64',
     [string]$Destination = '',
     [string]$ReleaseTag = '20261210',
-    [string]$AssetName = 'mpv-dev-x86_64-20261210-git-afd386480c.7z',
-    [string]$ExpectedSha256 = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
+    [string]$AssetName = '',
+    [string]$ExpectedSha256 = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($AssetName) -or [string]::IsNullOrWhiteSpace($ExpectedSha256)) {
+    if ($Arch -eq 'arm64') {
+        $AssetName = 'mpv-dev-aarch64-20261210-git-afd386480c.7z'
+        $ExpectedSha256 = '2d6c2be4386b90a7f93340df0382272b16769849e1002a055a85dbc7a31786d9'
+    }
+    else {
+        $AssetName = 'mpv-dev-x86_64-20261210-git-afd386480c.7z'
+        $ExpectedSha256 = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
+    }
+}
+
+$expectedMachine = if ($Arch -eq 'arm64') { 0xAA64 } else { 0x8664 }
+$libMachineArg = if ($Arch -eq 'arm64') { '/machine:ARM64' } else { '/machine:x64' }
 
 if ([IO.Path]::GetFileName($AssetName) -ne $AssetName) { throw "Invalid AssetName (expected plain file name): $AssetName" }
 if ($ReleaseTag -notmatch '^[A-Za-z0-9._-]+$') { throw "Invalid ReleaseTag: $ReleaseTag" }
@@ -25,9 +42,27 @@ $downloadUrl = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/downloa
 $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("mpc-win11-libmpv-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
+function Get-PeMachine([string]$Path) {
+    $fs = [System.IO.File]::OpenRead($Path)
+    try {
+        $br = New-Object System.IO.BinaryReader($fs)
+        $mz = $br.ReadUInt16()
+        if ($mz -ne 0x5A4D) { throw "Invalid PE header (no MZ signature): $Path" }
+        $fs.Seek(0x3C, [System.IO.SeekOrigin]::Begin) | Out-Null
+        $peOffset = $br.ReadUInt32()
+        $fs.Seek($peOffset, [System.IO.SeekOrigin]::Begin) | Out-Null
+        $peSig = $br.ReadUInt32()
+        if ($peSig -ne 0x00004550) { throw "Invalid PE signature: $Path" }
+        return $br.ReadUInt16()
+    }
+    finally {
+        $fs.Dispose()
+    }
+}
+
 try {
     $archivePath = Join-Path $tempDir $AssetName
-    Write-Host "Downloading pinned libmpv ($ReleaseTag / $AssetName)..." -ForegroundColor Cyan
+    Write-Host "Downloading pinned $Arch libmpv ($ReleaseTag / $AssetName)..." -ForegroundColor Cyan
     Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath -UseBasicParsing
 
     $actualSha256 = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -71,21 +106,43 @@ try {
     if (-not $dll) {
         throw "libmpv-2.dll not found inside $AssetName."
     }
-    $destDll = Join-Path $destFull 'libmpv-2.dll'
-    # Destination is only written at the publish step below, after mpv.lib generation succeeds.
+    $dllMachine = Get-PeMachine $dll.FullName
+    if ($dllMachine -ne $expectedMachine) {
+        throw ("libmpv-2.dll architecture mismatch! Expected 0x{0:X4} ({1}), got 0x{2:X4}." -f $expectedMachine, $Arch, $dllMachine)
+    }
+    Write-Host ("libmpv-2.dll PE machine verified: 0x{0:X4} ({1})" -f $dllMachine, $Arch) -ForegroundColor Green
 
-    # Resolve MSVC Hostx64\x64 tools (lib.exe and dumpbin.exe)
+    $destDll = Join-Path $destFull 'libmpv-2.dll'
+
+    # Resolve MSVC lib.exe and dumpbin.exe (native ARM64 host, x64->ARM64 cross, or x64 host)
     $libExe = Get-Command lib.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
     $dumpbinExe = Get-Command dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
     if (-not $libExe -or -not $dumpbinExe) {
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        if (-not (Test-Path $vswhere)) {
+            $vswhere = "$env:ProgramFiles\Microsoft Visual Studio\Installer\vswhere.exe"
+        }
         if (Test-Path $vswhere) {
-            $vsRoot = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            $vsRoot = & $vswhere -latest -products * -property installationPath
             if ($vsRoot) {
+                $hostSubDirs = if ($Arch -eq 'arm64') {
+                    @('bin\Hostarm64\arm64', 'bin\Hostx64\arm64', 'bin\Hostarm64\x64', 'bin\Hostx64\x64')
+                }
+                else {
+                    @('bin\Hostx64\x64', 'bin\Hostarm64\x64')
+                }
                 $vcBin = Get-ChildItem -Path "$vsRoot\VC\Tools\MSVC" -Directory -ErrorAction SilentlyContinue |
                     Sort-Object Name -Descending |
-                    ForEach-Object { Join-Path $_.FullName 'bin\Hostx64\x64' } |
-                    Where-Object { Test-Path (Join-Path $_ 'lib.exe') } |
+                    ForEach-Object {
+                        $verDir = $_.FullName
+                        foreach ($sub in $hostSubDirs) {
+                            $candidate = Join-Path $verDir $sub
+                            if (Test-Path (Join-Path $candidate 'lib.exe')) {
+                                $candidate
+                                break
+                            }
+                        }
+                    } |
                     Select-Object -First 1
                 if ($vcBin) {
                     if (-not $libExe) { $libExe = Join-Path $vcBin 'lib.exe' }
@@ -98,7 +155,6 @@ try {
     $mpvDef = Join-Path $tempDir 'mpv.def'
     $mpvLib = Join-Path $tempDir 'mpv.lib'
 
-    # Generate mpv.def directly from libmpv-2.dll exports if not bundled in archive
     $srcDef = Get-ChildItem -Path $extractDir -Recurse -Filter 'mpv.def' -File | Select-Object -First 1
     if ($srcDef) {
         Copy-Item -Path $srcDef.FullName -Destination $mpvDef -Force
@@ -122,17 +178,15 @@ try {
         Set-Content -Path $mpvDef -Value $defLines -Encoding ASCII
     }
 
-    # Always generate fresh MSVC mpv.lib matching the downloaded libmpv-2.dll (in temp, before publishing)
     if (-not $libExe -or -not (Test-Path $libExe)) {
         throw "lib.exe not found; cannot generate MSVC import library mpv.lib."
     }
-    Write-Host "Generating MSVC import library mpv.lib via $libExe..." -ForegroundColor Cyan
-    & $libExe '/nologo' "/def:$mpvDef" "/out:$mpvLib" '/machine:x64' | Out-Null
+    Write-Host "Generating MSVC import library mpv.lib ($libMachineArg) via $libExe..." -ForegroundColor Cyan
+    & $libExe '/nologo' "/def:$mpvDef" "/out:$mpvLib" $libMachineArg | Out-Null
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mpvLib)) {
         throw "lib.exe failed generating mpv.lib (exit $LASTEXITCODE)."
     }
 
-    # Publish verified files to destination only after generation succeeded.
     New-Item -ItemType Directory -Path $includeDest -Force | Out-Null
     New-Item -ItemType Directory -Path $destFull -Force | Out-Null
     foreach ($hdr in $mpvHeaders) {
@@ -148,7 +202,7 @@ try {
     Copy-Item -Path $mpvDef -Destination (Join-Path $destFull 'mpv.def') -Force
     Copy-Item -Path $mpvLib -Destination (Join-Path $destFull 'mpv.lib') -Force
 
-    Write-Host "Pinned libmpv ready in: $destFull (mpv.lib + libmpv-2.dll verified)" -ForegroundColor Green
+    Write-Host "Pinned $Arch libmpv ready in: $destFull (mpv.lib + libmpv-2.dll verified)" -ForegroundColor Green
 }
 finally {
     if ($tempDir -and (Test-Path $tempDir)) {

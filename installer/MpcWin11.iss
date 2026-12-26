@@ -5,6 +5,9 @@
 #ifndef MyAppVersion
   #define MyAppVersion "1.0.7"
 #endif
+#ifndef MyAppArch
+  #define MyAppArch "x64"
+#endif
 #ifndef SourceDir
   #define SourceDir "..\build\x64\Release-v26"
 #endif
@@ -31,14 +34,19 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir={#OutputDir}
-OutputBaseFilename=MpcWin11-v{#MyAppVersion}-Setup-x64
+OutputBaseFilename=MpcWin11-v{#MyAppVersion}-Setup-{#MyAppArch}
 SetupIconFile=..\Assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+#if MyAppArch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 MinVersion=10.0.19041

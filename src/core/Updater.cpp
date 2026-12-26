@@ -309,20 +309,28 @@ namespace MpcWin11::Core
         res.App = FetchLatestRelease(kAppRepo, [](std::wstring const& name)
         {
             auto l = ToLower(name);
+#if defined(_M_ARM64)
+            return l.find(L"win-arm64") != std::wstring::npos && l.ends_with(L".zip");
+#else
             return l.find(L"win-x64") != std::wstring::npos && l.ends_with(L".zip");
+#endif
         });
         if (res.App.Valid)
         {
             res.App.UpdateAvailable = (CompareVersions(res.App.Tag, kAppVersion) > 0) && !res.App.AssetUrl.empty();
         }
 
-        // 2. libmpv engine update (generic x86_64, no AVX2 requirement)
+        // 2. libmpv engine update (architecture-matched; generic x86_64 avoids AVX2 requirement)
         res.LibMpv = FetchLatestRelease(kLibMpvRepo, [](std::wstring const& name)
         {
             auto l = ToLower(name);
+#if defined(_M_ARM64)
+            return l.rfind(L"mpv-dev-aarch64-", 0) == 0 && l.ends_with(L".7z");
+#else
             return l.rfind(L"mpv-dev-x86_64-", 0) == 0 &&
                    l.find(L"-v3-") == std::wstring::npos &&
                    l.ends_with(L".7z");
+#endif
         });
         if (res.LibMpv.Valid && !res.LibMpv.AssetUrl.empty())
         {

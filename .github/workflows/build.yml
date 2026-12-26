@@ -1,4 +1,4 @@
-name: Build x64 Release
+name: Build Release (x64 + ARM64)
 
 on:
   push:
@@ -12,12 +12,28 @@ permissions:
   contents: read
 
 jobs:
-  build-x64:
-    runs-on: windows-2022
+  build:
+    name: build-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+            runner: windows-2022
+            pe_machine: '0x8664'
+          - arch: arm64
+            platform: ARM64
+            runner: windows-11-arm
+            pe_machine: '0xAA64'
+
+    runs-on: ${{ matrix.runner }}
 
     env:
       CONFIGURATION: Release
-      PLATFORM: x64
+      ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
+      EXPECTED_PE_MACHINE: ${{ matrix.pe_machine }}
 
     steps:
       - name: Checkout repository
@@ -29,6 +45,14 @@ jobs:
       - name: Setup NuGet
         uses: NuGet/setup-nuget@d105a947828025cd7a980103c35ba2bfae586d0f # v2
 
+      - name: Ensure 7-Zip is installed
+        shell: pwsh
+        run: |
+          $sz = Get-Command 7z -ErrorAction SilentlyContinue
+          if (-not $sz -and -not (Test-Path 'C:\Program Files\7-Zip\7z.exe') -and -not (Test-Path 'C:\Program Files (x86)\7-Zip\7z.exe')) {
+            winget install --id 7zip.7zip -e --silent --accept-package-agreements --accept-source-agreements
+          }
+
       - name: Run Python AI pipeline unit tests
         shell: pwsh
         run: python -m unittest discover -s tests -p "test_*.py" -v
@@ -37,19 +61,25 @@ jobs:
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { $vswhere = "$env:ProgramFiles\Microsoft Visual Studio\Installer\vswhere.exe" }
           $vsPath = & $vswhere -latest -products * -property installationPath
-          $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+          $vcvars = if ("${{ env.ARCH }}" -eq "arm64") {
+            Join-Path $vsPath "VC\Auxiliary\Build\vcvarsarm64.bat"
+          } else {
+            Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+          }
+          if (-not (Test-Path $vcvars)) { $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat" }
           cmd /c "`"$vcvars`" && cl /nologo /std:c++20 /EHsc /utf-8 /O2 /Fe:tests\test_core.exe tests\test_core.cpp src\core\CommandDispatcher.cpp src\core\PlaylistManager.cpp && tests\test_core.exe"
           if ($LASTEXITCODE -ne 0) { throw "C++ core unit tests failed ($LASTEXITCODE)" }
 
-      - name: Fetch pinned libmpv x64 (SHA256 verified)
+      - name: Fetch pinned libmpv ${{ matrix.arch }} (SHA256 verified)
         shell: pwsh
-        run: pwsh -NoProfile -File scripts/fetch-libmpv.ps1
+        run: pwsh -NoProfile -File scripts/fetch-libmpv.ps1 -Arch ${{ env.ARCH }}
 
       - name: Restore NuGet packages
         run: msbuild MpcWin11.sln -t:Restore -p:Configuration=${{ env.CONFIGURATION }} -p:Platform=${{ env.PLATFORM }}
 
-      - name: Build unpackaged self-contained x64 Release (with libmpv)
+      - name: Build unpackaged self-contained ${{ matrix.platform }} Release (with libmpv)
         run: >
           msbuild MpcWin11.sln
           -p:Configuration=${{ env.CONFIGURATION }}
@@ -59,12 +89,32 @@ jobs:
           -p:WindowsAppSDKSelfContained=true
           -m
 
-      - name: Verify libmpv linkage & PE metadata
+      - name: Verify PE architecture, libmpv linkage & metadata
         shell: pwsh
         run: |
           $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
           $exe = (Resolve-Path (Join-Path $outDir "MpcWin11.exe")).Path
           $dll = (Resolve-Path (Join-Path $outDir "libmpv-2.dll")).Path
+          $expected = [Convert]::ToUInt16("${{ env.EXPECTED_PE_MACHINE }}", 16)
+
+          function Get-PeMachine([string]$Path) {
+            $fs = [IO.File]::OpenRead($Path)
+            try {
+              $br = New-Object IO.BinaryReader($fs)
+              if ($br.ReadUInt16() -ne 0x5A4D) { throw "No MZ header: $Path" }
+              $fs.Seek(0x3C, [IO.SeekOrigin]::Begin) | Out-Null
+              $off = $br.ReadUInt32()
+              $fs.Seek($off, [IO.SeekOrigin]::Begin) | Out-Null
+              if ($br.ReadUInt32() -ne 0x00004550) { throw "No PE sig: $Path" }
+              return $br.ReadUInt16()
+            } finally { $fs.Dispose() }
+          }
+
+          $exeMach = Get-PeMachine $exe
+          $dllMach = Get-PeMachine $dll
+          if ($exeMach -ne $expected) { throw ("MpcWin11.exe machine mismatch: expected 0x{0:X4}, got 0x{1:X4}" -f $expected, $exeMach) }
+          if ($dllMach -ne $expected) { throw ("libmpv-2.dll machine mismatch: expected 0x{0:X4}, got 0x{1:X4}" -f $expected, $dllMach) }
+
           $vi = (Get-Item $exe).VersionInfo
           if ([string]::IsNullOrWhiteSpace($vi.FileVersion) -or [string]::IsNullOrWhiteSpace($vi.ProductName)) {
             throw "MpcWin11.exe is missing VERSIONINFO metadata!"
@@ -73,7 +123,7 @@ jobs:
           if ($ascii -notmatch 'libmpv-2\.dll') {
             throw "MpcWin11.exe does not reference libmpv-2.dll! MPC_HAS_LIBMPV=1 was not active."
           }
-          Write-Host "Verified MpcWin11.exe $($vi.FileVersion) ($($vi.ProductName)) links libmpv-2.dll."
+          Write-Host ("Verified MpcWin11.exe {0} (0x{1:X4}) links libmpv-2.dll (0x{2:X4})." -f $vi.FileVersion, $exeMach, $dllMach)
 
       - name: Optional Authenticode sign (when signing secrets are configured)
         shell: pwsh
@@ -89,7 +139,7 @@ jobs:
           $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERT_PFX_BASE64))
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
-            Where-Object { $_.FullName -match '\\x64\\' } |
+            Where-Object { $_.FullName -match '\\${{ env.ARCH }}\\' -or $_.FullName -match '\\x64\\' } |
             Sort-Object FullName -Descending |
             Select-Object -First 1 -ExpandProperty FullName
           if (-not $signtool) { throw "signtool.exe not found" }
@@ -103,21 +153,23 @@ jobs:
       - name: Package clean self-contained portable ZIP (with app-local VC++ CRT)
         shell: pwsh
         run: |
+          $arch = "${{ env.ARCH }}"
           $outDir = "build/${{ env.PLATFORM }}/${{ env.CONFIGURATION }}"
-          $stage = "dist/staging"
+          $stage = "dist/staging-$arch"
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           Copy-Item -Path "$outDir/*" -Destination $stage -Recurse -Force
 
-          # Bundle app-local Microsoft VC++ 2022 x64 CRT DLLs so clean Windows 11 systems need no separate redist installer
+          # Bundle app-local Microsoft VC++ 2022 CRT DLLs matching target architecture
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { $vswhere = "$env:ProgramFiles\Microsoft Visual Studio\Installer\vswhere.exe" }
           $vsPath = & $vswhere -latest -products * -property installationPath
           $crtDir = Get-ChildItem "$vsPath\VC\Redist\MSVC" -Directory -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -match '^\d' } |
             Sort-Object Name -Descending |
-            ForEach-Object { Join-Path $_.FullName "x64\Microsoft.VC143.CRT" } |
+            ForEach-Object { Join-Path $_.FullName "$arch\Microsoft.VC143.CRT" } |
             Where-Object { Test-Path $_ } |
             Select-Object -First 1
-          if (-not $crtDir) { throw "Microsoft.VC143.CRT redist directory not found under $vsPath" }
+          if (-not $crtDir) { throw "$arch Microsoft.VC143.CRT redist directory not found under $vsPath" }
           Copy-Item -Path "$crtDir/*.dll" -Destination $stage -Force
 
           # Strip build artifacts and caches
@@ -126,7 +178,7 @@ jobs:
           Copy-Item -Path "LICENSE","THIRD_PARTY_NOTICES.txt","CODE_SIGNING_POLICY.md","SECURITY.md" -Destination $stage -Force
           Set-Content -Path "$stage/portable.flag" -Value "MPC-Win11 portable mode enabled." -Encoding ASCII
 
-          # Generate per-file SHA256 manifest (lightweight SBOM / integrity inventory)
+          # Generate per-file SHA256 manifest
           $manifest = Get-ChildItem -Path $stage -Recurse -File | Sort-Object FullName | ForEach-Object {
             $rel = $_.FullName.Substring((Resolve-Path $stage).Path.Length + 1) -replace '\\','/'
             [ordered]@{ path = $rel; bytes = $_.Length; sha256 = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -152,11 +204,11 @@ jobs:
             }
           }
 
-          # Headless smoke test of packaged binary (ensures no missing DLLs / immediate crash)
+          # Native headless smoke test on target architecture hardware (ensures zero missing DLLs / startup crash)
           $smokeProc = Start-Process -FilePath (Join-Path $stage "MpcWin11.exe") -PassThru
           Start-Sleep -Seconds 3
           if ($smokeProc.HasExited -and $smokeProc.ExitCode -ne 0) {
-            throw "Smoke test failed: MpcWin11.exe exited early with code $($smokeProc.ExitCode)"
+            throw "Smoke test failed on ${arch}: MpcWin11.exe exited early with code $($smokeProc.ExitCode)"
           }
           if (-not $smokeProc.HasExited) {
             Stop-Process -Id $smokeProc.Id -Force
@@ -165,14 +217,14 @@ jobs:
           if (Test-Path $smokeLog) {
             $fatals = Select-String -Path $smokeLog -Pattern "\[FATAL\]|XamlUnhandled"
             if ($fatals) {
-              throw "Smoke test logged fatal errors: $($fatals -join '; ')"
+              throw "Smoke test logged fatal errors on ${arch}: $($fatals -join '; ')"
             }
             Remove-Item -Path (Join-Path $stage "logs") -Recurse -Force -ErrorAction SilentlyContinue
           }
           Remove-Item -Path (Join-Path $stage "settings.json"),(Join-Path $stage "positions.json") -Force -ErrorAction SilentlyContinue
 
           $tagName = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "${{ env.PLATFORM }}-${{ env.CONFIGURATION }}-portable" }
-          $zip = "dist/MpcWin11-$tagName-win-x64.zip"
+          $zip = "dist/MpcWin11-$tagName-win-$arch.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip -CompressionLevel Optimal
           (Get-FileHash -Path $zip -Algorithm SHA256).Hash | Tee-Object -FilePath "$zip.sha256"
 
@@ -181,7 +233,7 @@ jobs:
           if ($iscc) {
             $verNum = ($tagName -replace '^v','')
             if ($verNum -notmatch '^\d+\.\d+\.\d+') { $verNum = "1.0.7" }
-            & $iscc "/DMyAppVersion=$verNum" "/DSourceDir=$(Resolve-Path $stage)" "/DOutputDir=$(Resolve-Path dist)" "installer\MpcWin11.iss"
+            & $iscc "/DMyAppVersion=$verNum" "/DMyAppArch=$arch" "/DSourceDir=$(Resolve-Path $stage)" "/DOutputDir=$(Resolve-Path dist)" "installer\MpcWin11.iss"
             if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           }
           Remove-Item -Path $stage -Recurse -Force
@@ -189,16 +241,16 @@ jobs:
       - name: Upload portable artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MpcWin11-x64-Release-portable
+          name: MpcWin11-${{ matrix.arch }}-Release-portable
           path: |
-            dist/MpcWin11-*-win-x64.zip
-            dist/MpcWin11-*-win-x64.zip.sha256
-            dist/MpcWin11-*-Setup-x64.exe
+            dist/MpcWin11-*-win-${{ matrix.arch }}.zip
+            dist/MpcWin11-*-win-${{ matrix.arch }}.zip.sha256
+            dist/MpcWin11-*-Setup-${{ matrix.arch }}.exe
           if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-x64
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -208,18 +260,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Download portable artifact
+      - name: Download x64 & ARM64 artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: MpcWin11-x64-Release-portable
+          pattern: MpcWin11-*-Release-portable
+          merge-multiple: true
           path: dist
 
       - name: Attest build provenance (SLSA / GitHub Sigstore)
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
-            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
-            dist/MpcWin11-*-Setup-x64.exe
+            dist/MpcWin11-${{ github.ref_name }}-win-*.zip
+            dist/MpcWin11-*-Setup-*.exe
 
       - name: Extract release notes from CHANGELOG.md
         id: notes
@@ -233,12 +286,17 @@ jobs:
             in_section { print }
           ' CHANGELOG.md > "$OUT"
           if [ -s "$OUT" ]; then
-            SHA="$(tr -d '\r\n' < "dist/MpcWin11-${TAG}-win-x64.zip.sha256")"
             {
               printf '\n---\n'
               printf '### Integrity & Install Notes\n'
-              printf -- '- **SHA256** (`MpcWin11-%s-win-x64.zip`): `%s`\n' "$TAG" "$SHA"
-              printf -- '- **Runtime**: Self-contained (Windows App SDK + app-local VC++ 2022 CRT + generic x64 `libmpv-2.dll`).\n'
+              for arch in x64 arm64; do
+                shafile="dist/MpcWin11-${TAG}-win-${arch}.zip.sha256"
+                if [ -f "$shafile" ]; then
+                  SHA="$(tr -d '\r\n' < "$shafile")"
+                  printf -- '- **SHA256** (`MpcWin11-%s-win-%s.zip`): `%s`\n' "$TAG" "$arch" "$SHA"
+                fi
+              done
+              printf -- '- **Runtime**: Self-contained (Windows App SDK + app-local VC++ 2022 CRT + architecture-matched `libmpv-2.dll`).\n'
               printf -- '- **Code Signing**: Free code signing requested from [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Until approved, Windows SmartScreen may prompt on first launch; verify the SHA256 above and click **More info -> Run anyway**.\n'
             } >> "$OUT"
             echo "found=true" >> "$GITHUB_OUTPUT"
@@ -254,17 +312,6 @@ jobs:
           name: MPC-HC Win11 ${{ github.ref_name }}
           body_path: dist/release-notes.md
           files: |
-            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
-            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip.sha256
-            dist/MpcWin11-*-Setup-x64.exe
-
-      - name: Publish GitHub Release (auto notes fallback)
-        if: steps.notes.outputs.found != 'true'
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          name: MPC-HC Win11 ${{ github.ref_name }}
-          generate_release_notes: true
-          files: |
-            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
-            dist/MpcWin11-${{ github.ref_name }}-win-x64.zip.sha256
-            dist/MpcWin11-*-Setup-x64.exe
+            dist/MpcWin11-${{ github.ref_name }}-win-*.zip
+            dist/MpcWin11-${{ github.ref_name }}-win-*.zip.sha256
+            dist/MpcWin11-*-Setup-*.exe
