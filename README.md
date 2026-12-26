@@ -23,7 +23,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/media/hero.png" alt="MPC-HC Win11 playback window with floating Acrylic dock and chapter markers" width="100%" />
+  <img src="docs/media/hero.png" alt="MPC-HC Win11 auto-fit borderless playback window with floating Acrylic dock and chapter markers" width="100%" />
 </p>
 
 ## Side by side
@@ -39,6 +39,14 @@
 | **Video** | DirectShow / EVR / external renderer | `libmpv` + `libplacebo` (`vo=gpu-next`, D3D11 composition) |
 | **Upscaling** | External setup required | Built-in NVIDIA RTX VSR (`V` toggle) and optional True HDR (`Options -> Video`) |
 | **Settings** | Nested Win32 property tree | 9 flat `NavigationView` pages, 149 controls, sidebar search |
+
+## Auto-fit borderless
+
+<p align="center">
+  <img src="docs/media/borderless.png" alt="Comparison of fixed 16:9 letterboxed window vs auto-fit borderless 2.39:1 window" width="100%" />
+</p>
+
+On open, the window resizes to match the video's exact aspect ratio with zero black bars and floats the controls over the frame. Toggle it under `Options -> General -> Fit window to video aspect ratio` (on by default).
 
 ## Overview
 
