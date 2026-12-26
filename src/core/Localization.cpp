@@ -810,6 +810,11 @@ namespace MpcWin11::Core
             {"set_open_logs_title", L"Diagnostic logs"},
             {"set_open_logs_desc", L"Open the folder with player, libmpv, and AI pipeline logs"},
             {"set_open_logs_btn", L"Open Logs"},
+            {"set_diag_title", L"Export diagnostics bundle"},
+            {"set_diag_desc", L"Save logs, crash minidumps, system info, and sanitized settings to a ZIP"},
+            {"set_diag_btn", L"Export ZIP..."},
+            {"set_status_diag_ok", L"Diagnostics exported"},
+            {"set_status_diag_fail", L"Diagnostics export failed"},
             {"set_status_ai_fail_title", L"AI setup failed to start"},
             {"set_status_ai_fail_msg", L"Could not launch setup terminal. Check Python and PATH."},
             {"mw_ai_cancelled", L"AI pipeline cancelled."},
@@ -1545,6 +1550,11 @@ namespace MpcWin11::Core
             {"set_open_logs_title", L"Журналы диагностики"},
             {"set_open_logs_desc", L"Открыть папку с логами плеера, libmpv и ИИ-пайплайна"},
             {"set_open_logs_btn", L"Открыть логи"},
+            {"set_diag_title", L"Экспорт архива диагностики"},
+            {"set_diag_desc", L"Сохранить логи, минидампы падений, данные системы и очищенные настройки в ZIP"},
+            {"set_diag_btn", L"Экспорт ZIP..."},
+            {"set_status_diag_ok", L"Диагностика сохранена"},
+            {"set_status_diag_fail", L"Ошибка экспорта диагностики"},
             {"set_status_ai_fail_title", L"Не удалось запустить установку ИИ"},
             {"set_status_ai_fail_msg", L"Не удалось открыть терминал установки. Проверьте Python и PATH."},
             {"mw_ai_cancelled", L"ИИ-обработка отменена."},
@@ -1555,57 +1565,27 @@ namespace MpcWin11::Core
         };
 
         static const std::unordered_map<std::string_view, std::wstring> kDe = {
-            {"options", L"Optionen"}, {"ok", L"OK"}, {"cancel", L"Abbrechen"}, {"apply", L"Anwenden"},
-            {"playlist", L"Wiedergabeliste"}, {"nav_player", L"Player"}, {"nav_general", L"Allgemein"},
-            {"nav_ui", L"Benutzeroberfläche"}, {"nav_playback", L"Wiedergabe"}, {"nav_output", L"Ausgabe"},
-            {"nav_subtitles", L"Untertitel"}, {"nav_sub_ai", L"KI-Untertitel & Kapitel"},
-            {"nav_advanced", L"Erweitert"}, {"ai_subtitles", L"KI-Untertitel, Übersetzung & Kapitel..."},
-            {"language", L"Sprache"},
+#include "l10n/l10n_de.inc"
         };
 
         static const std::unordered_map<std::string_view, std::wstring> kFr = {
-            {"options", L"Options"}, {"ok", L"OK"}, {"cancel", L"Annuler"}, {"apply", L"Appliquer"},
-            {"playlist", L"Liste de lecture"}, {"nav_player", L"Lecteur"}, {"nav_general", L"Général"},
-            {"nav_ui", L"Interface"}, {"nav_playback", L"Lecture"}, {"nav_output", L"Sortie"},
-            {"nav_subtitles", L"Sous-titres"}, {"nav_sub_ai", L"Sous-titres IA & Chapitres"},
-            {"nav_advanced", L"Avancé"}, {"ai_subtitles", L"Sous-titres IA, Traduction & Chapitres..."},
-            {"language", L"Langue"},
+#include "l10n/l10n_fr.inc"
         };
 
         static const std::unordered_map<std::string_view, std::wstring> kEs = {
-            {"options", L"Opciones"}, {"ok", L"Aceptar"}, {"cancel", L"Cancelar"}, {"apply", L"Aplicar"},
-            {"playlist", L"Lista de reproducción"}, {"nav_player", L"Reproductor"}, {"nav_general", L"General"},
-            {"nav_ui", L"Interfaz"}, {"nav_playback", L"Reproducción"}, {"nav_output", L"Salida"},
-            {"nav_subtitles", L"Subtítulos"}, {"nav_sub_ai", L"Subtítulos IA y Capítulos"},
-            {"nav_advanced", L"Avanzado"}, {"ai_subtitles", L"Subtítulos IA, Traducción y Capítulos..."},
-            {"language", L"Idioma"},
+#include "l10n/l10n_es.inc"
         };
 
         static const std::unordered_map<std::string_view, std::wstring> kUk = {
-            {"options", L"Налаштування"}, {"ok", L"ОК"}, {"cancel", L"Скасувати"}, {"apply", L"Застосувати"},
-            {"playlist", L"Плейлист"}, {"nav_player", L"Плеєр"}, {"nav_general", L"Загальні"},
-            {"nav_ui", L"Інтерфейс"}, {"nav_playback", L"Відтворення"}, {"nav_output", L"Вивід"},
-            {"nav_subtitles", L"Субтитри"}, {"nav_sub_ai", L"ШІ субтитри та глави"},
-            {"nav_advanced", L"Додатково"}, {"ai_subtitles", L"ШІ субтитри, переклад та глави..."},
-            {"language", L"Мова інтерфейсу"},
+#include "l10n/l10n_uk.inc"
         };
 
         static const std::unordered_map<std::string_view, std::wstring> kZh = {
-            {"options", L"选项"}, {"ok", L"确定"}, {"cancel", L"取消"}, {"apply", L"应用"},
-            {"playlist", L"播放列表"}, {"nav_player", L"播放器"}, {"nav_general", L"常规"},
-            {"nav_ui", L"界面"}, {"nav_playback", L"播放"}, {"nav_output", L"输出"},
-            {"nav_subtitles", L"字幕"}, {"nav_sub_ai", L"AI 字幕与章节"},
-            {"nav_advanced", L"高级"}, {"ai_subtitles", L"AI 字幕、翻译与章节..."},
-            {"language", L"界面语言"},
+#include "l10n/l10n_zh.inc"
         };
 
         static const std::unordered_map<std::string_view, std::wstring> kJa = {
-            {"options", L"オプション"}, {"ok", L"OK"}, {"cancel", L"キャンセル"}, {"apply", L"適用"},
-            {"playlist", L"プレイリスト"}, {"nav_player", L"プレーヤー"}, {"nav_general", L"全般"},
-            {"nav_ui", L"ユーザーインターフェース"}, {"nav_playback", L"再生"}, {"nav_output", L"出力"},
-            {"nav_subtitles", L"字幕"}, {"nav_sub_ai", L"AI 字幕・チャプター"},
-            {"nav_advanced", L"詳細設定"}, {"ai_subtitles", L"AI 字幕・翻訳・チャプター..."},
-            {"language", L"言語"},
+#include "l10n/l10n_ja.inc"
         };
 
         const std::unordered_map<std::string_view, std::wstring>* table = &kEn;

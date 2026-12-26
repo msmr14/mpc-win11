@@ -34,6 +34,11 @@ namespace winrt::MpcWin11::implementation
             void* addr = (info && info->ExceptionRecord) ? info->ExceptionRecord->ExceptionAddress : nullptr;
             std::swprintf(buf, _countof(buf), L"SEH crash: code=0x%08lX addr=%p", code, addr);
             ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Fatal, "Crash", buf);
+            std::wstring dmp = ::MpcWin11::Core::Logger::WriteCrashMinidump(info);
+            if (!dmp.empty())
+            {
+                ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Fatal, "Crash", L"Minidump written: " + dmp);
+            }
             return EXCEPTION_CONTINUE_SEARCH;
         }
     }

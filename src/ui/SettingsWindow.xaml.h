@@ -45,6 +45,7 @@ namespace winrt::MpcWin11::implementation
         void RegisterOpenWithAction();
         void ExportSettingsAction();
         void ImportSettingsAction();
+        void ExportDiagnosticsAction();
         void OpenHotkeyRecordDialog(uint32_t commandId, std::wstring const& title, std::wstring const& currentKey);
         void PrepareWindowEntrance();
         void PlayWindowEntranceAnimation();

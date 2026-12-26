@@ -21,13 +21,26 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
 
       - name: Setup NuGet
-        uses: NuGet/setup-nuget@v2
+        uses: NuGet/setup-nuget@d105a947828025cd7a980103c35ba2bfae586d0f # v2
+
+      - name: Run Python AI pipeline unit tests
+        shell: pwsh
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Build and run C++ core unit tests
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -property installationPath
+          $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+          cmd /c "`"$vcvars`" && cl /nologo /std:c++20 /EHsc /utf-8 /O2 /Fe:tests\test_core.exe tests\test_core.cpp src\core\CommandDispatcher.cpp src\core\PlaylistManager.cpp && tests\test_core.exe"
+          if ($LASTEXITCODE -ne 0) { throw "C++ core unit tests failed ($LASTEXITCODE)" }
 
       - name: Fetch pinned libmpv x64 (SHA256 verified)
         shell: pwsh
@@ -132,19 +145,48 @@ jobs:
             }
           }
 
+          # Headless smoke test of packaged binary (ensures no missing DLLs / immediate crash)
+          $smokeProc = Start-Process -FilePath (Join-Path $stage "MpcWin11.exe") -PassThru
+          Start-Sleep -Seconds 3
+          if ($smokeProc.HasExited -and $smokeProc.ExitCode -ne 0) {
+            throw "Smoke test failed: MpcWin11.exe exited early with code $($smokeProc.ExitCode)"
+          }
+          if (-not $smokeProc.HasExited) {
+            Stop-Process -Id $smokeProc.Id -Force
+          }
+          $smokeLog = Join-Path $stage "logs\mpc-win11.log"
+          if (Test-Path $smokeLog) {
+            $fatals = Select-String -Path $smokeLog -Pattern "\[FATAL\]|XamlUnhandled"
+            if ($fatals) {
+              throw "Smoke test logged fatal errors: $($fatals -join '; ')"
+            }
+            Remove-Item -Path (Join-Path $stage "logs") -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Remove-Item -Path (Join-Path $stage "settings.json"),(Join-Path $stage "positions.json") -Force -ErrorAction SilentlyContinue
+
           $tagName = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "${{ env.PLATFORM }}-${{ env.CONFIGURATION }}-portable" }
           $zip = "dist/MpcWin11-$tagName-win-x64.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip -CompressionLevel Optimal
-          Remove-Item -Path $stage -Recurse -Force
           (Get-FileHash -Path $zip -Algorithm SHA256).Hash | Tee-Object -FilePath "$zip.sha256"
 
+          # Optional Inno Setup installer build when ISCC.exe is installed on the runner
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe","${env:ProgramFiles}\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if ($iscc) {
+            $verNum = ($tagName -replace '^v','')
+            if ($verNum -notmatch '^\d+\.\d+\.\d+') { $verNum = "1.0.6" }
+            & $iscc "/DMyAppVersion=$verNum" "/DSourceDir=$(Resolve-Path $stage)" "/DOutputDir=$(Resolve-Path dist)" "installer\MpcWin11.iss"
+            if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          }
+          Remove-Item -Path $stage -Recurse -Force
+
       - name: Upload portable artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MpcWin11-x64-Release-portable
           path: |
             dist/MpcWin11-*-win-x64.zip
             dist/MpcWin11-*-win-x64.zip.sha256
+            dist/MpcWin11-*-Setup-x64.exe
           if-no-files-found: error
 
   release:
@@ -155,10 +197,10 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Download portable artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: MpcWin11-x64-Release-portable
           path: dist
@@ -191,20 +233,22 @@ jobs:
 
       - name: Publish GitHub Release (with CHANGELOG notes)
         if: steps.notes.outputs.found == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: MPC-HC Win11 ${{ github.ref_name }}
           body_path: dist/release-notes.md
           files: |
             dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
             dist/MpcWin11-${{ github.ref_name }}-win-x64.zip.sha256
+            dist/MpcWin11-*-Setup-x64.exe
 
       - name: Publish GitHub Release (auto notes fallback)
         if: steps.notes.outputs.found != 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: MPC-HC Win11 ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             dist/MpcWin11-${{ github.ref_name }}-win-x64.zip
             dist/MpcWin11-${{ github.ref_name }}-win-x64.zip.sha256
+            dist/MpcWin11-*-Setup-x64.exe

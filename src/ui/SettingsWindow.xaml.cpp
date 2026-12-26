@@ -1043,6 +1043,10 @@ namespace winrt::MpcWin11::implementation
                     ::MpcWin11::Core::Logger::Log(::MpcWin11::Core::LogLevel::Error, "Settings", L"Failed to open logs directory, ShellExecuteW=" + std::to_wstring(rc));
                 }
             });
+            AddActionRow(gStore, L10n("set_diag_title"), L10n("set_diag_desc"), L10n("set_diag_btn"), false, [this]()
+            {
+                ExportDiagnosticsAction();
+            });
 
             auto gReset = AddGroup(L10n("grp_settings_mgmt"));
             AddActionRow(gReset, L10n("set_export_title"), L10n("set_export_desc"), L10n("set_export_btn"), false, [this]()
@@ -1373,6 +1377,43 @@ namespace winrt::MpcWin11::implementation
                         hstring{ ::MpcWin11::Core::L10n("set_status_io_fail_msg") });
                 }
             });
+        });
+    }
+
+    void SettingsWindow::ExportDiagnosticsAction()
+    {
+        if (!m_hwnd) return;
+        Windows::Storage::Pickers::FileSavePicker picker;
+        if (auto init = picker.try_as<::IInitializeWithWindow>())
+        {
+            init->Initialize(m_hwnd);
+        }
+        picker.SuggestedStartLocation(Windows::Storage::Pickers::PickerLocationId::Desktop);
+        picker.SuggestedFileName(L"mpc-win11-diagnostics");
+        picker.FileTypeChoices().Insert(L"ZIP", single_threaded_vector<hstring>({ L".zip" }));
+
+        auto weak = get_weak();
+        auto dispatcher = DispatcherQueue();
+        auto settingsPath = m_settingsStore.GetSettingsFilePath();
+        auto op = picker.PickSaveFileAsync();
+        op.Completed([weak, dispatcher, settingsPath](auto const& asyncOp, auto const&)
+        {
+            auto file = asyncOp.GetResults();
+            if (!file || !dispatcher) return;
+            std::wstring path{ file.Path().c_str() };
+            std::thread([weak, dispatcher, settingsPath, path]()
+            {
+                bool ok = ::MpcWin11::Core::Logger::ExportDiagnosticsBundle(settingsPath, path);
+                dispatcher.TryEnqueue([weak, ok, path]()
+                {
+                    auto strong = weak.get();
+                    if (!strong) return;
+                    strong->ShowSettingsStatus(
+                        ok ? InfoBarSeverity::Success : InfoBarSeverity::Error,
+                        hstring{ ::MpcWin11::Core::L10n(ok ? "set_status_diag_ok" : "set_status_diag_fail") },
+                        hstring{ ok ? path : ::MpcWin11::Core::L10n("set_status_io_fail_msg") });
+                });
+            }).detach();
         });
     }
 

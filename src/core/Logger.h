@@ -22,5 +22,7 @@ namespace MpcWin11::Core
         void Log(LogLevel level, std::string_view tag, std::wstring const& message);
         void LogUtf8(LogLevel level, std::string_view tag, std::string_view message);
         void LogWin32Error(std::string_view tag, std::wstring const& context, unsigned long errorCode);
+        std::wstring WriteCrashMinidump(void* exceptionPointers);
+        bool ExportDiagnosticsBundle(std::wstring const& settingsPath, std::wstring const& outputZipPath);
     }
 }

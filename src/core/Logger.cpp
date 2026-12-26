@@ -1,8 +1,13 @@
 #include "Logger.h"
+#include "AppVersion.h"
 
 #include <Windows.h>
+#include <DbgHelp.h>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
+#pragma comment(lib, "dbghelp.lib")
 
 namespace MpcWin11::Core::Logger
 {
@@ -185,5 +190,151 @@ namespace MpcWin11::Core::Logger
             detail.pop_back();
         }
         Log(LogLevel::Error, tag, context + L" (Win32 " + std::to_wstring(errorCode) + L": " + detail + L")");
+    }
+
+    std::wstring WriteCrashMinidump(void* exceptionPointers)
+    {
+        std::wstring dir;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            dir = s_logDir;
+        }
+        if (dir.empty()) return {};
+        CreateDirectoryW(dir.c_str(), nullptr);
+
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        wchar_t fname[96]{};
+        std::swprintf(fname, _countof(fname), L"\\crash_%04u%02u%02u_%02u%02u%02u.dmp",
+            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        std::wstring dmpPath = dir + fname;
+
+        HANDLE hFile = CreateFileW(dmpPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (hFile == INVALID_HANDLE_VALUE)
+        {
+            return {};
+        }
+        MINIDUMP_EXCEPTION_INFORMATION mei{};
+        mei.ThreadId = GetCurrentThreadId();
+        mei.ExceptionPointers = static_cast<PEXCEPTION_POINTERS>(exceptionPointers);
+        mei.ClientPointers = FALSE;
+        BOOL ok = MiniDumpWriteDump(
+            GetCurrentProcess(),
+            GetCurrentProcessId(),
+            hFile,
+            static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo),
+            exceptionPointers ? &mei : nullptr,
+            nullptr,
+            nullptr);
+        CloseHandle(hFile);
+        if (!ok)
+        {
+            DeleteFileW(dmpPath.c_str());
+            return {};
+        }
+        return dmpPath;
+    }
+
+    bool ExportDiagnosticsBundle(std::wstring const& settingsPath, std::wstring const& outputZipPath)
+    {
+        if (outputZipPath.empty()) return false;
+        std::error_code ec;
+        std::wstring logDir = GetLogDirectory();
+        if (logDir.empty())
+        {
+            logDir = std::filesystem::path(settingsPath).parent_path().wstring() + L"\\logs";
+        }
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        wchar_t stamp[64]{};
+        std::swprintf(stamp, _countof(stamp), L"diag_%04u%02u%02u_%02u%02u%02u",
+            st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+
+        std::filesystem::path tempRoot = std::filesystem::temp_directory_path(ec) / stamp;
+        if (ec) return false;
+        std::filesystem::create_directories(tempRoot, ec);
+        if (ec) return false;
+
+        // 1. Write system_info.txt
+        {
+            SYSTEM_INFO si{};
+            GetNativeSystemInfo(&si);
+            MEMORYSTATUSEX mem{};
+            mem.dwLength = sizeof(mem);
+            GlobalMemoryStatusEx(&mem);
+
+            std::ofstream out(tempRoot / "system_info.txt", std::ios::binary);
+            if (out.is_open())
+            {
+                out << "App: MPC-HC Win11 v" << WideToUtf8(kAppVersion) << "\n";
+                out << "CPU Cores: " << si.dwNumberOfProcessors << "\n";
+                out << "RAM Total MB: " << (mem.ullTotalPhys / (1024ULL * 1024ULL)) << "\n";
+                out << "RAM Free MB: " << (mem.ullAvailPhys / (1024ULL * 1024ULL)) << "\n";
+                out << "Settings Path: " << WideToUtf8(settingsPath) << "\n";
+                out << "Log Dir: " << WideToUtf8(logDir) << "\n";
+                out << "Last Error: " << WideToUtf8(GetLastErrorSummary()) << "\n";
+            }
+        }
+
+        // 2. Copy player logs + up to 3 most recent crash minidumps
+        auto copyIfExists = [&](std::filesystem::path const& src) {
+            if (std::filesystem::exists(src, ec) && std::filesystem::is_regular_file(src, ec))
+            {
+                std::filesystem::copy_file(src, tempRoot / src.filename(), std::filesystem::copy_options::overwrite_existing, ec);
+            }
+        };
+        copyIfExists(std::filesystem::path(logDir) / L"mpc-win11.log");
+        copyIfExists(std::filesystem::path(logDir) / L"mpc-win11.log.1");
+        copyIfExists(std::filesystem::path(settingsPath).parent_path() / L"ai" / L"logs" / L"ai_pipeline.log");
+
+        // Copy sanitized settings.json (strip proxy URL & custom IPC pipe path)
+        if (std::filesystem::exists(settingsPath, ec))
+        {
+            std::ifstream in(settingsPath, std::ios::binary);
+            std::ofstream out(tempRoot / "settings_sanitized.json", std::ios::binary);
+            std::string line;
+            while (std::getline(in, line))
+            {
+                if (line.find("\"ytDlpProxy\"") != std::string::npos || line.find("\"ipcPipeName\"") != std::string::npos)
+                {
+                    continue;
+                }
+                out << line << "\n";
+            }
+        }
+
+        // Copy crash_*.dmp files
+        if (std::filesystem::exists(logDir, ec))
+        {
+            for (auto const& entry : std::filesystem::directory_iterator(logDir, ec))
+            {
+                if (!entry.is_regular_file(ec)) continue;
+                if (entry.path().extension() == L".dmp")
+                {
+                    copyIfExists(entry.path());
+                }
+            }
+        }
+
+        // 3. Zip using Windows 11 built-in tar.exe (zero PowerShell overhead)
+        std::wstring cmd = L"tar.exe -a -c -f \"" + outputZipPath + L"\" -C \"" + tempRoot.wstring() + L"\" .";
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESHOWWINDOW;
+        si.wShowWindow = SW_HIDE;
+        PROCESS_INFORMATION pi{};
+        BOOL started = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+        bool ok = false;
+        if (started)
+        {
+            WaitForSingleObject(pi.hProcess, 15000);
+            DWORD exitCode = 1;
+            GetExitCodeProcess(pi.hProcess, &exitCode);
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            ok = (exitCode == 0) && std::filesystem::exists(outputZipPath, ec);
+        }
+        std::filesystem::remove_all(tempRoot, ec);
+        return ok;
     }
 }
