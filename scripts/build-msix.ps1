@@ -75,6 +75,7 @@ try {
     Copy-Item -Path (Join-Path $repoRoot 'Assets\Store\*.png') -Destination $assetsDst -Force
 
     # Render AppxManifest.xml with exact Partner Center identity fields
+    $escDisplay = [System.Security.SecurityElement]::Escape($DisplayName)
     $manifestTpl = Get-Content -Path (Join-Path $repoRoot 'installer\msix\Package.appxmanifest') -Raw -Encoding UTF8
     $manifestOut = $manifestTpl.
         Replace('__IDENTITY_NAME__', [System.Security.SecurityElement]::Escape($IdentityName)).
@@ -82,10 +83,14 @@ try {
         Replace('__PUBLISHER_DISPLAY_NAME__', [System.Security.SecurityElement]::Escape($PublisherDisplayName)).
         Replace('__VERSION__', $Version).
         Replace('__ARCH__', $Arch).
-        Replace('<DisplayName>MPC-HC Win11</DisplayName>', "<DisplayName>$([System.Security.SecurityElement]::Escape($DisplayName))</DisplayName>")
+        Replace('DisplayName="MPC-HC Win11"', "DisplayName=`"$escDisplay`"").
+        Replace('ShortName="MPC-HC Win11"', "ShortName=`"$escDisplay`"").
+        Replace('<DisplayName>MPC-HC Win11</DisplayName>', "<DisplayName>$escDisplay</DisplayName>")
     Set-Content -Path (Join-Path $stage 'AppxManifest.xml') -Value $manifestOut -Encoding UTF8
 
-    $msixPath = Join-Path $outFull "MpcWin11-$Version-$Arch.msix"
+    $safePrefix = ($DisplayName -replace '[^A-Za-z0-9._-]', '')
+    if ([string]::IsNullOrWhiteSpace($safePrefix)) { $safePrefix = 'MpcWin11' }
+    $msixPath = Join-Path $outFull "$safePrefix-$Version-$Arch.msix"
     Write-Host "Packing MSIX via $makeappx -> $msixPath ..." -ForegroundColor Cyan
     & $makeappx pack /d $stage /p $msixPath /o
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $msixPath)) {
